@@ -2,6 +2,32 @@
   "schema_version": 1,
   "description": "Reusable artist-authored styles, not surveyed or photograph-reconstructed architecture. No city IDs or source imagery.",
   "styles": {
+    "limestone_residential": {
+      "profile_mode": "storey",
+      "bay_spacing_m": 5.4,
+      "max_bays_per_edge": 8,
+      "triangle_budget": 60000,
+      "ground_floor_height_m": 4.2,
+      "pilasters": false,
+      "sign_bands": false,
+      "cornice_outset_m": 0.16,
+      "max_window_width_m": 3.1,
+      "window_width_ratio": 0.72,
+      "window_height_ratio": 0.70,
+      "upper_window_pair_gap_m": 0.22,
+      "storey_band_interval": 3,
+      "parapet_height_m": 0.85,
+      "parapet_thickness_m": 0.18,
+      "palette": {
+        "wall": [0.73, 0.70, 0.61],
+        "trim": [0.86, 0.84, 0.76],
+        "plinth": [0.37, 0.40, 0.39],
+        "window": [0.22, 0.33, 0.36],
+        "door": [0.20, 0.31, 0.33],
+        "sign": [0.24, 0.32, 0.33],
+        "roof": [0.32, 0.35, 0.35]
+      }
+    },
     "brick_retail": {
       "profile_mode": "storey",
       "bay_spacing_m": 4.8,

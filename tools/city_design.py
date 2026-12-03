@@ -267,8 +267,9 @@ def run(manifest_path, plan_path, output, acknowledge=False):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(asset_path(manifest_path, relative), target)
     result = copy.deepcopy(manifest)
-    result["name"] = manifest["name"] + " / streets & architecture"
-    result["credits"] = manifest.get("credits", "") + "\nNew facades / streets: artist-inferred; no new photo references."
+    result["name"] = manifest["name"].split(" / ")[0] + " / streets & architecture"
+    credit = "New facades / streets: artist-inferred; no new photo references."
+    result["credits"] = "\n".join(dict.fromkeys([*manifest.get("credits", "").splitlines(), credit]))
     result["redistribution_approved"] = False
     reports = []
 
@@ -323,7 +324,7 @@ def run(manifest_path, plan_path, output, acknowledge=False):
             inferred=report["inferred"]))
     write_json(output / "design/plan.json", plan)
     register("design/plan.json")
-    result["design_views"] = plan.get("capture_views", [])
+    result["design_views"] = [*manifest.get("design_views", []), *plan.get("capture_views", [])]
     summary = dict(kind="PRIVATE_CITY_DESIGN_PASS", source_city_manifest_sha256=digest(manifest_path),
         source_map_sha256=digest(map_path), base_scene_sha256=digest(asset_path(manifest_path, manifest["scene"])),
         buildings=reports, streets=street_job[1] if street_job else None,

@@ -1,6 +1,7 @@
 # Surface, daylight and street-furniture finish
 
-Current local package: `cities/reno_frontage_v3/`, adding
+Current local package: `cities/reno_identity_v1/`, adding
+[building identity](CITY_IDENTITY.md) and
 [entrance/storefront variety](CITY_FRONTAGE.md) on top of `cities/reno_render_fixed_v1/`, with the
 [shadow/paving repairs](RENDERING_REPAIRS.md). `cities/reno_finish_v2/` and the earlier
 `cities/reno_streets_v1/` is preserved. Generated geometry, settings, placement

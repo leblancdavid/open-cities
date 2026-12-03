@@ -60,6 +60,7 @@ the latest surface/furniture finish with the previous architecture pass.
 [Design pass and reusable tools](docs/CITY_DESIGN.md).
 [Surface/furniture finish](docs/CITY_FINISH.md).
 [Entrance/storefront variety](docs/CITY_FRONTAGE.md).
+[Building identity and roof details](docs/CITY_IDENTITY.md).
 
 ## Use a real map area
 

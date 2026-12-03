@@ -32,7 +32,7 @@ def validate_config(cfg):
                 cfg["cornice_outset_m"]) > 0.2 or not 0.2 <= cfg["pilaster_width_m"] <= 0.5 or
             not 1 <= cfg["smooth_angle_degrees"] <= 45):
         raise ValueError("Parameters exceed the bounded clean-architecture profile.")
-    for key, upper in (("max_bays_per_edge", 12), ("triangle_budget", 40000)):
+    for key, upper in (("max_bays_per_edge", 12), ("triangle_budget", 60000)):
         value = cfg.get(key)
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= upper:
             raise ValueError("Invalid geometry budget: "+key)
@@ -46,6 +46,18 @@ def validate_config(cfg):
         raise ValueError("Unknown architectural profile mode.")
     if cfg.get("frontage_layout") not in (None, "retail", "gallery", "lobby"):
         raise ValueError("Unknown frontage layout.")
+    for name, low, high in (("upper_window_pair_gap_m", 0.12, 0.5),
+                            ("parapet_height_m", 0.3, 1.2), ("parapet_thickness_m", 0.12, 0.25)):
+        if name in cfg:
+            value = cfg[name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
+                raise ValueError("Invalid architectural identity parameter: "+name)
+    if ("parapet_height_m" in cfg) != ("parapet_thickness_m" in cfg):
+        raise ValueError("Parapet height and thickness are required together.")
+    if "storey_band_interval" in cfg:
+        value = cfg["storey_band_interval"]
+        if isinstance(value, bool) or not isinstance(value, int) or not 2 <= value <= 6 or cfg.get("profile_mode") != "storey":
+            raise ValueError("Invalid storey band interval.")
     for name in ("pilasters", "sign_bands"):
         if name in cfg and not isinstance(cfg[name], bool):
             raise ValueError("Expected boolean style setting: " + name)
@@ -110,9 +122,17 @@ def wall_features(length, height, levels, front, cfg):
             features.append(feature_rect(u, ground-0.75, pitch*0.72, 0.44, "sign"))
         upper = (height-0.55-ground)/max(1, levels-1)
         for floor in range(levels-1):
-            features.append(feature_rect(u, ground+(floor+0.5)*upper,
-                                         min(cfg.get("max_window_width_m", 1.95), pitch*cfg.get("window_width_ratio", 0.55)),
-                                         upper*cfg.get("window_height_ratio", 0.62), "window"))
+            width = min(cfg.get("max_window_width_m", 1.95), pitch*cfg.get("window_width_ratio", 0.55))
+            centers = [u]
+            if "upper_window_pair_gap_m" in cfg:
+                gap = cfg["upper_window_pair_gap_m"]
+                width = (width-gap)/2
+                if width < 2*cfg["frame_width_m"]+0.2:
+                    raise ValueError("Paired upper windows are too narrow for the selected frame.")
+                centers = [u-(width+gap)/2, u+(width+gap)/2]
+            for center in centers:
+                features.append(feature_rect(center, ground+(floor+0.5)*upper,
+                                             width, upper*cfg.get("window_height_ratio", 0.62), "window"))
     pilasters = [pitch*i for i in range(1, bays)] if cfg.get("pilasters", True) else []
     cuts = [0.0, length, min(0.24, length/4), max(length-0.24, length*0.75)]
     for feature in features:
@@ -202,7 +222,18 @@ def build(building, cfg):
                               [ground-0.4, 0], [ground-0.3, cfg["cornice_outset_m"]],
                               [ground-0.12, cfg["cornice_outset_m"]], [ground, 0],
                               [height-0.5, 0], [height-0.35, cfg["cornice_outset_m"]],
-                              [height-0.15, cfg["cornice_outset_m"]], [height, 0.04]])
+                               [height-0.15, cfg["cornice_outset_m"]], [height, 0.04]])
+    band_ranges = []
+    if "storey_band_interval" in cfg:
+        upper = (height-0.55-ground)/max(1, levels-1)
+        extra = []
+        for floor in range(cfg["storey_band_interval"], levels-1, cfg["storey_band_interval"]):
+            y = ground+floor*upper
+            # Keep the shallow belt in the solid inter-storey wall, not glass.
+            band_ranges.append((y-0.11, y+0.11))
+            extra.extend([[y-0.16, 0], [y-0.08, cfg["cornice_outset_m"]*0.65],
+                          [y+0.08, cfg["cornice_outset_m"]*0.65], [y+0.16, 0]])
+        profile = np.asarray(sorted([*profile.tolist(), *extra], key=lambda p: p[0]))
     edges = np.roll(ring, -1, axis=0)-ring
     lengths = np.linalg.norm(edges, axis=1)
     normals = np.column_stack((edges[:, 1], -edges[:, 0]))/lengths[:, None]
@@ -239,7 +270,7 @@ def build(building, cfg):
         triangles.append([a, b, c])
         materials.append(material)
 
-    top_boundary, bottom_boundary = [], []
+    top_boundary, bottom_boundary, top_parameters = [], [], []
     for side, (features, pilasters, _) in enumerate(walls):
         grid, row_cuts = [], []
         for row, y in enumerate(ys):
@@ -271,6 +302,7 @@ def build(building, cfg):
             row_cuts.append(cuts)
         bottom_boundary.extend(grid[0][:-1])
         top_boundary.extend(grid[-1][:-1])
+        top_parameters.extend((side, u) for u in row_cuts[-1][:-1])
         for row in range(len(ys)-1):
             lower, upper = grid[row], grid[row+1]
             lo_cuts, hi_cuts = row_cuts[row], row_cuts[row+1]
@@ -295,11 +327,38 @@ def build(building, cfg):
                     material = "trim"
                 elif u < 0.24 or lengths[side]-u < 0.24 or any(abs(u-p) < cfg["pilaster_width_m"]/2 for p in pilasters):
                     material = "trim"
+                elif any(low <= y <= high for low, high in band_ranges):
+                    material = "trim"
                 for feature in features:
                     clear = min(u-feature["left"], feature["right"]-u, y-feature["bottom"], feature["top"]-y)
                     if clear > 0:
                         material = feature["kind"] if feature["kind"] == "sign" or clear >= cfg["frame_width_m"] else "trim"
                 triangle(*face, material)
+    if "parapet_height_m" in cfg:
+        # A recessed roof, not an extra box above the source height. The raised
+        # rim, inner return and roof are part of the same closed shell.
+        thickness = cfg["parapet_thickness_m"]
+        inner_ring = offset_ring(ring, -thickness)
+        inner_polygon = Polygon(inner_ring)
+        if (not inner_polygon.is_valid or not Polygon(ring).contains(inner_polygon) or
+                len(inner_ring) != len(ring)):
+            raise ValueError("Footprint cannot support a regular inset parapet.")
+        inner_top, inner_roof = [], []
+        roof_y = height-cfg["parapet_height_m"]
+        for side, u in top_parameters:
+            t = u/lengths[side]
+            p = (1-t)*inner_ring[side]+t*inner_ring[(side+1) % len(ring)]
+            inner_top.append(vertex([p[0], height, p[1]]))
+            inner_roof.append(vertex([p[0], roof_y, p[1]]))
+        if len(inner_top) != len(top_boundary):
+            raise ValueError("Parapet boundary does not match shell.")
+        for i in range(len(top_boundary)):
+            j = (i+1) % len(top_boundary)
+            triangle(top_boundary[i], inner_top[i], top_boundary[j], "trim")
+            triangle(top_boundary[j], inner_top[i], inner_top[j], "trim")
+            triangle(inner_top[i], inner_roof[i], inner_top[j], "roof")
+            triangle(inner_top[j], inner_roof[i], inner_roof[j], "roof")
+        top_boundary = inner_roof
     # Constrained triangulation retains subdivided boundary segments: no hidden
     # long roof edge crossing several wall vertices (a geometric T-junction).
     for boundary, upward, material in ((bottom_boundary, False, "plinth"), (top_boundary, True, "roof")):
@@ -321,8 +380,12 @@ def build(building, cfg):
         quality=quality, source_center_xz=center.tolist(), height_m=height, levels=levels,
         base_footprint_local=ring.tolist(), front_edge=front,
         front_edges=fronts,
+        parapet_height_m=cfg.get("parapet_height_m", 0),
+        storey_band_count=len(band_ranges),
         feature_count=sum(len(wall[0]) for wall in walls),
-        facade_bays=[len({round((f["left"]+f["right"])/2, 5) for f in wall[0]}) for wall in walls],
+        facade_bays=[sum(f["kind"] in ("door", "window") and
+                         f["top"] < min(cfg["ground_floor_height_m"], height*0.4)
+                         for f in wall[0]) for wall in walls],
         bounds_min=vertices.min(axis=0).tolist(), bounds_max=vertices.max(axis=0).tolist())
 
 
