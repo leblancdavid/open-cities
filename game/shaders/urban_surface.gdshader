@@ -1,0 +1,47 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+
+uniform vec4 base_color : source_color = vec4(0.3, 0.3, 0.3, 1.0);
+uniform int surface_kind = 0; // 0 asphalt, 1 concrete slabs, 2 curb
+uniform float variation = 0.04;
+uniform float joint_spacing = 1.6;
+uniform float joint_width = 0.012;
+uniform vec2 paving_axis = vec2(1.0, 0.0);
+varying vec3 world_position;
+
+float hash21(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise2(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(cell), hash21(cell + vec2(1.0, 0.0)), f.x),
+		mix(hash21(cell + vec2(0.0, 1.0)), hash21(cell + vec2(1.0)), f.x), f.y);
+}
+
+void vertex() {
+	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 xz = world_position.xz;
+	float broad = noise2(xz * 0.55) * 2.0 - 1.0;
+	float fine_filter = 1.0 - smoothstep(0.3, 1.0, length(fwidth(xz * 20.0)));
+	float grain = (noise2(xz * 20.0) * 2.0 - 1.0) * fine_filter;
+	vec3 color = base_color.rgb * (1.0 + broad * variation + grain * 0.008);
+	if (surface_kind == 1) {
+		vec2 p = vec2(dot(xz, paving_axis), dot(xz, vec2(-paving_axis.y, paving_axis.x)));
+		vec2 cell_edge = abs(mod(p + joint_spacing * 0.5, joint_spacing) - joint_spacing * 0.5);
+		float edge = min(cell_edge.x, cell_edge.y);
+		float aa = max(length(fwidth(p)), 0.001);
+		float joint = 1.0 - smoothstep(joint_width * 0.5, joint_width * 0.5 + aa, edge);
+		// Fade subpixel joints rather than drawing a noisy distant grid.
+		joint *= 1.0 - smoothstep(0.08, 0.4, aa);
+		color *= 1.0 - joint * 0.22;
+	}
+	ALBEDO = color;
+	ROUGHNESS = surface_kind == 0 ? 0.96 : 0.9;
+	SPECULAR = 0.18;
+}

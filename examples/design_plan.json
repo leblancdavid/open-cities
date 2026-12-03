@@ -7,6 +7,6 @@
   ],
   "streets": {
     "road_ids": ["demo/road/east_west/line/0", "demo/road/north_south/line/0"],
-    "settings": {"sidewalk_width_m": 2.0, "frontage_paving_m": 1.0}
+    "settings": {"sidewalk_width_m": 2.0, "frontage_paving_m": 3.0}
   }
 }

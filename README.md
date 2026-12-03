@@ -52,10 +52,13 @@ The demo under `examples/demo_city/` is the intentional synthetic exception.
 [City package format, creation and migration](docs/CITY_PACKAGES.md).
 
 **Current local art pass:** five more buildings and First Street sidewalks,
-curbs, frontage paving and lane/crosswalk markings. Normal local play now selects
-`cities/reno_streets_v1/`; the original `cities/reno/` remains a fallback.
-**F6** compares visuals, **F7** inspects, **F8** cycles clear street views.
+curbs, frontage paving and lane/crosswalk markings, now with tuned daylight,
+procedural surface materials and a small street-furniture kit. Normal local play
+selects `cities/reno_finish_v2/`; earlier packages remain fallbacks.
+**F6** compares all visuals, **F7** inspects, **F8** cycles views, **F9** compares
+the latest surface/furniture finish with the previous architecture pass.
 [Design pass and reusable tools](docs/CITY_DESIGN.md).
+[Surface/furniture finish](docs/CITY_FINISH.md).
 
 ## Use a real map area
 

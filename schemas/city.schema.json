@@ -18,6 +18,20 @@
     "provenance": {"type": "object"},
     "georeference": {"type": ["object", "null"]},
     "redistribution_approved": {"type": "boolean"},
+    "presentation": {"$ref": "#/$defs/path"},
+    "visual_layers": {
+      "type": "array",
+      "description": "Additive, visual-only geometry; no replacement names or collision.",
+      "items": {
+        "type": "object",
+        "required": ["scene", "attribution"],
+        "properties": {
+          "scene": {"$ref": "#/$defs/path"},
+          "attribution": {"$ref": "#/$defs/path"},
+          "translation": {"$ref": "#/$defs/vector"}
+        }
+      }
+    },
     "files": {
       "type": "object",
       "propertyNames": {"$ref": "#/$defs/path"},

@@ -35,6 +35,20 @@ func run() -> void:
 	check(render_signature(world, selected) == baseline_render, "all non-target visuals retain transform/visibility/bounds")
 	check(world.original_building_meshes.size() == selected.size(), "only manifest-selected render nodes overridden")
 	check(world.replacements.size() == manifest.visual_overrides.size(), "every package override loaded")
+	check(world.detail_layers.size() == manifest.get("visual_layers", []).size(), "every additive visual layer loaded")
+	var layer_triangles := 0
+	for model: Node3D in world.detail_layers:
+		check(model.find_children("*", "CollisionObject3D", true, false).is_empty(), "additive layer imports no collision")
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			for surface in range(mesh.mesh.get_surface_count()):
+				layer_triangles += mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size() / 3
+	if not world.presentation_data.is_empty():
+		check(not world.material_edits.is_empty(), "procedural surface materials applied")
+		check(world.material_edits.all(func(edit: Dictionary) -> bool:
+			return edit.mesh.get_surface_override_material(edit.surface) == edit.styled),
+			"all styled surfaces use cached presentation materials")
+		check(is_equal_approx(world.presentation_sun.light_energy, float(world.presentation_data.lighting.sun_energy)),
+			"package lighting preset applied")
 	var expected_views := 0
 	for entry: Dictionary in manifest.visual_overrides:
 		if not entry.has("inspection_camera"):
@@ -71,17 +85,46 @@ func run() -> void:
 				triangle_count += mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size() / 3
 	world.set_replacement_enabled(false)
 	check(world.replacements.all(func(model: Node3D) -> bool: return not model.visible), "comparison hides replacements")
+	check(world.detail_layers.all(func(model: Node3D) -> bool: return not model.visible), "comparison hides additive furniture")
+	if not world.presentation_data.is_empty():
+		check(is_equal_approx(world.presentation_sun.light_energy, float(world.baseline_lighting.sun_energy)) and
+			is_equal_approx(world.presentation_environment.ambient_light_energy, float(world.baseline_lighting.ambient_energy)),
+			"comparison restores baseline lighting")
+		check(world.material_edits.all(func(edit: Dictionary) -> bool:
+			return edit.mesh.get_surface_override_material(edit.surface) == edit.original),
+			"comparison restores original materials")
 	check(world.original_building_meshes.all(func(mesh: MeshInstance3D) -> bool: return mesh.visible), "comparison restores originals")
 	world.set_replacement_enabled(true)
 	check(world.replacements.all(func(model: Node3D) -> bool: return model.visible), "replacement enabled by default")
+	check(world.detail_layers.all(func(model: Node3D) -> bool: return model.visible), "detail toggle restores furniture")
 	check(world.original_building_meshes.all(func(mesh: MeshInstance3D) -> bool: return not mesh.visible), "no double rendering")
 	check(collision_signature(world) == baseline_collision, "visual toggles never change collision")
+	if not world.presentation_data.is_empty():
+		Input.action_press("city_finish_compare")
+		await process_frame
+		await process_frame
+		Input.action_release("city_finish_compare")
+		check(not world.finish_enabled and world.replacements.all(func(model: Node3D) -> bool: return model.visible),
+			"F9 compares finish without hiding designed buildings/streets")
+		check(world.detail_layers.all(func(model: Node3D) -> bool: return not model.visible), "F9 hides only additive furniture")
+		check(is_equal_approx(world.presentation_sun.light_energy, float(world.baseline_lighting.sun_energy)),
+			"F9 restores previous-pass lighting")
+		await process_frame
+		Input.action_press("city_finish_compare")
+		await process_frame
+		await process_frame
+		Input.action_release("city_finish_compare")
+		check(world.finish_enabled and world.detail_layers.all(func(model: Node3D) -> bool: return model.visible),
+			"F9 restores finish")
+		check(collision_signature(world) == baseline_collision, "F9 comparison preserves collision")
 	var result := {"kind": "CITY_PACKAGE_INTEGRATION", "city_id": manifest.id,
 		"failures": failures, "passed": failures.is_empty(), "godot": Engine.get_version_info().string,
 		"collision_signature": baseline_collision, "building_colliders": baseline_buildings,
 		"non_target_meshes_unchanged": baseline_render.size(), "original_target_meshes": selected.size(),
 		"replacement_triangles": triangle_count}
 	result["inspection_views"] = expected_views
+	result["additive_layer_triangles"] = layer_triangles
+	result["presentation_material_surfaces"] = world.material_edits.size()
 	# Do not dirty the tracked demo package when running its smoke test.
 	var folder: String = "user://verification/" + str(manifest.id)
 	if world.city_manifest_path.begins_with("res://cities/"):

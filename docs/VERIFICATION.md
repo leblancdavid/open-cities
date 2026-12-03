@@ -1,5 +1,23 @@
 # Verification record
 
+## Current: procedural surface / daylight / furniture finish
+
+`cities/reno_finish_v2/` adds optional hashed presentation data and one visual-only
+kit layer: 3 lamps, 5 benches, 1 planter and 1 bin, batched into 1,632 triangles.
+The actual exported sidewalk controls deterministic placement; full footprints
+avoid roads, buildings, water, junctions, crossings and reserved 1.8 m local
+walking strips. No new imagery/inference, external textures or geometry collision.
+
+181 Python tests pass, including 12 new synthetic finish tests. Godot Compatibility
+shader/rendering and integration pass: material/light presets apply and restore;
+F6 hides/restores the layer, F9 compares only finish while retaining architecture.
+All original static/water collision, 50 building colliders and 994 non-target
+render states remain. Full-loop metrics still match baseline (705.71 m driven,
+0.863 m max error, no loop contacts/resets or airborne/off-road frames). Driven
+35.03 m captures and matched previous-pass/finished street views were reviewed.
+See [CITY_FINISH.md](CITY_FINISH.md). Packages, captures and verification remain
+ignored and local; earlier city packages are preserved.
+
 ## Current: first multi-building / street design pass
 
 Local output `cities/reno_streets_v1/` is selected for normal play. Five new

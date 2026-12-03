@@ -1,0 +1,334 @@
+"""Build a NEW local city with procedural surface finishes and safe visual props.
+
+No network, imagery, inference, collision changes or random runtime placement.
+"""
+import argparse
+import base64
+import copy
+import math
+from pathlib import Path
+import shutil
+
+import numpy as np
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+from tools.city_design import footprint, road_faces, street_design
+from tools.city_package import asset_path, digest, validate, validate_presentation
+from tools.reconstruct import ROOT, export_gltf, read_json, write_json
+from tools.river_layout import network
+
+KINDS = ("lamp", "bench", "planter", "bin")
+PALETTE = dict(metal=[0.16, 0.19, 0.20], wood=[0.40, 0.25, 0.14],
+               stone=[0.46, 0.43, 0.36], soil=[0.20, 0.16, 0.10],
+               foliage=[0.25, 0.40, 0.25], lamp_glass=[0.83, 0.76, 0.57])
+
+
+def gltf_triangles(path, name):
+    """Read named, identity-transform geometry from our embedded glTF exports."""
+    gltf = read_json(path)
+    buffers = []
+    for entry in gltf["buffers"]:
+        uri = entry.get("uri", "")
+        if not uri.startswith("data:") or ";base64," not in uri:
+            raise ValueError("Finish pass requires embedded glTF buffers.")
+        buffers.append(base64.b64decode(uri.split(",", 1)[1]))
+
+    def array(index):
+        accessor = gltf["accessors"][index]
+        view = gltf["bufferViews"][accessor["bufferView"]]
+        width = {"VEC3": 3, "SCALAR": 1}[accessor["type"]]
+        dtype = {5126: "<f4", 5123: "<u2", 5125: "<u4"}[accessor["componentType"]]
+        if view.get("byteStride") or accessor.get("sparse"):
+            raise ValueError("Interleaved/sparse glTF is outside this generator adapter.")
+        return np.frombuffer(buffers[view["buffer"]], dtype=dtype, count=accessor["count"]*width,
+                             offset=view.get("byteOffset", 0)+accessor.get("byteOffset", 0)).reshape(-1, width)
+
+    result = []
+    for node in gltf["nodes"]:
+        if node.get("name") != name:
+            continue
+        if (node.get("matrix") or node.get("translation", [0, 0, 0]) != [0, 0, 0] or
+                node.get("scale", [1, 1, 1]) != [1, 1, 1] or
+                node.get("rotation", [0, 0, 0, 1]) != [0, 0, 0, 1]):
+            raise ValueError("Finish geometry adapter requires identity node transforms.")
+        for primitive in gltf["meshes"][node["mesh"]]["primitives"]:
+            if primitive.get("mode", 4) != 4:
+                raise ValueError("Expected triangle primitives.")
+            positions = array(primitive["attributes"]["POSITION"])
+            indices = array(primitive["indices"]).reshape(-1, 3)
+            result.extend(positions[indices].astype(float).tolist())
+    return result
+
+
+def validate_furniture(cfg):
+    bounds = dict(slot_spacing_m=(12, 40), road_clearance_m=(0.5, 2),
+                  building_clearance_m=(0.4, 2), water_clearance_m=(0.5, 3),
+                  junction_clearance_m=(5, 15), walking_strip_width_m=(1.8, 2.5))
+    for key, (low, high) in bounds.items():
+        value = cfg.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+            raise ValueError("Furniture profile out of bounds: " + key)
+    if isinstance(cfg.get("max_instances"), bool) or not isinstance(cfg.get("max_instances"), int) or not 1 <= cfg["max_instances"] <= 150:
+        raise ValueError("Invalid furniture instance budget.")
+    if not isinstance(cfg.get("pattern"), list) or not cfg["pattern"] or any(kind not in KINDS for kind in cfg["pattern"]):
+        raise ValueError("Unknown furniture-kit item.")
+
+
+def prop_footprint(kind, p, tangent, outward):
+    if kind in ("lamp", "bin"):
+        return Point(p).buffer(0.25 if kind == "lamp" else 0.34, quad_segs=4)
+    half_x, half_z = (1.02, 0.36) if kind == "bench" else (0.53, 0.53)
+    return Polygon([p+tangent*x+outward*z for x, z in
+                    [(-half_x, -half_z), (half_x, -half_z), (half_x, half_z), (-half_x, half_z)]])
+
+
+def place_furniture(map_data, paving, road_ids, cfg, crossings=()):
+    validate_furniture(cfg)
+    road_area = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in road_faces(map_data)])
+    building_area = unary_union([footprint(b) for b in map_data["buildings"]])
+    water_area = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in map_data.get("water", {}).get("triangles", [])])
+    graph_roads = [dict(id=r["id"], points=np.asarray(r["centerline"])[:, [0, 2]].tolist(),
+                        properties=r.get("properties", {})) for r in map_data["roads"]]
+    junctions = unary_union([Point(node).buffer(cfg["junction_clearance_m"])
+                            for node, edges in network(graph_roads).items()
+                            if len({edge[0] for edge in edges}) >= 3])
+    crossing_area = unary_union([Point(p).buffer(7) for p in crossings])
+    reserved = []
+    selected = []
+    for road in sorted(map_data["roads"], key=lambda r: r["id"]):
+        if road["id"] not in road_ids or road.get("is_bridge") or not np.allclose(np.asarray(road["centerline"])[:, 1], 0.025, atol=0.005):
+            continue
+        line = LineString(np.asarray(road["centerline"])[:, [0, 2]])
+        for side in (-1, 1):
+            walking = line.offset_curve(side*(road["width_m"]/2+3.0), join_style="mitre")
+            reserved.append(walking.buffer(cfg["walking_strip_width_m"]/2, cap_style="flat"))
+        selected.append((road, line))
+    walking_area = unary_union(reserved)
+    obstacles = unary_union([road_area.buffer(cfg["road_clearance_m"]),
+                             building_area.buffer(cfg["building_clearance_m"]), water_area.buffer(cfg["water_clearance_m"]),
+                             junctions, crossing_area])
+    placed = []
+    footprints = []
+    rejected = 0
+    for road, line in selected:
+        for side in (-1, 1):
+            start = 10 + (cfg["slot_spacing_m"]/2 if side == 1 else 0)
+            for index, along in enumerate(np.arange(start, line.length-10, cfg["slot_spacing_m"])):
+                if len(placed) >= cfg["max_instances"]:
+                    break
+                p = np.array(line.interpolate(along).coords[0])
+                tangent = np.array(line.interpolate(along+0.15).coords[0])-np.array(line.interpolate(along-0.15).coords[0])
+                tangent /= np.linalg.norm(tangent)
+                outward = np.array([-tangent[1], tangent[0]])*side
+                anchor = p+outward*(road["width_m"]/2+1.2)
+                kind = cfg["pattern"][(index+(1 if side == 1 else 0)) % len(cfg["pattern"])]
+                shape = prop_footprint(kind, anchor, tangent, outward)
+                walking_clearance = Point(p+outward*(road["width_m"]/2+3.0)).buffer(cfg["walking_strip_width_m"]/2)
+                if (not paving.covers(shape.buffer(0.10)) or not paving.buffer(0.02).covers(walking_clearance) or
+                        obstacles.intersects(shape) or walking_area.intersects(shape) or
+                        any(shape.distance(other) < 2 for other in footprints)):
+                    rejected += 1
+                    continue
+                footprints.append(shape)
+                placed.append(dict(kind=kind, position=[float(anchor[0]), float(anchor[1])],
+                    tangent=tangent.tolist(), outward=outward.tolist(), source_road_id=road["id"],
+                    footprint=list(map(list, shape.exterior.coords)), road_clearance_m=float(shape.distance(road_area)),
+                    building_clearance_m=float(shape.distance(building_area)), water_clearance_m=(
+                        float(shape.distance(water_area)) if not water_area.is_empty else None),
+                    walking_strip_overlap_m2=float(shape.intersection(walking_area).area)))
+    return placed, dict(rejected_candidates=rejected, instances=len(placed),
+        counts={kind: sum(p["kind"] == kind for p in placed) for kind in KINDS},
+        reserved_walking_strip_width_m=cfg["walking_strip_width_m"],
+        collision_added=False, placement="Deterministic curbside slots, full ground footprints checked against paving, roads, buildings, water, junctions, crossings and reserved walking strips.",
+        settings=cfg)
+
+
+def furniture_geometry(instances, base_y):
+    """Regular capped primitives; kit assemblies, not noisy depth geometry."""
+    surfaces = []
+    for item in instances:
+        p, tangent, outward = map(np.asarray, (item["position"], item["tangent"], item["outward"]))
+
+        def world(v):
+            xz = p+tangent*v[0]+outward*v[2]
+            return [float(xz[0]), float(base_y+v[1]), float(xz[1])]
+
+        def face(points, material):
+            vertices = [world(v) for v in points]
+            # Outward-facing local solids stay outward on either curb side.
+            if tangent[0]*outward[1]-tangent[1]*outward[0] < 0:
+                vertices.reverse()
+            surfaces.append((f"{material}_{len(surfaces)}", vertices, PALETTE[material], True))
+
+        def box(center, size, material):
+            x, y, z = center
+            w, h, d = np.asarray(size)/2
+            v = [[x-w, y-h, z-d], [x+w, y-h, z-d], [x+w, y-h, z+d], [x-w, y-h, z+d],
+                 [x-w, y+h, z-d], [x+w, y+h, z-d], [x+w, y+h, z+d], [x-w, y+h, z+d]]
+            for ids in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+                face([v[i] for i in reversed(ids)], material)
+
+        def cylinder(center, radius, height, material, sides=12):
+            x, y, z = center
+            bottom = [[x+radius*math.cos(i*math.tau/sides), y-height/2, z+radius*math.sin(i*math.tau/sides)] for i in range(sides)]
+            top = [[a, y+height/2, b] for a, _, b in bottom]
+            for i in range(sides):
+                j = (i+1) % sides
+                face([bottom[i], top[i], top[j], bottom[j]], material)
+                face([[x, y-height/2, z], bottom[i], bottom[j]], material)
+                face([[x, y+height/2, z], top[j], top[i]], material)
+
+        def crown():
+            rings = []
+            sides = 12
+            for latitude in (-math.pi/2, -math.pi/4, 0, math.pi/4, math.pi/2):
+                rings.append([[math.cos(latitude)*math.cos(i*math.tau/sides),
+                               3.35+0.95*math.sin(latitude),
+                               0.85*math.cos(latitude)*math.sin(i*math.tau/sides)] for i in range(sides)])
+            for row in range(4):
+                for i in range(sides):
+                    j = (i+1) % sides
+                    if row == 0:
+                        face([rings[row][i], rings[row+1][i], rings[row+1][j]], "foliage")
+                    elif row == 3:
+                        face([rings[row][i], rings[row+1][i], rings[row][j]], "foliage")
+                    else:
+                        face([rings[row][i], rings[row+1][i], rings[row+1][j]], "foliage")
+                        face([rings[row][i], rings[row+1][j], rings[row][j]], "foliage")
+
+        if item["kind"] == "lamp":
+            cylinder([0, 0.10, 0], 0.22, 0.2, "metal")
+            cylinder([0, 2.65, 0], 0.065, 5.3, "metal")
+            box([0, 5.25, -0.48], [0.10, 0.10, 1.05], "metal")
+            box([0, 5.13, -0.95], [0.33, 0.14, 0.44], "lamp_glass")
+            box([0, 5.23, -0.95], [0.40, 0.06, 0.51], "metal")
+        elif item["kind"] == "bench":
+            for x in (-0.72, 0.72):
+                for z in (-0.23, 0.23):
+                    box([x, 0.22, z], [0.075, 0.44, 0.075], "metal")
+                box([x, 0.35, 0], [0.09, 0.08, 0.60], "metal")
+                box([x, 0.68, 0.27], [0.07, 0.60, 0.07], "metal")
+            for z in (-0.24, -0.08, 0.08, 0.24):
+                box([0, 0.47, z], [2.0, 0.07, 0.13], "wood")
+            for y in (0.66, 0.82, 0.98):
+                box([0, y, 0.28], [2.0, 0.13, 0.055], "wood")
+        elif item["kind"] == "bin":
+            cylinder([0, 0.43, 0], 0.31, 0.86, "metal", 16)
+            cylinder([0, 0.87, 0], 0.33, 0.06, "metal", 16)
+            cylinder([0, 0.905, 0], 0.19, 0.01, "soil", 16)
+        elif item["kind"] == "planter":
+            box([0, 0.27, 0], [1.0, 0.54, 1.0], "stone")
+            box([0, 0.548, 0], [0.86, 0.015, 0.86], "soil")
+            cylinder([0, 1.6, 0], 0.075, 2.1, "wood")
+            crown()
+        else:
+            raise ValueError("Unknown furniture geometry.")
+    return surfaces
+
+
+def run(manifest_path, output, profile_path=ROOT / "config/city_finish.json", acknowledge=False):
+    if not acknowledge:
+        raise ValueError("--allow-private-finish is required.")
+    manifest_path, output, profile_path = Path(manifest_path), Path(output), Path(profile_path)
+    manifest = validate(manifest_path)
+    if manifest.get("presentation") or manifest.get("visual_layers"):
+        raise ValueError("Finish an un-finished source package; do not stack duplicate furniture.")
+    source = manifest_path.resolve().parent
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise ValueError("Choose a new/empty finish package.")
+    if output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
+        raise ValueError("Finish output must be separate from source city.")
+    profile = validate_presentation(read_json(profile_path))
+    validate_furniture(profile.get("furniture", {}))
+    candidates = [e for e in manifest["visual_overrides"] if "mapped_roads" in e["original_visual_names"] or
+                  any(n.startswith("road_") for n in e["original_visual_names"])]
+    if len(candidates) != 1:
+        raise ValueError("Expected one designed street replacement; run city_design first.")
+    street = candidates[0]
+    scene_path = asset_path(manifest_path, street["scene"])
+    sidewalk_faces = gltf_triangles(scene_path, "sidewalk")
+    if not sidewalk_faces:
+        raise ValueError("Designed street has no sidewalk mesh.")
+    paving = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in sidewalk_faces])
+    y_values = np.asarray(sidewalk_faces)[:, :, 1]
+    if np.ptp(y_values) > 0.002:
+        raise ValueError("Furniture pass currently requires flat paving.")
+    report_relative = str(Path(street["scene"]).parent / "design.json").replace("\\", "/")
+    if report_relative not in manifest["files"]:
+        raise ValueError("Designed street metadata must be hashed.")
+    street_report = read_json(asset_path(manifest_path, report_relative))
+    map_data = read_json(asset_path(manifest_path, manifest["map"]))
+    crossings = street_report.get("crosswalk_centers")
+    if crossings is None:
+        # Compatibility with the first street packages, before centers were
+        # recorded. New packages retain their actual generated crossing locations.
+        crossings = street_design(map_data, street_report["decorated_road_ids"], street_report["settings"])[1]["crosswalk_centers"]
+    instances, report = place_furniture(map_data, paving, street_report["decorated_road_ids"],
+                                        profile["furniture"], crossings)
+    if not instances:
+        raise ValueError("No safe curbside furniture slots; adjust the city design, not the clearance checks.")
+    by_id = {r["id"]: r for r in map_data["roads"]}
+    dominant = max((by_id[rid] for rid in street_report["decorated_road_ids"]),
+                   key=lambda r: LineString(np.asarray(r["centerline"])[:, [0, 2]]).length)
+    axis = np.asarray(dominant["centerline"])[-1, [0, 2]]-np.asarray(dominant["centerline"])[0, [0, 2]]
+    if np.linalg.norm(axis) < 0.1:
+        # A closed road has identical endpoints; use its first nonzero segment.
+        segments = np.diff(np.asarray(dominant["centerline"])[:, [0, 2]], axis=0)
+        axis = max(segments, key=np.linalg.norm)
+    profile["paving_axis"] = (axis/np.linalg.norm(axis)).tolist()
+    validate_presentation(profile)
+    geometry = furniture_geometry(instances, float(y_values[0, 0]))
+    output.mkdir(parents=True, exist_ok=True)
+    result = copy.deepcopy(manifest)
+    for relative in manifest["files"]:
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(asset_path(manifest_path, relative), target)
+    folder = output / "finish"
+    folder.mkdir()
+    export_gltf(geometry, folder / "furniture.gltf", batch_prefixes={m+"_": "Furniture_"+m for m in PALETTE})
+    write_json(folder / "profile.json", profile)
+    report.update(kind="ARTIST_INFERRED_CITY_FINISH_NOT_SURVEYED", instances_data=instances,
+        source_manifest_sha256=digest(manifest_path), source_map_sha256=digest(asset_path(manifest_path, manifest["map"])),
+        source_paving_y=float(y_values[0, 0]), source_crossings=crossings,
+        network_used=False, inference_ran=False, imagery_used=False, redistribution_approved=False,
+        geometry_triangles=sum(1 if len(s[1]) == 3 else 2 for s in geometry))
+    write_json(folder / "report.json", report)
+    (folder / "ATTRIBUTION.md").write_text(
+        "# Artist-authored finish and furniture\n\nOriginal low-poly kit: streetlights, benches, bins and tree planters.\n"
+        "Deterministic inferred placement; not surveyed or matched to real street furniture.\n"
+        "Procedural surface variation and slab joints contain no photo textures.\n"
+        "No added collision, active lighting fixtures, navigation or third-party mesh assets.\n"
+        "Existing city/source attribution and rights limits remain in ../ATTRIBUTION.md.\n", encoding="utf-8")
+    for name in ("furniture.gltf", "profile.json", "report.json", "ATTRIBUTION.md"):
+        result["files"]["finish/"+name] = digest(folder / name)
+    result["presentation"] = "finish/profile.json"
+    result["visual_layers"] = [dict(scene="finish/furniture.gltf", attribution="finish/ATTRIBUTION.md", translation=[0, 0, 0])]
+    result["name"] = manifest["name"] + " / material & furniture finish"
+    result["redistribution_approved"] = False
+    with (output / result["attribution"]).open("a", encoding="utf-8") as file:
+        file.write("\n## Surface and furniture finish\n\nArtist-authored original kit and procedural materials; inferred placement only.\n"
+                   "No new imagery. Geometry/lighting are not surveyed. See finish/ATTRIBUTION.md and finish/report.json.\n")
+    result["files"][result["attribution"]] = digest(output / result["attribution"])
+    write_json(output / "city.json", result)
+    validate(output / "city.json")
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--city", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--profile", type=Path, default=ROOT / "config/city_finish.json")
+    parser.add_argument("--allow-private-finish", action="store_true")
+    args = parser.parse_args()
+    try:
+        report = run(args.city, args.output, args.profile, args.allow_private_finish)
+        print("City finish built:", report["counts"], "collision unchanged.")
+    except (ValueError, OSError, KeyError) as error:
+        raise SystemExit(str(error)) from None
+
+
+if __name__ == "__main__":
+    main()

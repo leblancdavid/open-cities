@@ -205,6 +205,7 @@ def street_design(map_data, road_ids, settings=None):
     return surfaces, dict(kind="ARTIST_INFERRED_VISUAL_STREETS_NOT_SURVEYED",
         collision_changed=False, base_road_triangles=len(base_faces), surface_triangles=counts,
         areas_m2=areas, crosswalks=crosswalks, decorated_road_ids=[r["id"] for r, _ in flat_lines],
+        crosswalk_centers=[p.tolist() for p in crossing_centers],
         skipped_elevated_road_ids=[rid for rid in road_ids if rid not in [r["id"] for r, _ in flat_lines]],
         sidewalk_overlap_with_roads_m2=float(paving.intersection(road_area).area),
         sidewalk_overlap_with_water_m2=float(paving.intersection(water).area),

@@ -37,6 +37,38 @@ def vector(value):
             all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value))
 
 
+def validate_presentation(data):
+    if not isinstance(data, dict) or data.get("schema_version") != 1:
+        raise ValueError("Unsupported presentation profile.")
+    lighting = data.get("lighting", {})
+    if not isinstance(lighting, dict) or not isinstance(data.get("materials", {}), dict):
+        raise ValueError("Invalid presentation lighting/materials.")
+    for key, low, high in (("sun_energy", 0.1, 2), ("ambient_energy", 0, 1), ("shadow_distance_m", 30, 250)):
+        if key in lighting:
+            value = lighting[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+                raise ValueError("Presentation lighting out of bounds: " + key)
+    for key in ("sun_color", "ambient_color"):
+        if key in lighting and (not vector(lighting[key]) or any(not 0 <= c <= 1 for c in lighting[key])):
+            raise ValueError("Invalid presentation color.")
+    for material in data.get("materials", {}).values():
+        if not isinstance(material, dict) or material.get("kind") not in ("asphalt", "concrete", "curb"):
+            raise ValueError("Invalid presentation material kind.")
+        if not vector(material.get("color")) or any(not 0 <= c <= 1 for c in material["color"]):
+            raise ValueError("Invalid presentation material color.")
+        for key, low, high in (("variation", 0, 0.12), ("joint_spacing_m", 0.5, 4), ("joint_width_m", 0.003, 0.03)):
+            value = material.get(key, {"variation": 0.04, "joint_spacing_m": 1.6, "joint_width_m": 0.012}[key])
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+                raise ValueError("Presentation material out of bounds: " + key)
+    if "paving_axis" in data:
+        axis = data["paving_axis"]
+        if (not isinstance(axis, list) or len(axis) != 2 or
+                any(isinstance(c, bool) or not isinstance(c, (int, float)) or not -1 <= c <= 1 for c in axis) or
+                math.hypot(*axis) < 0.1):
+            raise ValueError("Invalid paving axis.")
+    return data
+
+
 def validate(manifest):
     manifest = Path(manifest)
     data = read_json(manifest)
@@ -80,6 +112,22 @@ def validate(manifest):
             if (not isinstance(view, dict) or not vector(view.get("position")) or not vector(view.get("target")) or
                     not isinstance(view.get("fov"), (int, float)) or not 1 <= view["fov"] <= 179):
                 raise ValueError("Invalid inspection camera.")
+    layers = data.get("visual_layers", [])
+    if not isinstance(layers, list):
+        raise ValueError("visual_layers must be an array.")
+    for entry in layers:
+        if not isinstance(entry, dict) or not vector(entry.get("translation", [0, 0, 0])):
+            raise ValueError("Visual layer requires finite translation.")
+        for key in ("scene", "attribution"):
+            if not isinstance(entry.get(key), str) or entry[key] not in data["files"]:
+                raise ValueError("Visual layer requires hashed " + key)
+        if Path(entry["scene"]).suffix not in (".gltf", ".glb"):
+            raise ValueError("Visual layers must be glTF/GLB.")
+    if "presentation" in data:
+        relative = data["presentation"]
+        if not isinstance(relative, str) or relative not in data["files"]:
+            raise ValueError("Presentation profile must be hashed.")
+        validate_presentation(read_json(asset_path(manifest, relative)))
     # Every external glTF dependency must be present and hashed too.
     for relative in data["files"]:
         if Path(relative).suffix == ".gltf":

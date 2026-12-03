@@ -1,8 +1,10 @@
 # First streets and architecture design pass
 
-The normal **local** game now selects `cities/reno_streets_v1/city.json`.
-Restart normally to see the new content. Fresh checkouts still run the synthetic
-demo; no Reno meshes, map data or design selections were added to source Git.
+This architecture pass is retained at `cities/reno_streets_v1/city.json`.
+The latest normal **local** game uses the subsequent
+[surface/furniture finish](CITY_FINISH.md) at `cities/reno_finish_v2/`.
+Fresh checkouts still run the synthetic demo; no Reno meshes, map data or design
+selections were added to source Git.
 
 ## What's new
 

@@ -1,9 +1,9 @@
 # Separate city content from the framework
 
-**Latest local design:** `cities/reno_streets_v1/` is now selected, with five
-additional façades and First Street detailing. The earlier `cities/reno/` package
-remains intact. See [CITY_DESIGN.md](CITY_DESIGN.md) for the new reusable tool,
-local plan, F8 inspection cycling and verification.
+**Latest local design:** `cities/reno_finish_v2/` is now selected, adding a
+[material/lighting/furniture finish](CITY_FINISH.md) to the earlier five-façade/
+First Street pass. Earlier packages remain intact. See [CITY_DESIGN.md](CITY_DESIGN.md)
+for the architecture tool, local plan and F8 inspection cycling.
 
 ## What changed
 

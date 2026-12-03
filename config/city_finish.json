@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "description": "Reusable inferred daytime finish. Procedural materials and street furniture, not surveyed street assets.",
+  "lighting": {
+    "sun_energy": 0.9,
+    "ambient_energy": 0.38,
+    "sun_color": [1.0, 0.96, 0.90],
+    "ambient_color": [0.67, 0.73, 0.80],
+    "shadow_distance_m": 100
+  },
+  "materials": {
+    "asphalt": {"kind": "asphalt", "color": [0.28, 0.29, 0.30], "variation": 0.055},
+    "sidewalk": {"kind": "concrete", "color": [0.63, 0.61, 0.56], "variation": 0.035, "joint_spacing_m": 1.6, "joint_width_m": 0.012},
+    "curb": {"kind": "curb", "color": [0.72, 0.70, 0.65], "variation": 0.025}
+  },
+  "furniture": {
+    "slot_spacing_m": 18,
+    "road_clearance_m": 0.65,
+    "building_clearance_m": 0.65,
+    "water_clearance_m": 1.0,
+    "junction_clearance_m": 8,
+    "walking_strip_width_m": 1.8,
+    "max_instances": 64,
+    "pattern": ["lamp", "bench", "planter", "bench", "bin"]
+  }
+}

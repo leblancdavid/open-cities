@@ -10,6 +10,14 @@ var inspection_camera: Camera3D
 var inspection_cameras: Array[Camera3D] = []
 var inspection_index := 0
 var city_label: Label
+var detail_layers: Array[Node3D] = []
+var presentation_data: Dictionary = {}
+var finish_enabled := true
+var material_edits: Array[Dictionary] = []
+var presentation_sun: DirectionalLight3D
+var presentation_environment: Environment
+var baseline_lighting: Dictionary = {}
+const UrbanSurface = preload("res://game/shaders/urban_surface.gdshader")
 
 
 func _ready() -> void:
@@ -59,11 +67,28 @@ func _ready() -> void:
 			inspection_cameras.append(camera)
 			if inspection_camera == null:
 				inspection_camera = camera
-	for action: String in ["city_compare", "city_inspect", "city_next_view"]:
+	for entry: Dictionary in city_manifest.get("visual_layers", []):
+		var packed: PackedScene = load(CityPackage.asset_path(city_manifest_path, entry.scene))
+		if packed == null:
+			push_error("Import city visual layer first: " + str(entry.scene))
+			get_tree().quit(1)
+			return
+		var model: Node3D = packed.instantiate()
+		if model is CollisionObject3D or not model.find_children("*", "CollisionObject3D", true, false).is_empty():
+			model.free()
+			push_error("City visual layers must not add collision.")
+			get_tree().quit(1)
+			return
+		model.position = vec(entry.get("translation", [0, 0, 0]))
+		add_child(model)
+		detail_layers.append(model)
+	prepare_presentation()
+	var bindings := {"city_compare": KEY_F6, "city_inspect": KEY_F7, "city_next_view": KEY_F8, "city_finish_compare": KEY_F9}
+	for action: String in bindings:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 			var binding := InputEventKey.new()
-			binding.physical_keycode = KEY_F6 if action == "city_compare" else (KEY_F7 if action == "city_inspect" else KEY_F8)
+			binding.physical_keycode = bindings[action]
 			InputMap.action_add_event(action, binding)
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	var layer := CanvasLayer.new()
@@ -84,11 +109,16 @@ func set_replacement_enabled(enabled: bool) -> void:
 		mesh.visible = false if enabled else bool(original_visibility[str(mesh.name)])
 	for model: Node3D in replacements:
 		model.visible = enabled
+	for model: Node3D in detail_layers:
+		model.visible = enabled and finish_enabled
+	set_presentation_enabled(enabled and finish_enabled)
 	if city_label:
 		city_label.text = str(city_manifest.name)
 		if not replacements.is_empty():
 			city_label.text += " / " + ("DETAILED" if enabled else "ORIGINAL")
 			city_label.text += "\nF6 original / detailed  ·  F7 street view  ·  F8 next view"
+			if not presentation_data.is_empty():
+				city_label.text += "  ·  F9 finish " + ("ON" if finish_enabled else "OFF")
 		city_label.text += "\n" + str(city_manifest.get("credits", ""))
 		city_label.text += "\nCredits / rights: " + CityPackage.asset_path(city_manifest_path, city_manifest.attribution)
 
@@ -108,3 +138,61 @@ func _process(delta: float) -> void:
 		inspection_index = (inspection_index+1) % inspection_cameras.size()
 		inspection_camera = inspection_cameras[inspection_index]
 		inspection_camera.make_current()
+	if Input.is_action_just_pressed("city_finish_compare") and not presentation_data.is_empty():
+		finish_enabled = not finish_enabled
+		set_replacement_enabled(replacement_enabled)
+
+
+func prepare_presentation() -> void:
+	if not city_manifest.has("presentation"):
+		return
+	presentation_data = JSON.parse_string(FileAccess.get_file_as_string(
+		CityPackage.asset_path(city_manifest_path, city_manifest.presentation)))
+	presentation_sun = find_children("*", "DirectionalLight3D", true, false)[0]
+	var environment_node: WorldEnvironment = find_children("*", "WorldEnvironment", true, false)[0]
+	presentation_environment = environment_node.environment
+	baseline_lighting = {"sun_energy": presentation_sun.light_energy, "sun_color": presentation_sun.light_color,
+		"ambient_energy": presentation_environment.ambient_light_energy,
+		"ambient_color": presentation_environment.ambient_light_color,
+		"shadow_distance_m": presentation_sun.directional_shadow_max_distance}
+	var cached_materials := {}
+	var axis_data: Array = presentation_data.get("paving_axis", [1, 0])
+	var axis := Vector2(axis_data[0], axis_data[1]).normalized()
+	# Apply only to named surfaces inside replacement assets, never untouched
+	# background meshes. Shader materials are shared per role, not per triangle.
+	for model: Node3D in replacements:
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			var role := str(mesh.name)
+			if not presentation_data.get("materials", {}).has(role):
+				continue
+			if not cached_materials.has(role):
+				var spec: Dictionary = presentation_data.materials[role]
+				var material := ShaderMaterial.new()
+				material.shader = UrbanSurface
+				material.set_shader_parameter("base_color", color_from_array(spec.color))
+				material.set_shader_parameter("surface_kind", {"asphalt": 0, "concrete": 1, "curb": 2}[spec.kind])
+				material.set_shader_parameter("variation", float(spec.get("variation", 0.04)))
+				material.set_shader_parameter("joint_spacing", float(spec.get("joint_spacing_m", 1.6)))
+				material.set_shader_parameter("joint_width", float(spec.get("joint_width_m", 0.012)))
+				material.set_shader_parameter("paving_axis", axis)
+				cached_materials[role] = material
+			for surface in range(mesh.mesh.get_surface_count()):
+				material_edits.append({"mesh": mesh, "surface": surface,
+					"original": mesh.get_surface_override_material(surface), "styled": cached_materials[role]})
+
+
+func color_from_array(value: Array) -> Color:
+	return Color(value[0], value[1], value[2])
+
+
+func set_presentation_enabled(enabled: bool) -> void:
+	if baseline_lighting.is_empty():
+		return
+	var lighting: Dictionary = presentation_data.get("lighting", {}) if enabled else {}
+	presentation_sun.light_energy = float(lighting.get("sun_energy", baseline_lighting.sun_energy))
+	presentation_sun.light_color = color_from_array(lighting.sun_color) if lighting.has("sun_color") else baseline_lighting.sun_color
+	presentation_sun.directional_shadow_max_distance = float(lighting.get("shadow_distance_m", baseline_lighting.shadow_distance_m))
+	presentation_environment.ambient_light_energy = float(lighting.get("ambient_energy", baseline_lighting.ambient_energy))
+	presentation_environment.ambient_light_color = color_from_array(lighting.ambient_color) if lighting.has("ambient_color") else baseline_lighting.ambient_color
+	for edit: Dictionary in material_edits:
+		edit.mesh.set_surface_override_material(edit.surface, edit.styled if enabled else edit.original)

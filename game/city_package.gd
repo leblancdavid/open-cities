@@ -37,6 +37,42 @@ static func finite_vector(value: Variant) -> bool:
 	return true
 
 
+static func bounded_number(value: Variant, low: float, high: float) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and low <= float(value) and float(value) <= high
+
+
+static func valid_color(value: Variant) -> bool:
+	return finite_vector(value) and value.all(func(c: Variant) -> bool: return 0 <= c and c <= 1)
+
+
+static func valid_presentation(profile: Variant) -> bool:
+	if not profile is Dictionary or profile.get("schema_version") != 1:
+		return false
+	var lighting: Variant = profile.get("lighting", {})
+	var materials: Variant = profile.get("materials", {})
+	if not lighting is Dictionary or not materials is Dictionary:
+		return false
+	for spec: Array in [["sun_energy", 0.1, 2], ["ambient_energy", 0, 1], ["shadow_distance_m", 30, 250]]:
+		if lighting.has(spec[0]) and not bounded_number(lighting[spec[0]], spec[1], spec[2]):
+			return false
+	for key: String in ["sun_color", "ambient_color"]:
+		if lighting.has(key) and not valid_color(lighting[key]):
+			return false
+	for material: Variant in materials.values():
+		if not material is Dictionary or material.get("kind") not in ["asphalt", "concrete", "curb"] or not valid_color(material.get("color")):
+			return false
+		for spec: Array in [["variation", 0, 0.12], ["joint_spacing_m", 0.5, 4], ["joint_width_m", 0.003, 0.03]]:
+			if material.has(spec[0]) and not bounded_number(material[spec[0]], spec[1], spec[2]):
+				return false
+	if profile.has("paving_axis"):
+		var axis: Variant = profile.paving_axis
+		if not axis is Array or axis.size() != 2 or not bounded_number(axis[0], -1, 1) or not bounded_number(axis[1], -1, 1):
+			return false
+		if Vector2(axis[0], axis[1]).length() < 0.1:
+			return false
+	return true
+
+
 static func read_package(path: String) -> Dictionary:
 	if not path.begins_with("res://") or not FileAccess.file_exists(path):
 		return {"error": "City manifest not found: %s. Import a package or choose the demo." % path}
@@ -83,6 +119,22 @@ static func read_package(path: String) -> Dictionary:
 				return {"error": "Invalid inspection-camera vectors."}
 			if not (view.get("fov") is int or view.get("fov") is float) or not 1 <= float(view.fov) or not float(view.fov) <= 179:
 				return {"error": "Invalid inspection-camera FOV."}
+	if not data.get("visual_layers", []) is Array:
+		return {"error": "visual_layers must be an array."}
+	for layer: Variant in data.get("visual_layers", []):
+		if not layer is Dictionary or not finite_vector(layer.get("translation", [0, 0, 0])):
+			return {"error": "Visual layer requires finite translation."}
+		for key: String in ["scene", "attribution"]:
+			if not layer.get(key) is String or not layer[key] in data.files:
+				return {"error": "Visual layer requires hashed " + key}
+		if str(layer.scene).get_extension() not in ["gltf", "glb"]:
+			return {"error": "Visual layers must be glTF/GLB."}
+	if data.has("presentation"):
+		if not data.presentation is String or not data.presentation in data.files:
+			return {"error": "Presentation profile must be hashed."}
+		var profile: Variant = JSON.parse_string(FileAccess.get_file_as_string(asset_path(path, data.presentation)))
+		if not valid_presentation(profile):
+			return {"error": "Invalid/unsupported presentation profile."}
 	# Check external glTF dependencies too, not just the top-level scene.
 	for relative: String in data.files:
 		if relative.get_extension() != "gltf":
