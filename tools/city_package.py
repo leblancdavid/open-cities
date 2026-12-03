@@ -54,6 +54,8 @@ def validate_presentation(data):
     for material in data.get("materials", {}).values():
         if not isinstance(material, dict) or material.get("kind") not in ("asphalt", "concrete", "curb"):
             raise ValueError("Invalid presentation material kind.")
+        if material.get("coordinates", "world") not in ("world", "road_uv"):
+            raise ValueError("Invalid presentation coordinate mode.")
         if not vector(material.get("color")) or any(not 0 <= c <= 1 for c in material["color"]):
             raise ValueError("Invalid presentation material color.")
         for key, low, high in (("variation", 0, 0.12), ("joint_spacing_m", 0.5, 4), ("joint_width_m", 0.003, 0.03)):

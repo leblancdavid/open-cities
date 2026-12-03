@@ -82,7 +82,8 @@ func _ready() -> void:
 		model.position = vec(entry.get("translation", [0, 0, 0]))
 		add_child(model)
 		detail_layers.append(model)
-	prepare_presentation()
+	if not prepare_presentation():
+		return
 	var bindings := {"city_compare": KEY_F6, "city_inspect": KEY_F7, "city_next_view": KEY_F8, "city_finish_compare": KEY_F9}
 	for action: String in bindings:
 		if not InputMap.has_action(action):
@@ -143,9 +144,9 @@ func _process(delta: float) -> void:
 		set_replacement_enabled(replacement_enabled)
 
 
-func prepare_presentation() -> void:
+func prepare_presentation() -> bool:
 	if not city_manifest.has("presentation"):
-		return
+		return true
 	presentation_data = JSON.parse_string(FileAccess.get_file_as_string(
 		CityPackage.asset_path(city_manifest_path, city_manifest.presentation)))
 	presentation_sun = find_children("*", "DirectionalLight3D", true, false)[0]
@@ -175,10 +176,20 @@ func prepare_presentation() -> void:
 				material.set_shader_parameter("joint_spacing", float(spec.get("joint_spacing_m", 1.6)))
 				material.set_shader_parameter("joint_width", float(spec.get("joint_width_m", 0.012)))
 				material.set_shader_parameter("paving_axis", axis)
+				material.set_shader_parameter("use_paving_uv", spec.get("coordinates", "world") == "road_uv")
 				cached_materials[role] = material
 			for surface in range(mesh.mesh.get_surface_count()):
+				var spec: Dictionary = presentation_data.materials[role]
+				if spec.kind == "concrete" and spec.get("coordinates", "world") == "road_uv":
+					var arrays: Array = mesh.mesh.surface_get_arrays(surface)
+					var texcoords: Variant = arrays[Mesh.ARRAY_TEX_UV]
+					if not texcoords is PackedVector2Array or texcoords.size() != arrays[Mesh.ARRAY_VERTEX].size():
+						push_error("Road-local concrete requires offline paving UVs; rebuild the city rendering assets.")
+						get_tree().quit(1)
+						return false
 				material_edits.append({"mesh": mesh, "surface": surface,
 					"original": mesh.get_surface_override_material(surface), "styled": cached_materials[role]})
+	return true
 
 
 func color_from_array(value: Array) -> Color:
@@ -191,7 +202,10 @@ func set_presentation_enabled(enabled: bool) -> void:
 	var lighting: Dictionary = presentation_data.get("lighting", {}) if enabled else {}
 	presentation_sun.light_energy = float(lighting.get("sun_energy", baseline_lighting.sun_energy))
 	presentation_sun.light_color = color_from_array(lighting.sun_color) if lighting.has("sun_color") else baseline_lighting.sun_color
-	presentation_sun.directional_shadow_max_distance = float(lighting.get("shadow_distance_m", baseline_lighting.shadow_distance_m))
+	# An older art profile must not shrink coverage back to the clipping-prone
+	# 100 m default. Rendering correctness applies to F6/F9 comparisons too.
+	presentation_sun.directional_shadow_max_distance = maxf(minimum_shadow_distance,
+		float(lighting.get("shadow_distance_m", baseline_lighting.shadow_distance_m)))
 	presentation_environment.ambient_light_energy = float(lighting.get("ambient_energy", baseline_lighting.ambient_energy))
 	presentation_environment.ambient_light_color = color_from_array(lighting.ambient_color) if lighting.has("ambient_color") else baseline_lighting.ambient_color
 	for edit: Dictionary in material_edits:

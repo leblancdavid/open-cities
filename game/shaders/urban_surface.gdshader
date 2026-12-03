@@ -7,6 +7,7 @@ uniform float variation = 0.04;
 uniform float joint_spacing = 1.6;
 uniform float joint_width = 0.012;
 uniform vec2 paving_axis = vec2(1.0, 0.0);
+uniform bool use_paving_uv = false;
 varying vec3 world_position;
 
 float hash21(vec2 p) {
@@ -33,6 +34,9 @@ void fragment() {
 	vec3 color = base_color.rgb * (1.0 + broad * variation + grain * 0.008);
 	if (surface_kind == 1) {
 		vec2 p = vec2(dot(xz, paving_axis), dot(xz, vec2(-paving_axis.y, paving_axis.x)));
+		if (use_paving_uv) {
+			p = UV;
+		}
 		vec2 cell_edge = abs(mod(p + joint_spacing * 0.5, joint_spacing) - joint_spacing * 0.5);
 		float edge = min(cell_edge.x, cell_edge.y);
 		float aa = max(length(fwidth(p)), 0.001);

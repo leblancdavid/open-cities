@@ -1,6 +1,7 @@
 # Surface, daylight and street-furniture finish
 
-Current local package: `cities/reno_finish_v2/`. The earlier
+Current local package: `cities/reno_render_fixed_v1/`, with the
+[shadow/paving repairs](RENDERING_REPAIRS.md). `cities/reno_finish_v2/` and the earlier
 `cities/reno_streets_v1/` is preserved. Generated geometry, settings, placement
 records and screenshots remain ignored; the framework contains only reusable
 code, profiles and synthetic tests.
@@ -95,7 +96,10 @@ the source map or gameplay physics.
 `lighting`, and `materials` keyed by replacement mesh role (`asphalt`, `sidewalk`,
 `curb` in this profile). Each material chooses an allowed kind, RGB color and
 bounded variation/joint settings. `paving_axis` is a nonzero two-component
-direction computed from the longest decorated road. The renderer uses a fixed
+direction computed from the longest decorated road (legacy world mapping).
+The optional `coordinates: "road_uv"` selects offline metre-scale, curb-local
+UVs instead; runtime rejects that mode if the mesh has no UV attribute.
+The renderer uses a fixed
 framework shader—not city-supplied executable shader code.
 
 `visual_layers` is an optional array of `{scene, attribution, translation}`.

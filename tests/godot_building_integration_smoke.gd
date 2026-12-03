@@ -49,6 +49,31 @@ func run() -> void:
 			"all styled surfaces use cached presentation materials")
 		check(is_equal_approx(world.presentation_sun.light_energy, float(world.presentation_data.lighting.sun_energy)),
 			"package lighting preset applied")
+		check(world.presentation_sun.directional_shadow_pancake_size >= world.shadow_caster_depth and
+			world.presentation_sun.directional_shadow_max_distance >= world.minimum_shadow_distance and
+			world.presentation_sun.directional_shadow_blend_splits,
+			"art profile preserves city-fitted shadow coverage")
+	if manifest.has("rendering_repairs"):
+		var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, manifest.rendering_repairs.paving_uv)
+		var uv_report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
+		for edit: Dictionary in world.material_edits:
+			if not edit.styled.get_shader_parameter("use_paving_uv"):
+				continue
+			var arrays: Array = edit.mesh.mesh.surface_get_arrays(edit.surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var texcoords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			check(texcoords.size() == vertices.size(), "curb-local metre UVs survive actual Godot import")
+			for witness: Dictionary in uv_report.uv_witnesses:
+				var found := false
+				var point: Vector3 = world.vec(witness.position)
+				var uv := Vector2(witness.uv[0], witness.uv[1])
+				for vi in range(vertices.size()):
+					# Godot's default mesh compression quantizes metre-scale
+					# positions and UVs by a few millimetres on this city batch.
+					if vertices[vi].distance_to(point) < 0.01 and texcoords[vi].distance_to(uv) < 0.01:
+						found = true
+						break
+				check(found, "imported paving coordinate matches offline road/curb witness")
 	var expected_views := 0
 	for entry: Dictionary in manifest.visual_overrides:
 		if not entry.has("inspection_camera"):

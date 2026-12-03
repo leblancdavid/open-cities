@@ -10,6 +10,8 @@ var city_manifest_path := ""
 var city_manifest: Dictionary
 var map_path: String
 var mesh_path: String
+var minimum_shadow_distance := 180.0
+var shadow_caster_depth := 20.0
 const CityPackage = preload("res://game/city_package.gd")
 
 
@@ -204,6 +206,7 @@ func setup_environment() -> void:
 	sun.light_energy = 1.2
 	sun.shadow_enabled = true
 	add_child(sun)
+	configure_city_shadows(sun)
 	var environment := WorldEnvironment.new()
 	var settings := Environment.new()
 	settings.background_mode = Environment.BG_COLOR
@@ -214,6 +217,25 @@ func setup_environment() -> void:
 	settings.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.environment = settings
 	add_child(environment)
+
+
+func configure_city_shadows(sun: DirectionalLight3D) -> void:
+	# Compatibility renders tall casters incorrectly when the camera-fitted
+	# shadow depth clips their roofs. Fit from static city heights, not the car
+	# or current observer. Include negative river/bank elevations.
+	var low := minf(0, float(map_data.get("water", {}).get("surface_y", 0)))
+	var high := maxf(0, float(map_data.get("height_m", 0)))
+	for building: Dictionary in map_data.get("buildings", []):
+		var base := 0.0
+		for point: Array in building.footprint:
+			base = maxf(base, float(point[1]))
+			low = minf(low, float(point[1]))
+		high = maxf(high, base+float(building.height_m))
+	shadow_caster_depth = maxf(20, ceilf((high-low)/maxf(sun.global_basis.z.y, 0.2)+8))
+	minimum_shadow_distance = maxf(180, shadow_caster_depth*1.5)
+	sun.directional_shadow_pancake_size = shadow_caster_depth
+	sun.directional_shadow_max_distance = minimum_shadow_distance
+	sun.directional_shadow_blend_splits = true
 
 
 func build_hud() -> void:

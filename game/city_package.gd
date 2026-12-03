@@ -61,6 +61,8 @@ static func valid_presentation(profile: Variant) -> bool:
 	for material: Variant in materials.values():
 		if not material is Dictionary or material.get("kind") not in ["asphalt", "concrete", "curb"] or not valid_color(material.get("color")):
 			return false
+		if material.get("coordinates", "world") not in ["world", "road_uv"]:
+			return false
 		for spec: Array in [["variation", 0, 0.12], ["joint_spacing_m", 0.5, 4], ["joint_width_m", 0.003, 0.03]]:
 			if material.has(spec[0]) and not bounded_number(material[spec[0]], spec[1], spec[2]):
 				return false
