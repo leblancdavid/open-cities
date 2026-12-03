@@ -44,6 +44,8 @@ def validate_config(cfg):
             raise ValueError("Material colors must be finite RGB values in [0,1].")
     if cfg.get("profile_mode") not in (None, "storey"):
         raise ValueError("Unknown architectural profile mode.")
+    if cfg.get("frontage_layout") not in (None, "retail", "gallery", "lobby"):
+        raise ValueError("Unknown frontage layout.")
     for name in ("pilasters", "sign_bands"):
         if name in cfg and not isinstance(cfg[name], bool):
             raise ValueError("Expected boolean style setting: " + name)
@@ -97,7 +99,12 @@ def wall_features(length, height, levels, front, cfg):
         door = front and bay == bays//2
         bottom = 0.35 if door else 0.8
         top = min(2.7, ground-0.9)
-        features.append(feature_rect(u, (bottom+top)/2, pitch*(0.42 if door else 0.62),
+        width = pitch*(0.42 if door else 0.62)
+        if front and cfg.get("frontage_layout"):
+            bottom = 0.12 if door else (0.48 if cfg["frontage_layout"] == "gallery" else 0.32)
+            top = min(2.95, ground-0.8)
+            width = min(2.0, pitch*0.55) if door else pitch*0.78
+        features.append(feature_rect(u, (bottom+top)/2, width,
                                      top-bottom, "door" if door else "window"))
         if front and cfg.get("sign_bands", True):
             features.append(feature_rect(u, ground-0.75, pitch*0.72, 0.44, "sign"))
@@ -204,7 +211,12 @@ def build(building, cfg):
         front = cfg["front_edge"]
         if isinstance(front, bool) or not isinstance(front, int) or not 0 <= front < len(ring):
             raise ValueError("front_edge must select an existing footprint edge.")
-    walls = [wall_features(length, height, levels, i == front, cfg) for i, length in enumerate(lengths)]
+    fronts = cfg.get("front_edges", [front])
+    if (not isinstance(fronts, list) or not fronts or
+            any(isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(ring) for i in fronts) or
+            len(set(fronts)) != len(fronts)):
+        raise ValueError("front_edges must select unique existing footprint edges.")
+    walls = [wall_features(length, height, levels, i in fronts, cfg) for i, length in enumerate(lengths)]
     ys = list(profile[:, 0])
     for features, _, _ in walls:
         for feature in features:
@@ -308,6 +320,7 @@ def build(building, cfg):
     return vertices, triangles, materials, dict(
         quality=quality, source_center_xz=center.tolist(), height_m=height, levels=levels,
         base_footprint_local=ring.tolist(), front_edge=front,
+        front_edges=fronts,
         feature_count=sum(len(wall[0]) for wall in walls),
         facade_bays=[len({round((f["left"]+f["right"])/2, 5) for f in wall[0]}) for wall in walls],
         bounds_min=vertices.min(axis=0).tolist(), bounds_max=vertices.max(axis=0).tolist())

@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "description": "Original artist-designed frontage kits; no surveyed entrances, real brands or image-derived detail.",
+  "styles": {
+    "terracotta_shop": {
+      "layout": "retail", "canopy": "striped", "canopy_depth_m": 0.85,
+      "accent": [0.32, 0.43, 0.36], "secondary": [0.86, 0.81, 0.65],
+      "metal": [0.22, 0.27, 0.25], "glass": [0.22, 0.34, 0.35]
+    },
+    "cream_gallery": {
+      "layout": "gallery", "canopy": "entrance", "canopy_depth_m": 0.65,
+      "accent": [0.46, 0.24, 0.19], "secondary": [0.86, 0.79, 0.64],
+      "metal": [0.30, 0.25, 0.20], "glass": [0.24, 0.35, 0.37]
+    },
+    "office_lobby": {
+      "layout": "lobby", "canopy": "entrance", "canopy_depth_m": 0.95,
+      "accent": [0.22, 0.34, 0.40], "secondary": [0.67, 0.73, 0.72],
+      "metal": [0.29, 0.36, 0.38], "glass": [0.22, 0.37, 0.41]
+    },
+    "ochre_shop": {
+      "layout": "retail", "canopy": "striped", "canopy_depth_m": 0.75,
+      "accent": [0.58, 0.37, 0.18], "secondary": [0.89, 0.82, 0.66],
+      "metal": [0.29, 0.25, 0.20], "glass": [0.24, 0.34, 0.34]
+    }
+  }
+}

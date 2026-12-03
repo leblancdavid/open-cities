@@ -59,6 +59,7 @@ selects `cities/reno_finish_v2/`; earlier packages remain fallbacks.
 the latest surface/furniture finish with the previous architecture pass.
 [Design pass and reusable tools](docs/CITY_DESIGN.md).
 [Surface/furniture finish](docs/CITY_FINISH.md).
+[Entrance/storefront variety](docs/CITY_FRONTAGE.md).
 
 ## Use a real map area
 
