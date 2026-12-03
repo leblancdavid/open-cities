@@ -1,0 +1,17 @@
+{
+  "seed": 7,
+  "sample_stride": 3,
+  "confidence_percentile": 35,
+  "ransac_iterations": 180,
+  "plane_tolerance": 0.12,
+  "min_plane_points": 60,
+  "min_inlier_ratio": 0.55,
+  "extent_percentile": 98,
+  "road_size_m": 80,
+  "default_units_to_meters": 1,
+  "max_views": 12,
+  "process_res": 336,
+  "device": "cuda",
+  "model": "depth-anything/DA3-SMALL",
+  "model_revision": "e08cab65ca0ec38e7826075418411ab90cab4da3"
+}

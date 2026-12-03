@@ -1,0 +1,3 @@
+# Verified CPython 3.12 Windows amd64 wheels.
+numpy==1.26.4
+Pillow==11.3.0

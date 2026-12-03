@@ -1,0 +1,152 @@
+extends Node3D
+## Only the generated contract is map-specific. Regeneration needs no gameplay edit.
+
+var map_data: Dictionary
+var car: CharacterBody3D
+var chase_camera: Camera3D
+var telemetry: Label
+var imported: Node3D
+
+
+func _ready() -> void:
+	configure_input()
+	map_data = JSON.parse_string(FileAccess.get_file_as_string("res://generated/map.json"))
+	var packed: PackedScene = load("res://generated/corner.gltf")
+	assert(packed != null, "Generate/import corner.gltf before running.")
+	imported = packed.instantiate()
+	add_child(imported)
+	build_collision()
+	setup_environment()
+	car = load("res://game/car.gd").new()
+	car.position = vec(map_data.spawn)
+	car.rotation.y = float(map_data.spawn_yaw)
+	add_child(car)
+	chase_camera = Camera3D.new()
+	chase_camera.fov = 65
+	chase_camera.far = 160
+	add_child(chase_camera)
+	chase_camera.position = car.position + car.basis * Vector3(0, 7, 11)
+	chase_camera.look_at(car.position + Vector3.UP)
+	build_hud()
+	# An overview camera provides an optional fixed inspection angle.
+	var overview := Camera3D.new()
+	overview.name = "Overview"
+	overview.position = Vector3(-28, 27, -30)
+	add_child(overview)
+	overview.look_at(Vector3(3, 1, 3))
+	chase_camera.make_current()
+
+
+func vec(value: Array) -> Vector3:
+	return Vector3(value[0], value[1], value[2])
+
+
+func configure_input() -> void:
+	var bindings := {"accelerate": KEY_W, "reverse": KEY_S, "steer_left": KEY_A,
+		"steer_right": KEY_D, "reset": KEY_R, "overview": KEY_TAB}
+	for action: String in bindings:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var event := InputEventKey.new()
+		event.physical_keycode = bindings[action]
+		InputMap.action_add_event(action, event)
+
+
+func build_collision() -> void:
+	var ground := StaticBody3D.new()
+	ground.name = "RoadCollision"
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	var size: float = map_data.config.road_size_m
+	box.size = Vector3(size, 0.2, size)
+	collision.position.y = -0.1
+	collision.shape = box
+	ground.add_child(collision)
+	add_child(ground)
+	var building := StaticBody3D.new()
+	building.name = "InferredBuildingCollision"
+	building.add_to_group("buildings")
+	var hull := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for corner: Array in map_data.footprint:
+		points.append(vec(corner))
+		points.append(vec(corner) + Vector3.UP * float(map_data.height_m))
+	hull.points = points
+	var building_shape := CollisionShape3D.new()
+	building_shape.shape = hull
+	building.add_child(building_shape)
+	add_child(building)
+
+
+func setup_environment() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-52, -35, 0)
+	sun.light_color = Color("#fff0d6")
+	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	add_child(sun)
+	var environment := WorldEnvironment.new()
+	var settings := Environment.new()
+	settings.background_mode = Environment.BG_COLOR
+	settings.background_color = Color("#9db6c3")
+	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	settings.ambient_light_color = Color("#b7cad7")
+	settings.ambient_light_energy = 0.65
+	settings.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.environment = settings
+	add_child(environment)
+
+
+func build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(24, 24)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.045, 0.075, 0.09, 0.94)
+	style.content_margin_left = 20
+	style.content_margin_right = 24
+	style.content_margin_top = 15
+	style.content_margin_bottom = 15
+	style.border_width_left = 3
+	style.border_color = Color("#edb56a")
+	panel.add_theme_stylebox_override("panel", style)
+	layer.add_child(panel)
+	var column := VBoxContainer.new()
+	panel.add_child(column)
+	var title := Label.new()
+	title.text = "OPEN CORNERS   /   01"
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color("#f2c580"))
+	column.add_child(title)
+	var provenance := Label.new()
+	provenance.text = str(map_data.provenance.kind)
+	provenance.add_theme_font_size_override("font_size", 14)
+	column.add_child(provenance)
+	var controls := Label.new()
+	var scale_label := "scale unresolved" if str(map_data.scale_status).begins_with("UNRESOLVED") else "1 unit = 1 meter"
+	controls.text = "W S  drive / reverse     A D  steer\nR  reset     TAB  overview\nOffline map · %s · inferred solid collision" % scale_label
+	controls.add_theme_font_size_override("font_size", 15)
+	column.add_child(controls)
+	telemetry = Label.new()
+	column.add_child(telemetry)
+	var warning := Label.new()
+	warning.text = "No real location reconstructed. Synthetic fixture." if map_data.provenance.kind == "SYNTHETIC_GEOMETRY_FIXTURE" else str(map_data.scale_status)
+	warning.position = Vector2(24, 670)
+	warning.add_theme_color_override("font_color", Color("#f2c580"))
+	layer.add_child(warning)
+
+
+func _process(delta: float) -> void:
+	if car == null:
+		return
+	var desired := car.position + car.basis * Vector3(0, 6, 10)
+	chase_camera.position = chase_camera.position.lerp(desired, 1.0 - exp(-5.0 * delta))
+	chase_camera.look_at(car.position + Vector3(0, 0.7, 0))
+	if Input.is_action_just_pressed("overview"):
+		if chase_camera.current:
+			$Overview.make_current()
+		else:
+			chase_camera.make_current()
+	telemetry.text = "%02d km/h   |   %s" % [absi(roundi(car.speed * 3.6)),
+		"building contact" if car.hit_building else "ready"]

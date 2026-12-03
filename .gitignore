@@ -1,0 +1,13 @@
+.venv*/
+.tools/
+.godot/
+__pycache__/
+*.pyc
+data/*
+work/*
+models/*
+third_party/*
+!data/.gdignore
+!models/.gdignore
+!third_party/.gdignore
+!work/.gdignore

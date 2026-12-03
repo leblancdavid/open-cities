@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "source_type": "local_permission",
+  "description": "Replace example entries with your own or permission-cleared photos. No Google Street View.",
+  "scale_reference": {
+    "meters": 4.0,
+    "endpoints": [
+      ["view_01", 350, 650],
+      ["view_01", 1100, 650]
+    ]
+  },
+  "images": [
+    {
+      "id": "view_01",
+      "file": "view_01.jpg",
+      "mask": "view_01_mask.png",
+      "image_size": [1600, 1200],
+      "contributor": "YOUR NAME",
+      "license": "All rights reserved; contributor authorizes local processing",
+      "permission_to_process": true
+    },
+    {
+      "id": "view_02",
+      "file": "view_02.jpg",
+      "mask": "view_02_mask.png",
+      "image_size": [1600, 1200],
+      "contributor": "YOUR NAME",
+      "license": "All rights reserved; contributor authorizes local processing",
+      "permission_to_process": true
+    }
+  ]
+}

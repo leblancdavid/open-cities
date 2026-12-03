@@ -1,0 +1,31 @@
+{
+  "kind": "MODEL_RUNTIME_SMOKE_ON_SYNTHETIC_IMAGES_NOT_REAL_RECONSTRUCTION",
+  "checkpoint": "depth-anything/DA3-SMALL",
+  "revision": "e08cab65ca0ec38e7826075418411ab90cab4da3",
+  "torch": "2.8.0+cu128",
+  "cuda": "12.8",
+  "gpu": "NVIDIA GeForce RTX 4070",
+  "depth_shape": [
+    4,
+    252,
+    336
+  ],
+  "process_res": 336,
+  "use_ray_pose": true,
+  "elapsed_seconds": 4.238126199925318,
+  "peak_allocated_mib": 1465.337890625,
+  "finite_positive_depth": true,
+  "adapter_mask_contract_passed": true,
+  "inference_provenance": {
+    "kind": "MODEL_INFERENCE_ON_SYNTHETIC_IMAGES_NOT_REAL_RECONSTRUCTION",
+    "model_ran": true,
+    "model": "depth-anything/DA3-SMALL",
+    "revision": "e08cab65ca0ec38e7826075418411ab90cab4da3",
+    "device": "cuda",
+    "torch": "2.8.0+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 4070",
+    "process_res": 336,
+    "use_ray_pose": true
+  }
+}

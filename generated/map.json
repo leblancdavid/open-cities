@@ -1,0 +1,143 @@
+{
+  "units": "meters",
+  "up": "+Y",
+  "forward": "-Z",
+  "scale": 1.0,
+  "scale_status": "measured reference",
+  "source_origin": [
+    0.001161387419575969,
+    -4.475927124789479e-05,
+    -8.000937015265474e-05
+  ],
+  "source_to_export_basis": [
+    [
+      0.9999999969507551,
+      -3.916874805137902e-06,
+      -7.799453761294239e-05
+    ],
+    [
+      3.91707459498584e-06,
+      0.9999999999890475,
+      2.5614351059728698e-06
+    ],
+    [
+      7.799452757926756e-05,
+      -2.561740608584258e-06,
+      0.9999999969551454
+    ]
+  ],
+  "quality": {
+    "ground": {
+      "inlier_points": 12178,
+      "inlier_ratio": 1.0,
+      "observed_views": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "observed_image_ids": [
+        "fixture_0",
+        "fixture_1",
+        "fixture_2",
+        "fixture_3"
+      ],
+      "weak": false,
+      "residual_rms_m": 0.004255912236761665
+    },
+    "facade_a": {
+      "inlier_points": 2732,
+      "inlier_ratio": 1.0,
+      "observed_views": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "observed_image_ids": [
+        "fixture_0",
+        "fixture_1",
+        "fixture_2",
+        "fixture_3"
+      ],
+      "weak": false,
+      "residual_rms_m": 0.010113903974546756
+    },
+    "facade_b": {
+      "inlier_points": 3283,
+      "inlier_ratio": 1.0,
+      "observed_views": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "observed_image_ids": [
+        "fixture_0",
+        "fixture_1",
+        "fixture_2",
+        "fixture_3"
+      ],
+      "weak": false,
+      "residual_rms_m": 0.011269282661780044
+    }
+  },
+  "height_m": 8.829890125380526,
+  "footprint": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      13.665854828604413,
+      0.0,
+      1.1831224236812852e-19
+    ],
+    [
+      13.66597786904407,
+      0.0,
+      11.679753499164407
+    ],
+    [
+      0.00012304043965692308,
+      0.0,
+      11.679753499164407
+    ]
+  ],
+  "inferred": [
+    "road extent",
+    "flat shared roof height",
+    "wall extents beyond visible samples",
+    "back walls",
+    "solid building collision",
+    "wall fill between observed samples"
+  ],
+  "spawn": [
+    -9.122264952528994,
+    0.8,
+    -7.796427523927944
+  ],
+  "spawn_yaw": -2.277989076341524,
+  "provenance": {
+    "kind": "SYNTHETIC_GEOMETRY_FIXTURE",
+    "model_ran": false
+  },
+  "config": {
+    "seed": 7,
+    "sample_stride": 3,
+    "confidence_percentile": 35,
+    "ransac_iterations": 180,
+    "plane_tolerance": 0.12,
+    "min_plane_points": 60,
+    "min_inlier_ratio": 0.55,
+    "extent_percentile": 98,
+    "road_size_m": 80,
+    "default_units_to_meters": 1,
+    "max_views": 12,
+    "process_res": 336,
+    "device": "cuda",
+    "model": "depth-anything/DA3-SMALL",
+    "model_revision": "e08cab65ca0ec38e7826075418411ab90cab4da3"
+  }
+}

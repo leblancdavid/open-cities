@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "source_type": "synthetic_fixture",
+  "description": "Analytic geometry fixture. Not AI reconstruction or a real place.",
+  "scale_reference": {
+    "model_distance": 14,
+    "meters": 14
+  },
+  "images": [
+    {
+      "id": "fixture_0",
+      "file": "fixture_0.png",
+      "mask": "mask_0.png",
+      "image_size": [
+        320,
+        240
+      ],
+      "contributor": "Open Corners analytic fixture generator",
+      "license": "CC0-1.0",
+      "permission_to_process": true
+    },
+    {
+      "id": "fixture_1",
+      "file": "fixture_1.png",
+      "mask": "mask_1.png",
+      "image_size": [
+        320,
+        240
+      ],
+      "contributor": "Open Corners analytic fixture generator",
+      "license": "CC0-1.0",
+      "permission_to_process": true
+    },
+    {
+      "id": "fixture_2",
+      "file": "fixture_2.png",
+      "mask": "mask_2.png",
+      "image_size": [
+        320,
+        240
+      ],
+      "contributor": "Open Corners analytic fixture generator",
+      "license": "CC0-1.0",
+      "permission_to_process": true
+    },
+    {
+      "id": "fixture_3",
+      "file": "fixture_3.png",
+      "mask": "mask_3.png",
+      "image_size": [
+        320,
+        240
+      ],
+      "contributor": "Open Corners analytic fixture generator",
+      "license": "CC0-1.0",
+      "permission_to_process": true
+    }
+  ]
+}
