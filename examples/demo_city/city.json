@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "demo",
+  "name": "Synthetic demo \u2014 not a real city",
+  "units": "meters",
+  "up": "+Y",
+  "forward": "-Z",
+  "map": "map.json",
+  "scene": "corner.gltf",
+  "attribution": "ATTRIBUTION.md",
+  "provenance": {
+    "kind": "SYNTHETIC_MAP_FIXTURE",
+    "model_ran": false,
+    "imagery_used": false
+  },
+  "georeference": {
+    "crs": "EPSG:4326",
+    "origin_lon_lat": [
+      0,
+      0
+    ],
+    "projection": "local equirectangular, WGS84 sphere radius 6378137 m",
+    "axes": {
+      "x": "east",
+      "y": "up",
+      "z": "south"
+    }
+  },
+  "visual_overrides": [],
+  "credits": "Open Corners synthetic map fixture",
+  "redistribution_approved": false,
+  "files": {
+    "map.json": "bb70962e40c5f0d4319a596b8078ca11df019d402224a04140860d42c2d31182",
+    "corner.gltf": "59932a18efd81aa07ba62ef61f876379413b3b7466d33e146ae8c92ea05ac895",
+    "sources/source_manifest.json": "798247b620958134e8acf707347af9f989c6815dc86258566a849735dd147368",
+    "sources/source_layout.geojson": "7b8b7eaefd5ad1f1134fa6909aca7b9c37485bddcc0cd554f37040b54132cf05",
+    "sources/source_hashes.json": "05cfbb2d35c3962705c9ac08a34f16e9db0078e2195d74556801876156102b24",
+    "sources/enrichment_targets.json": "46fd26fe549d8d7fd9e2e8052010ffb9a05f365e3bc4c82eb991e5c7679fbc56",
+    "ATTRIBUTION.md": "0cc06c0b4bb78f57e992c36e85fecfaae6c86c12093500cc776f03b46679ed51"
+  }
+}

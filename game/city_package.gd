@@ -1,0 +1,99 @@
+extends RefCounted
+## Data-only package contract. City assets must be inside the Godot project.
+
+const DEFAULT_CITY := "res://examples/demo_city/city.json"
+
+
+static func selected_manifest() -> String:
+	var args := OS.get_cmdline_user_args()
+	for i in range(args.size()):
+		if args[i].begins_with("--city="):
+			return args[i].trim_prefix("--city=")
+		if args[i] == "--city":
+			return args[i + 1] if i + 1 < args.size() else ""
+	if FileAccess.file_exists("res://city.local.json"):
+		var selection: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://city.local.json"))
+		if selection is Dictionary and selection.get("city") is String:
+			return selection.city
+		return "" # An invalid explicit selection must not silently load another city.
+	return DEFAULT_CITY
+
+
+static func asset_path(manifest_path: String, relative: String) -> String:
+	if relative.is_empty() or relative.is_absolute_path() or "\\" in relative or ":" in relative:
+		return ""
+	for part: String in relative.split("/"):
+		if part in ["", ".", ".."]:
+			return ""
+	return manifest_path.get_base_dir().path_join(relative)
+
+
+static func finite_vector(value: Variant) -> bool:
+	if not value is Array or value.size() != 3:
+		return false
+	for component: Variant in value:
+		if not (component is int or component is float) or not is_finite(float(component)):
+			return false
+	return true
+
+
+static func read_package(path: String) -> Dictionary:
+	if not path.begins_with("res://") or not FileAccess.file_exists(path):
+		return {"error": "City manifest not found: %s. Import a package or choose the demo." % path}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not parsed is Dictionary:
+		return {"error": "City manifest must be a JSON object: " + path}
+	var data: Dictionary = parsed
+	if data.get("schema_version") != 1 or data.get("units") != "meters" or data.get("up") != "+Y" or data.get("forward") != "-Z":
+		return {"error": "Unsupported city schema/coordinate system: " + path}
+	for key: String in ["id", "name", "map", "scene", "attribution"]:
+		if not data.get(key) is String or str(data[key]).is_empty():
+			return {"error": "City manifest missing string: " + key}
+	if not data.get("files") is Dictionary or not data.get("visual_overrides", []) is Array:
+		return {"error": "City manifest requires files and visual_overrides."}
+	for key: String in ["map", "scene", "attribution"]:
+		if not data[key] in data.files:
+			return {"error": "City asset has no hash: " + key}
+	for relative: String in data.files:
+		var resolved := asset_path(path, relative)
+		if resolved.is_empty() or not FileAccess.file_exists(resolved):
+			return {"error": "Missing/unsafe city asset: " + relative}
+		if FileAccess.get_sha256(resolved) != str(data.files[relative]):
+			return {"error": "City asset hash mismatch: " + relative}
+	if str(data.scene).get_extension() not in ["gltf", "glb"]:
+		return {"error": "City scene must be an imported glTF/GLB asset."}
+	for override: Variant in data.get("visual_overrides", []):
+		if not override is Dictionary:
+			return {"error": "Invalid visual override."}
+		for key: String in ["scene", "attribution"]:
+			if not override.get(key) is String or not override[key] in data.files:
+				return {"error": "Visual override requires a hashed " + key}
+		if str(override.scene).get_extension() not in ["gltf", "glb"]:
+			return {"error": "Visual overrides must be glTF/GLB assets."}
+		if not override.get("original_visual_names") is Array or override.original_visual_names.is_empty():
+			return {"error": "Visual override requires original mesh names."}
+		for mesh_name: Variant in override.original_visual_names:
+			if not mesh_name is String or str(mesh_name).is_empty():
+				return {"error": "Invalid override mesh name."}
+		if not finite_vector(override.get("translation")):
+			return {"error": "Visual override requires a three-component translation."}
+		if override.has("inspection_camera"):
+			var view: Variant = override.inspection_camera
+			if not view is Dictionary or not finite_vector(view.get("position")) or not finite_vector(view.get("target")):
+				return {"error": "Invalid inspection-camera vectors."}
+			if not (view.get("fov") is int or view.get("fov") is float) or not 1 <= float(view.fov) or not float(view.fov) <= 179:
+				return {"error": "Invalid inspection-camera FOV."}
+	# Check external glTF dependencies too, not just the top-level scene.
+	for relative: String in data.files:
+		if relative.get_extension() != "gltf":
+			continue
+		var gltf: Variant = JSON.parse_string(FileAccess.get_file_as_string(asset_path(path, relative)))
+		if not gltf is Dictionary:
+			return {"error": "Invalid glTF JSON: " + relative}
+		for dependency: Dictionary in gltf.get("buffers", []) + gltf.get("images", []):
+			var uri: String = dependency.get("uri", "")
+			if not uri.is_empty() and not uri.begins_with("data:"):
+				var resolved := relative.get_base_dir().path_join(uri)
+				if asset_path(path, resolved).is_empty() or not resolved in data.files:
+					return {"error": "Unsafe/unhashed glTF dependency: " + uri}
+	return data

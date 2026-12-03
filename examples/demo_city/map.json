@@ -1,0 +1,381 @@
+{
+  "schema_version": 2,
+  "units": "meters",
+  "up": "+Y",
+  "forward": "-Z",
+  "scale_status": "geographic map scale; heights/widths may be inferred",
+  "georeference": {
+    "crs": "EPSG:4326",
+    "origin_lon_lat": [
+      0,
+      0
+    ],
+    "projection": "local equirectangular, WGS84 sphere radius 6378137 m",
+    "axes": {
+      "x": "east",
+      "y": "up",
+      "z": "south"
+    }
+  },
+  "provenance": {
+    "kind": "SYNTHETIC_MAP_FIXTURE",
+    "model_ran": false,
+    "imagery_used": false
+  },
+  "attribution": "Open Corners synthetic map fixture",
+  "license": "CC0-1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "buildings": [
+    {
+      "id": "demo/building/concave",
+      "source_feature_id": "demo/building/concave",
+      "footprint": [
+        [
+          11.131949079327358,
+          0,
+          11.131949079327358
+        ],
+        [
+          33.39584723798207,
+          0,
+          11.131949079327358
+        ],
+        [
+          33.39584723798207,
+          0,
+          22.263898158654715
+        ],
+        [
+          22.263898158654715,
+          0,
+          22.263898158654715
+        ],
+        [
+          22.263898158654715,
+          0,
+          33.39584723798207
+        ],
+        [
+          11.131949079327358,
+          0,
+          33.39584723798207
+        ]
+      ],
+      "collision_triangles": [
+        [
+          0,
+          1,
+          2
+        ],
+        [
+          0,
+          2,
+          3
+        ],
+        [
+          5,
+          0,
+          3
+        ],
+        [
+          3,
+          4,
+          5
+        ]
+      ],
+      "height_m": 9.0,
+      "height_source": "inferred from building:levels",
+      "color_source": "inferred palette; no imagery sampled",
+      "properties": {
+        "building": "yes",
+        "building:levels": "3",
+        "name": "Synthetic L-shaped building"
+      },
+      "enrichment_status": "not_requested",
+      "centroid_lon_lat": [
+        0.00019999999999999998,
+        -0.00019999999999999998
+      ],
+      "bbox_lon_lat": [
+        0.0001,
+        -0.0003,
+        0.0003,
+        -0.0001
+      ]
+    },
+    {
+      "id": "demo/building/north",
+      "source_feature_id": "demo/building/north",
+      "footprint": [
+        [
+          16.697923618991034,
+          0,
+          -44.52779631730943
+        ],
+        [
+          44.52779631730943,
+          0,
+          -44.52779631730943
+        ],
+        [
+          44.52779631730943,
+          0,
+          -16.697923618991034
+        ],
+        [
+          16.697923618991034,
+          0,
+          -16.697923618991034
+        ]
+      ],
+      "collision_triangles": [
+        [
+          3,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "height_m": 9,
+      "height_source": "inferred default",
+      "color_source": "inferred palette; no imagery sampled",
+      "properties": {
+        "building": "yes"
+      },
+      "enrichment_status": "not_requested",
+      "centroid_lon_lat": [
+        0.000275,
+        0.000275
+      ],
+      "bbox_lon_lat": [
+        0.00015,
+        0.00015,
+        0.0004,
+        0.0004
+      ]
+    },
+    {
+      "id": "demo/building/west",
+      "source_feature_id": "demo/building/west",
+      "footprint": [
+        [
+          -38.961821777645746,
+          0,
+          11.131949079327358
+        ],
+        [
+          -16.697923618991034,
+          0,
+          11.131949079327358
+        ],
+        [
+          -16.697923618991034,
+          0,
+          38.961821777645746
+        ],
+        [
+          -38.961821777645746,
+          0,
+          38.961821777645746
+        ]
+      ],
+      "collision_triangles": [
+        [
+          3,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "height_m": 12.0,
+      "height_source": "OSM height tag (not independently measured)",
+      "color_source": "inferred palette; no imagery sampled",
+      "properties": {
+        "building": "yes",
+        "height": "12 m"
+      },
+      "enrichment_status": "not_requested",
+      "centroid_lon_lat": [
+        -0.00024999999999999995,
+        -0.00022500000000000002
+      ],
+      "bbox_lon_lat": [
+        -0.00035,
+        -0.00035,
+        -0.00015,
+        -0.0001
+      ]
+    }
+  ],
+  "roads": [
+    {
+      "id": "demo/road/east_west/line/0",
+      "source_feature_id": "demo/road/east_west",
+      "centerline": [
+        [
+          -61.225719936300464,
+          0.025,
+          -0.0
+        ],
+        [
+          0.0,
+          0.025,
+          -0.0
+        ],
+        [
+          61.225719936300464,
+          0.025,
+          -0.0
+        ]
+      ],
+      "width_m": 7.0,
+      "width_source": "OSM width tag",
+      "properties": {
+        "highway": "residential",
+        "width": "7"
+      }
+    },
+    {
+      "id": "demo/road/north_south/line/0",
+      "source_feature_id": "demo/road/north_south",
+      "centerline": [
+        [
+          0.0,
+          0.025,
+          61.225719936300464
+        ],
+        [
+          0.0,
+          0.025,
+          -0.0
+        ],
+        [
+          0.0,
+          0.025,
+          -61.225719936300464
+        ]
+      ],
+      "width_m": 6.4,
+      "width_source": "inferred from lanes",
+      "properties": {
+        "highway": "residential",
+        "lanes": "2"
+      }
+    }
+  ],
+  "skipped": [],
+  "spawn": [
+    -30.612859968150232,
+    0.8,
+    0.0
+  ],
+  "spawn_yaw": -1.5707963267948966,
+  "ground": {
+    "center": [
+      0.0,
+      -0.1,
+      0.0
+    ],
+    "size": [
+      160.45143987260093,
+      0.2,
+      160.45143987260093
+    ]
+  },
+  "overview": {
+    "center": [
+      0.0,
+      0,
+      0.0
+    ],
+    "size_m": 184.51915585349104
+  },
+  "inferred": [
+    "flat ground at y=0",
+    "roof shape",
+    "wall colors",
+    "solid building volumes",
+    "road surfaces buffered from centerlines; widths may be inferred",
+    "building heights unless supplied by source tags"
+  ],
+  "config": {
+    "max_extent_m": 1500,
+    "ground_margin_m": 12,
+    "default_building_height_m": 9,
+    "meters_per_level": 3,
+    "default_wall_color": [
+      0.67,
+      0.58,
+      0.46
+    ],
+    "roof_color": [
+      0.3,
+      0.32,
+      0.34
+    ],
+    "ground_color": [
+      0.4,
+      0.46,
+      0.39
+    ],
+    "road_color": [
+      0.24,
+      0.27,
+      0.3
+    ],
+    "default_road_width_m": 7,
+    "lane_width_m": 3.2,
+    "spawn_clearance_m": 3,
+    "river": {
+      "water_y": -3,
+      "water_reset_y": -0.8,
+      "water_color": [
+        0.15,
+        0.39,
+        0.48
+      ],
+      "bridge_height_m": 1.5,
+      "approach_length_m": 22,
+      "deck_thickness_m": 0.5,
+      "rail_height_m": 0.9,
+      "rail_width_m": 0.3,
+      "rail_color": [
+        0.59,
+        0.61,
+        0.58
+      ],
+      "road_sample_spacing_m": 2,
+      "junction_radius_factor": 0.65
+    },
+    "road_widths_m": {
+      "residential": 7,
+      "living_street": 5,
+      "service": 4,
+      "unclassified": 7,
+      "tertiary": 9,
+      "secondary": 11,
+      "primary": 14
+    },
+    "drivable_highways": [
+      "residential",
+      "living_street",
+      "service",
+      "unclassified",
+      "tertiary",
+      "tertiary_link",
+      "secondary",
+      "secondary_link",
+      "primary",
+      "primary_link"
+    ]
+  },
+  "source_warnings": []
+}

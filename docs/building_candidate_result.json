@@ -1,0 +1,149 @@
+{
+  "kind": "VERIFIED_PRIVATE_RENO_SINGLE_BUILDING_VISUAL_CANDIDATE",
+  "timestamp_utc": "2026-12-03T19:50:51.388424+00:00",
+  "local_project": "work\\reno_masonic_candidate_verified",
+  "building_id": "osm/way/386061225",
+  "source_revision_before_candidate": "b06e67d",
+  "processing_scope": "User-authorized private driving-scene integration candidate only",
+  "active_source_modified": false,
+  "active_scene_promoted": false,
+  "redistribution_approved": false,
+  "network_used": false,
+  "inference_ran": false,
+  "photo_textures_used": false,
+  "replacement_triangles": 18278,
+  "replacement_translation": [
+    -31.543871003626716,
+    0,
+    58.99907366730453
+  ],
+  "original_target_visual_nodes": 12,
+  "other_render_nodes_unchanged": 1049,
+  "building_colliders": 50,
+  "target_collision_prisms": 5,
+  "static_and_water_collision_signature": "f885da32ab3c4b9719c95f3767422e3293223ce40d795fae02bc92e9ae78ece9",
+  "integration_smoke": {
+    "active_source_project_loaded": false,
+    "building_colliders": 50,
+    "collision_signature": "f885da32ab3c4b9719c95f3767422e3293223ce40d795fae02bc92e9ae78ece9",
+    "failures": [],
+    "godot": "4.6.3-stable (official)",
+    "inspection_sightline_clear": true,
+    "kind": "PRIVATE_RENO_BUILDING_CANDIDATE_INTEGRATION",
+    "non_target_meshes_unchanged": 1049,
+    "original_target_meshes": 12,
+    "passed": true,
+    "replacement_triangles": 18278
+  },
+  "candidate_route": {
+    "airborne_frames": 0,
+    "bridge_sections_traversed": [
+      "osm/way/306902780",
+      "osm/way/306902783",
+      "osm/way/1391919409",
+      "osm/way/306732652"
+    ],
+    "car_script_sha256": "47ff7a97ae9b5a0d0b944a017f535cfb8ae10801a9278dce46eaa59f34f0d4ce",
+    "completed": true,
+    "elevations_surveyed": false,
+    "failures": [],
+    "godot": "4.6.3-stable (official)",
+    "kind": "REAL_OSM_REFERENCE_LOOP_GODOT_PHYSICS",
+    "map_sha256": "be94b1f5b90d79b7913c0fb68fde95243393cc94ed70f9bee1a4a7fe8ca9daf4",
+    "max_lateral_error_m": 0.862732708454132,
+    "mesh_sha256": "0e4c49d43041092ac966d1122c8374ffb9da1b7b7e6efdbf8524e0a09ced1a8b",
+    "model_inference_used": false,
+    "offroad_frames": 0,
+    "physics_steps": 10612,
+    "physics_ticks_per_second": 60,
+    "route_length_m": 712.813756954316,
+    "test_script_sha256": "9f97dd42ade8af5d8c706aaec2d3ed9dd0cae5aaa6b18678f2ca69fd8d892cfe",
+    "time_scale": 1.0,
+    "timestamp_utc": "2026-12-03T19:40:58",
+    "travelled_m": 705.708986407961,
+    "world_script_sha256": "888c52201197a332354760edf472eee39a52d7fb24a5bbf5912160f28bbea21e"
+  },
+  "route_numeric_metrics_match_baseline": true,
+  "driven_capture": {
+    "active_source_modified": false,
+    "capture_only_controls_panel_hidden": true,
+    "car_position": [
+      -24.4849128723145,
+      0.475941628217697,
+      24.8115634918213
+    ],
+    "contact": false,
+    "driven_m": 35.0334177304758,
+    "kind": "PRIVATE_CANDIDATE_DRIVEN_VISUAL_CAPTURE",
+    "no_position_writes_during_drive": true,
+    "resets_during_drive": 0
+  },
+  "conservative_decorative_envelope_m": 0.25,
+  "conservative_route_centerline_clearance_m": 8.385620726313933,
+  "inspection_camera": {
+    "position": [
+      -38.724855356918894,
+      5.5,
+      23.02469110870713
+    ],
+    "target": [
+      -35.49225722903921,
+      5.5,
+      36.64637636948264
+    ],
+    "fov": 70,
+    "ground_sightline_clear_of_other_footprints": true
+  },
+  "original_source_hashes": {
+    "map_sha256": "be94b1f5b90d79b7913c0fb68fde95243393cc94ed70f9bee1a4a7fe8ca9daf4",
+    "mesh_sha256": "0e4c49d43041092ac966d1122c8374ffb9da1b7b7e6efdbf8524e0a09ced1a8b",
+    "car_script_sha256": "47ff7a97ae9b5a0d0b944a017f535cfb8ae10801a9278dce46eaa59f34f0d4ce",
+    "world_script_sha256": "888c52201197a332354760edf472eee39a52d7fb24a5bbf5912160f28bbea21e",
+    "test_script_sha256": "9f97dd42ade8af5d8c706aaec2d3ed9dd0cae5aaa6b18678f2ca69fd8d892cfe"
+  },
+  "source_scene_sha256": "90c7135768f80c62d4ef52ce3bd2640d4c9e9c92927fc6f5d8a2f3a1ed54e061",
+  "candidate_manifest_sha256": "bd1459db72f54fcbd13298f044c51921a9e47803543f5dac74414b569fb6905d",
+  "candidate_world_sha256": "223d48aa545369bba53cf55fe6355130721347d9dd12ff125f884251b56d9bdf",
+  "candidate_scene_sha256": "12e7b546c9bd9c60d02bcf562bc453f228c0c96bda34253ae6abcd36b7234890",
+  "replacement_gltf_sha256": "19e4812bb52066d1fd0a5ab1d76edb5921e9469da49b3063df135d5b1027c0b6",
+  "comparison_sha256": "dfaead85656c6e7e9348955be7a5d5f54926424ed135df03643f9776cdae8fe1",
+  "screenshot_sha256": {
+    "context_original": "c8f9d03238db6d129375961250a9e53091ad77b32c5c73f8a5f718a952818610",
+    "context_replacement": "7e1d9506c6e40d3661f9dda96266536870c3382b949cf5767ac74b867b267561",
+    "driven_original": "9e0d0e37b332067f1d4b3ccf089ea2d8e5d147325263eeee269ae7af9061991b",
+    "driven_replacement": "93f812679cf9b55f787395b14320b89c93cd5d21d81ac0ffc96bf1191fd6eb6c"
+  },
+  "python_tests_passed": 138,
+  "new_candidate_tests": 9,
+  "builder_sha256": "7e41b9673a0e98ce06a380ac0637453d715f2107070bddc3291390797b4734e3",
+  "tests_sha256": "3181a3bf8d95adafd35d3515d4e0955da61206a2b8466e626e0e48e4e8a71ffa",
+  "godot_check_script_sha256": "dfd128422db72aadceaa559b0467451c8638717a073e32b4125cea59ce5ca872",
+  "godot_capture_script_sha256": "7ea48d1582bc48bdcfaadfd3870cfba6843114bd7bf502627b5aea625c280a32",
+  "visual_review": "Reviewed fixed-view original/replacement screenshots and actual driven chase view; only the selected building gains clean architectural detail.",
+  "approximation_inferred": [
+    "upper-floor window arrangement",
+    "unseen sides",
+    "cornice/roof",
+    "opening positions/dimensions",
+    "front-edge assignment",
+    "artist-chosen palette"
+  ],
+  "imagery_review": {
+    "contributor": "marker_geo",
+    "source_capture_date": "2022-03-30",
+    "source_image_ids": [
+      "3081905175359222",
+      "358568366193854"
+    ],
+    "license_basis": "Ordinary-user CC BY-SA 4.0 default in Mapillary Terms 3(b), with exceptions/third-party caveats.",
+    "terms_url": "https://www.mapillary.com/terms",
+    "private_review_only": true
+  },
+  "limitations": [
+    "Private copy only, not active-scene promotion or distribution approval.",
+    "Fa\u00e7ade layout/unseen details are artist-inferred; map heights/widths are not surveyed.",
+    "Decorative relief up to the conservative envelope is not represented by extra collision.",
+    "Full-detail/MSAA inspection is not a city-scale performance or LOD benchmark.",
+    "Screenshot-only controls-panel hiding does not alter normal driving HUD."
+  ]
+}

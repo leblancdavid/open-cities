@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "description": "Reusable artist-authored styles, not surveyed or photograph-reconstructed architecture. No city IDs or source imagery.",
+  "styles": {
+    "brick_retail": {
+      "profile_mode": "storey",
+      "bay_spacing_m": 4.8,
+      "max_bays_per_edge": 8,
+      "ground_floor_height_m": 3.8,
+      "pilasters": true,
+      "palette": {
+        "wall": [0.52, 0.31, 0.23],
+        "trim": [0.74, 0.68, 0.56],
+        "plinth": [0.32, 0.28, 0.25],
+        "window": [0.15, 0.23, 0.25],
+        "door": [0.15, 0.18, 0.18],
+        "sign": [0.17, 0.24, 0.23],
+        "roof": [0.30, 0.29, 0.28]
+      }
+    },
+    "light_storefront": {
+      "profile_mode": "storey",
+      "bay_spacing_m": 4.4,
+      "max_bays_per_edge": 8,
+      "ground_floor_height_m": 3.7,
+      "pilasters": false,
+      "sign_bands": true,
+      "cornice_outset_m": 0.10,
+      "window_height_ratio": 0.68,
+      "palette": {
+        "wall": [0.76, 0.70, 0.57],
+        "trim": [0.88, 0.85, 0.76],
+        "plinth": [0.42, 0.39, 0.32],
+        "window": [0.17, 0.26, 0.28],
+        "door": [0.14, 0.20, 0.21],
+        "sign": [0.27, 0.34, 0.32],
+        "roof": [0.40, 0.39, 0.36]
+      }
+    },
+    "modern_office": {
+      "profile_mode": "storey",
+      "bay_spacing_m": 5.8,
+      "max_bays_per_edge": 6,
+      "ground_floor_height_m": 4.0,
+      "pilasters": false,
+      "sign_bands": false,
+      "cornice_outset_m": 0.07,
+      "frame_width_m": 0.12,
+      "max_window_width_m": 3.4,
+      "window_width_ratio": 0.76,
+      "window_height_ratio": 0.76,
+      "palette": {
+        "wall": [0.53, 0.57, 0.57],
+        "trim": [0.72, 0.75, 0.73],
+        "plinth": [0.29, 0.32, 0.33],
+        "window": [0.17, 0.29, 0.33],
+        "door": [0.13, 0.22, 0.24],
+        "sign": [0.18, 0.25, 0.27],
+        "roof": [0.34, 0.37, 0.37]
+      }
+    }
+  }
+}

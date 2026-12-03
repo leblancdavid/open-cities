@@ -1,0 +1,232 @@
+"""Build/validate portable, data-only city packages; never changes gameplay.
+
+python -m tools.city_package build --input work/my_layout --output cities/my_city --id my_city --name "My City"
+python -m tools.city_package select cities/my_city/city.json
+"""
+import argparse
+import hashlib
+import math
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+
+from tools.reconstruct import ROOT, read_json, write_json
+
+SCHEMA_VERSION = 1
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def asset_path(manifest, relative):
+    """Reject traversal, absolute paths and symlinks escaping the package."""
+    if (not isinstance(relative, str) or not relative or "\\" in relative or ":" in relative or
+            any(part in ("", ".", "..") for part in relative.split("/")) or
+            PurePosixPath(relative).is_absolute()):
+        raise ValueError(f"Unsafe city asset path: {relative}")
+    root = Path(manifest).resolve().parent
+    result = (root / relative).resolve()
+    if not result.is_relative_to(root) or not result.is_file():
+        raise ValueError(f"Missing/escaping city asset: {relative}")
+    return result
+
+
+def vector(value):
+    return (isinstance(value, list) and len(value) == 3 and
+            all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value))
+
+
+def validate(manifest):
+    manifest = Path(manifest)
+    data = read_json(manifest)
+    if (not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION or
+            (data.get("units"), data.get("up"), data.get("forward")) != ("meters", "+Y", "-Z")):
+        raise ValueError("Unsupported city schema/coordinate system.")
+    for key in ("id", "name", "map", "scene", "attribution"):
+        if not isinstance(data.get(key), str) or not data[key]:
+            raise ValueError("City requires string: " + key)
+    if not isinstance(data.get("files"), dict) or not isinstance(data.get("visual_overrides"), list):
+        raise ValueError("City requires files and visual_overrides.")
+    for relative, expected in data["files"].items():
+        path = asset_path(manifest, relative)
+        if digest(path) != expected:
+            raise ValueError("City asset hash mismatch: " + relative)
+    for key in ("map", "scene", "attribution"):
+        if data[key] not in data["files"]:
+            raise ValueError("City asset has no hash: " + key)
+    if Path(data["scene"]).suffix not in (".gltf", ".glb"):
+        raise ValueError("City scene must be glTF/GLB.")
+    map_data = read_json(asset_path(manifest, data["map"]))
+    if not isinstance(map_data, dict) or not vector(map_data.get("spawn")) or not isinstance(map_data.get("provenance"), dict):
+        raise ValueError("City map requires finite spawn and provenance.")
+    claimed = set()
+    for entry in data["visual_overrides"]:
+        if not isinstance(entry, dict) or not vector(entry.get("translation")):
+            raise ValueError("Visual override requires finite translation.")
+        names = entry.get("original_visual_names")
+        if not isinstance(names, list) or not names or any(not isinstance(n, str) or not n for n in names):
+            raise ValueError("Visual override requires mesh names.")
+        if claimed.intersection(names) or len(set(names)) != len(names):
+            raise ValueError("Duplicate override mesh selection.")
+        claimed.update(names)
+        for key in ("scene", "attribution"):
+            if not isinstance(entry.get(key), str) or entry[key] not in data["files"]:
+                raise ValueError("Visual override requires hashed " + key)
+        if Path(entry["scene"]).suffix not in (".gltf", ".glb"):
+            raise ValueError("Visual override scene must be glTF/GLB.")
+        if "inspection_camera" in entry:
+            view = entry["inspection_camera"]
+            if (not isinstance(view, dict) or not vector(view.get("position")) or not vector(view.get("target")) or
+                    not isinstance(view.get("fov"), (int, float)) or not 1 <= view["fov"] <= 179):
+                raise ValueError("Invalid inspection camera.")
+    # Every external glTF dependency must be present and hashed too.
+    for relative in data["files"]:
+        if Path(relative).suffix == ".gltf":
+            gltf = read_json(asset_path(manifest, relative))
+            for entry in gltf.get("buffers", []) + gltf.get("images", []):
+                uri = entry.get("uri", "")
+                if uri and not uri.startswith("data:"):
+                    dependency = str(PurePosixPath(relative).parent / uri)
+                    asset_path(manifest, dependency)
+                    if dependency not in data["files"]:
+                        raise ValueError("Unhashed glTF dependency: " + dependency)
+    return data
+
+
+def build(source, output, city_id, name, overrides=()):
+    """Package a map_layout export and approved visual overrides; refuse overwrite."""
+    source, output = Path(source), Path(output)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", city_id) or not name.strip():
+        raise ValueError("Choose a lowercase city id and nonempty display name.")
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise ValueError("Choose a new/empty city package folder.")
+    if output.resolve() == source.resolve() or source.resolve().is_relative_to(output.resolve()):
+        raise ValueError("City output must not contain the source folder.")
+    map_data = read_json(source / "map.json")
+    if not isinstance(map_data, dict) or not vector(map_data.get("spawn")) or not isinstance(map_data.get("provenance"), dict):
+        raise ValueError("City map requires finite spawn and provenance.")
+    copies = {"map.json": source / "map.json", "corner.gltf": source / "corner.gltf"}
+    for name_in in ("source_manifest.json", "source_layout.geojson", "source_hashes.json", "enrichment_targets.json"):
+        if (source / name_in).is_file():
+            copies["sources/" + name_in] = source / name_in
+    visual = []
+    for index, manifest in enumerate(overrides):
+        manifest = Path(manifest)
+        entry = read_json(manifest)
+        if entry.get("active_scene_replacement_approved") is not True:
+            raise ValueError("Visual override requires explicit integration approval.")
+        if entry["baseline_source_hashes"]["map_sha256"] != digest(source / "map.json"):
+            raise ValueError("Visual override belongs to a different map.")
+        if digest(manifest.parent / "building.gltf") != entry["replacement_gltf_sha256"]:
+            raise ValueError("Visual override hash mismatch.")
+        folder = f"buildings/{index}"
+        for filename in ("building.gltf", "ATTRIBUTION.md", "building_preview.json"):
+            if (manifest.parent / filename).is_file():
+                copies[f"{folder}/{filename}"] = manifest.parent / filename
+        copies[f"{folder}/approval.json"] = manifest
+        visual.append(dict(
+            building_id=entry["building_id"], scene=folder + "/building.gltf",
+            attribution=folder + "/ATTRIBUTION.md",
+            original_visual_names=entry["original_visual_names"],
+            translation=entry["replacement_translation"],
+            front_edge_world=entry["front_edge_world"],
+            inspection_camera=entry["inspection_camera"],
+            collision_policy="Original map collision, unchanged.",
+            inferred=entry.get("approximation_inferred", [])))
+    # Current generators emit embedded-buffer glTF. Fail before copy if dependencies
+    # would otherwise be silently omitted; supplied packages may have hashed binaries.
+    for relative, path in copies.items():
+        if not path.is_file():
+            raise ValueError("Missing source asset: " + str(path))
+        if relative.endswith(".gltf"):
+            gltf = read_json(path)
+            for entry in gltf.get("buffers", []) + gltf.get("images", []):
+                if entry.get("uri") and not entry["uri"].startswith("data:"):
+                    raise ValueError("Build requires self-contained glTF; embed its buffers/images first.")
+    output.mkdir(parents=True, exist_ok=True)
+    for relative, path in copies.items():
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+    attribution = "# " + name + "\n\n" + str(map_data.get("attribution", "")) + "\n"
+    attribution += str(map_data.get("license", "")) + "\n" + str(map_data.get("license_url", "")) + "\n"
+    attribution += "\nProvenance: " + str(map_data["provenance"]["kind"]) + "\n"
+    attribution += "Heights, roof forms and road widths may be inferred; see map.json.\n"
+    for entry in visual:
+        attribution += "\n## Building visual\n\n" + (output / entry["attribution"]).read_text(encoding="utf-8") + "\n"
+    (output / "ATTRIBUTION.md").write_text(attribution, encoding="utf-8")
+    copies["ATTRIBUTION.md"] = output / "ATTRIBUTION.md"
+    data = dict(schema_version=SCHEMA_VERSION, id=city_id, name=name,
+                units="meters", up="+Y", forward="-Z", map="map.json", scene="corner.gltf",
+                attribution="ATTRIBUTION.md", provenance=map_data["provenance"],
+                georeference=map_data.get("georeference"), visual_overrides=visual,
+                credits=str(map_data.get("attribution", "")) + (
+                    " · Artist-inferred building details; see attribution." if visual else ""),
+                redistribution_approved=False,
+                files={relative: digest(output / relative) for relative in copies})
+    write_json(output / "city.json", data)
+    validate(output / "city.json")
+    return data
+
+
+def select(manifest, root=ROOT):
+    manifest, root = Path(manifest).resolve(), Path(root).resolve()
+    if not manifest.is_relative_to(root):
+        raise ValueError("City must be inside the Godot project; copy it into cities/ and import.")
+    validate(manifest)
+    write_json(root / "city.local.json", {"city": "res://" + manifest.relative_to(root).as_posix()})
+
+
+def selected_manifest(root=ROOT):
+    """Offline tools share the game's local selection, falling back to the demo."""
+    root = Path(root).resolve()
+    selection = root / "city.local.json"
+    if selection.is_file():
+        settings = read_json(selection)
+        if not isinstance(settings, dict):
+            raise ValueError("Invalid city.local.json selection.")
+        value = settings.get("city", "")
+        if not isinstance(value, str) or not value.startswith("res://"):
+            raise ValueError("Invalid city.local.json selection.")
+        path = (root / value.removeprefix("res://")).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError("Selected city escapes project.")
+        return path
+    return root / "examples/demo_city/city.json"
+
+
+def selected_asset(key, root=ROOT):
+    manifest = selected_manifest(root)
+    data = validate(manifest)
+    return asset_path(manifest, data[key])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    create = commands.add_parser("build")
+    create.add_argument("--input", type=Path, required=True)
+    create.add_argument("--output", type=Path, required=True)
+    create.add_argument("--id", required=True)
+    create.add_argument("--name", required=True)
+    create.add_argument("--override", type=Path, action="append", default=[])
+    for command in ("validate", "select"):
+        commands.add_parser(command).add_argument("manifest", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "build":
+            build(args.input, args.output, args.id, args.name, args.override)
+            print("City package built:", args.output)
+        elif args.command == "select":
+            select(args.manifest)
+            print("Local city selected:", args.manifest)
+        else:
+            validate(args.manifest)
+            print("City package validated:", args.manifest)
+    except (ValueError, OSError, KeyError) as error:
+        raise SystemExit(str(error)) from None
+
+
+if __name__ == "__main__":
+    main()

@@ -136,3 +136,11 @@ proportions/style—not pixel alignment. If the direction is accepted, prepare a
 single-building map-integration candidate with simple collision, then rerun
 route/import checks before changing the active scene. Add lower-detail profiles
 and shared-boundary-preserving LODs before scaling this to many buildings.
+
+**Executed follow-up:** the [private Reno integration candidate](BUILDING_CANDIDATE.md)
+now places this exact preview mesh into a copy of the driving scene. Original
+collision and all non-target visuals are preserved, and the unchanged full-loop
+physics test passes with baseline-matching metrics. After user review and
+approval, this replacement is now also enabled in the normal game, with F6
+comparison and F7 inspection. The original blockout is `game/baseline.tscn`;
+base map and collision code remain unchanged.

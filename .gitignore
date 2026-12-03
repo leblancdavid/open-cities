@@ -13,3 +13,10 @@ third_party/*
 !models/.gdignore
 !third_party/.gdignore
 !work/.gdignore
+
+# User-built city packages, local selection, and legacy generation outputs.
+/cities/
+/generated/
+/maps/
+/city.local.json
+/docs/building_integration_smoke.json

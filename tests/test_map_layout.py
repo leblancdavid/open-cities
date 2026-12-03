@@ -139,8 +139,11 @@ class MapLayoutTests(unittest.TestCase):
 
 class RenoSnapshotTests(unittest.TestCase):
     def test_cached_real_snapshot_generates_without_network(self):
-        data = read_json(ROOT / "maps/reno_first_block/layout.geojson")
-        manifest = read_json(ROOT / "maps/reno_first_block/manifest.json")
+        source = ROOT / "cities/reno/sources/reno_first_block"
+        if not source.is_dir():
+            self.skipTest("Optional local Reno source snapshot is not installed")
+        data = read_json(source / "layout.geojson")
+        manifest = read_json(source / "manifest.json")
         cfg = read_json(ROOT / "config/map.json")
         _, report = build_layout(data, manifest, cfg)
         self.assertEqual(report["georeference"]["origin_lon_lat"], [-119.812979, 39.525849])

@@ -1,0 +1,93 @@
+extends "res://tests/godot_building_candidate_smoke.gd"
+
+
+func _initialize() -> void:
+	call_deferred("run")
+
+
+func run() -> void:
+	var baseline: Node3D = load("res://game/baseline.tscn").instantiate()
+	root.add_child(baseline)
+	await physics_frame
+	await physics_frame
+	if baseline.car == null:
+		quit(1)
+		return
+	baseline.car.automated = true
+	var manifest: Dictionary = baseline.city_manifest
+	var selected := []
+	for entry: Dictionary in manifest.get("visual_overrides", []):
+		selected.append_array(entry.original_visual_names)
+	var baseline_collision := collision_signature(baseline)
+	var baseline_render := render_signature(baseline, selected)
+	var baseline_buildings := get_nodes_in_group("buildings").size()
+	baseline.queue_free()
+	await process_frame
+	await physics_frame
+	var world: Node3D = load("res://game/main.tscn").instantiate()
+	root.add_child(world)
+	await physics_frame
+	await physics_frame
+	world.car.automated = true
+	check(world.integration_ready, "selected city initialized")
+	check(collision_signature(world) == baseline_collision, "all static/water collision shapes and masks match baseline")
+	check(get_nodes_in_group("buildings").size() == baseline_buildings, "building collider count unchanged")
+	check(render_signature(world, selected) == baseline_render, "all non-target visuals retain transform/visibility/bounds")
+	check(world.original_building_meshes.size() == selected.size(), "only manifest-selected render nodes overridden")
+	check(world.replacements.size() == manifest.visual_overrides.size(), "every package override loaded")
+	var expected_views := 0
+	for entry: Dictionary in manifest.visual_overrides:
+		if not entry.has("inspection_camera"):
+			continue
+		expected_views += 1
+		if not entry.has("building_id"):
+			continue
+		var origin: Vector3 = world.vec(entry.inspection_camera.position)
+		var target: Vector3 = world.vec(entry.inspection_camera.target)
+		var query := PhysicsRayQueryParameters3D.create(origin, target + (target-origin).normalized()*0.5)
+		query.exclude = [world.car.get_rid()]
+		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
+		check(not hit.is_empty() and hit.collider == world.get_node(str(entry.building_id).replace("/", "_")),
+			"inspection view reaches selected building, not an occluding neighbor")
+	check(world.inspection_cameras.size() == expected_views, "all package inspection views loaded")
+	if expected_views > 0:
+		var original_camera: Camera3D = world.inspection_camera
+		Input.action_press("city_next_view")
+		await process_frame
+		await process_frame
+		Input.action_release("city_next_view")
+		check(world.inspection_camera.current, "F8 activates a street inspection camera")
+		check(expected_views == 1 or world.inspection_camera != original_camera, "F8 cycles to the next building")
+		await process_frame
+	var triangle_count := 0
+	for index in range(world.replacements.size()):
+		var model: Node3D = world.replacements[index]
+		var entry: Dictionary = manifest.visual_overrides[index]
+		check(model.position.is_equal_approx(world.vec(entry.translation)), "override translation restored")
+		check(model.rotation.is_zero_approx() and model.scale.is_equal_approx(Vector3.ONE), "no accidental rotation/scale")
+		check(model.find_children("*", "CollisionObject3D", true, false).is_empty(), "visual override adds no collision")
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			for surface in range(mesh.mesh.get_surface_count()):
+				triangle_count += mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size() / 3
+	world.set_replacement_enabled(false)
+	check(world.replacements.all(func(model: Node3D) -> bool: return not model.visible), "comparison hides replacements")
+	check(world.original_building_meshes.all(func(mesh: MeshInstance3D) -> bool: return mesh.visible), "comparison restores originals")
+	world.set_replacement_enabled(true)
+	check(world.replacements.all(func(model: Node3D) -> bool: return model.visible), "replacement enabled by default")
+	check(world.original_building_meshes.all(func(mesh: MeshInstance3D) -> bool: return not mesh.visible), "no double rendering")
+	check(collision_signature(world) == baseline_collision, "visual toggles never change collision")
+	var result := {"kind": "CITY_PACKAGE_INTEGRATION", "city_id": manifest.id,
+		"failures": failures, "passed": failures.is_empty(), "godot": Engine.get_version_info().string,
+		"collision_signature": baseline_collision, "building_colliders": baseline_buildings,
+		"non_target_meshes_unchanged": baseline_render.size(), "original_target_meshes": selected.size(),
+		"replacement_triangles": triangle_count}
+	result["inspection_views"] = expected_views
+	# Do not dirty the tracked demo package when running its smoke test.
+	var folder: String = "user://verification/" + str(manifest.id)
+	if world.city_manifest_path.begins_with("res://cities/"):
+		folder = world.city_manifest_path.get_base_dir() + "/verification"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var file := FileAccess.open(folder + "/integration_smoke.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify(result, "  ") + "\n")
+	print(JSON.stringify(result))
+	quit(0 if failures.is_empty() else 1)

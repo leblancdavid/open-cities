@@ -30,6 +30,10 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	car = world.car
+	if car == null or not world.map_data.has("reference_route"):
+		push_error("This route regression needs a city with a river reference loop. Select the local Reno package.")
+		quit(1)
+		return
 	car.automated = true
 	check(world.map_data.has("water") and world.map_data.has("reference_route"), "river and generated reference loop loaded")
 	check(world.map_data.bridge_assumptions.surveyed_elevations == false, "bridge elevations explicitly inferred")
@@ -177,8 +181,8 @@ func run() -> void:
 		"timestamp_utc": Time.get_datetime_string_from_system(true),
 		"physics_ticks_per_second": Engine.physics_ticks_per_second,
 		"time_scale": Engine.time_scale,
-		"map_sha256": FileAccess.get_sha256("res://generated/map.json"),
-		"mesh_sha256": FileAccess.get_sha256("res://generated/corner.gltf"),
+		"map_sha256": FileAccess.get_sha256(world.map_path),
+		"mesh_sha256": FileAccess.get_sha256(world.mesh_path),
 		"car_script_sha256": FileAccess.get_sha256("res://game/car.gd"),
 		"world_script_sha256": FileAccess.get_sha256("res://game/world.gd"),
 		"test_script_sha256": FileAccess.get_sha256("res://tests/godot_route_smoke.gd"),
@@ -189,7 +193,9 @@ func run() -> void:
 		"failures": failures, "model_inference_used": false,
 		"elevations_surveyed": false
 	}
-	var file := FileAccess.open("res://docs/route_smoke_result.json", FileAccess.WRITE)
+	var result_directory: String = world.city_manifest_path.get_base_dir() + "/verification"
+	DirAccess.make_dir_recursive_absolute(result_directory)
+	var file := FileAccess.open(result_directory + "/route_smoke_result.json", FileAccess.WRITE)
 	file.store_string(JSON.stringify(record, "  ")+"\n")
 	print("GODOT_ROUTE_SMOKE: %d failures" % failures.size())
 	quit(0 if failures.is_empty() else 1)

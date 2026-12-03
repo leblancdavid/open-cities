@@ -414,7 +414,7 @@ def run(folder, output, cfg, mode="fixture", allow_download=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--output", type=Path, default=ROOT / "generated")
+    parser.add_argument("--output", type=Path, default=ROOT / "work/reconstruction")
     parser.add_argument("--config", type=Path, default=ROOT / "config/corner.json")
     parser.add_argument("--mode", choices=["fixture", "da3"], default="fixture")
     parser.add_argument("--allow-download", action="store_true", help="Opt in to checkpoint download")

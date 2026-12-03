@@ -1,0 +1,63 @@
+{
+  "status": "NO_MAPILLARY_IMAGES_REQUESTED_OR_USED",
+  "georeference": {
+    "crs": "EPSG:4326",
+    "origin_lon_lat": [
+      0,
+      0
+    ],
+    "projection": "local equirectangular, WGS84 sphere radius 6378137 m",
+    "axes": {
+      "x": "east",
+      "y": "up",
+      "z": "south"
+    }
+  },
+  "buildings": [
+    {
+      "building_id": "demo/building/concave",
+      "source_feature_id": "demo/building/concave",
+      "centroid_lon_lat": [
+        0.00019999999999999998,
+        -0.00019999999999999998
+      ],
+      "bbox_lon_lat": [
+        0.0001,
+        -0.0003,
+        0.0003,
+        -0.0001
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "demo/building/north",
+      "source_feature_id": "demo/building/north",
+      "centroid_lon_lat": [
+        0.000275,
+        0.000275
+      ],
+      "bbox_lon_lat": [
+        0.00015,
+        0.00015,
+        0.0004,
+        0.0004
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "demo/building/west",
+      "source_feature_id": "demo/building/west",
+      "centroid_lon_lat": [
+        -0.00024999999999999995,
+        -0.00022500000000000002
+      ],
+      "bbox_lon_lat": [
+        -0.00035,
+        -0.00035,
+        -0.00015,
+        -0.0001
+      ],
+      "candidate_images": []
+    }
+  ]
+}

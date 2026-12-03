@@ -546,9 +546,10 @@ def run(args):
 
 
 def main():
+    from tools.city_package import selected_asset, selected_manifest
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--targets", type=Path, default=ROOT / "generated/enrichment_targets.json")
-    parser.add_argument("--map", type=Path, default=ROOT / "generated/map.json")
+    parser.add_argument("--targets", type=Path, help="Defaults to selected city's sources/enrichment_targets.json")
+    parser.add_argument("--map", type=Path, help="Defaults to selected city's map")
     parser.add_argument("--config", type=Path, default=ROOT / "config/mapillary.json")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--building-id", action="append")
@@ -559,8 +560,10 @@ def main():
     parser.add_argument("--fixture", action="store_true", help="Require synthetic input marker")
     args = parser.parse_args()
     try:
+        args.map = args.map or selected_asset("map")
+        args.targets = args.targets or selected_manifest().parent / "sources/enrichment_targets.json"
         run(args)
-    except (DiscoveryError, OSError, json.JSONDecodeError) as error:
+    except (DiscoveryError, OSError, ValueError) as error:
         # Never print arbitrary transport exceptions, request headers or API bodies.
         message = str(error) if isinstance(error, DiscoveryError) else "Cannot read/write the requested local files."
         parser.exit(2, "Mapillary discovery: "+message+"\n")

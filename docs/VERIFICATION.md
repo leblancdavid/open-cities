@@ -1,5 +1,108 @@
 # Verification record
 
+## Current: first multi-building / street design pass
+
+Local output `cities/reno_streets_v1/` is selected for normal play. Five new
+artist-inferred façades use three reusable styles; the approved Masonic mesh,
+source map and base city mesh remain byte-identical. First Street gains clipped
+paved frontages, sidewalks, visual curbs, lane lines and three spaced illustrative
+crossings. No new imagery or inference. Generated content remains ignored.
+
+169 Python tests pass, including 11 synthetic design-tool tests. Godot checks
+preserve the full static/water collision signature and all 50 building colliders;
+67 selected render nodes are overridden and 994 others remain unchanged.
+All three inspection-camera rays and F8 cycling pass. The full loop matches
+baseline metrics (705.71 m driven / 0.863 m max error, no contacts/resets or
+airborne/off-road frames). Driven captures after 35.03 m and fixed street/overview
+comparisons were reviewed. Synthetic demo driving/concavity tests still pass.
+
+Details: [CITY_DESIGN.md](CITY_DESIGN.md). New records:
+`cities/reno_streets_v1/verification/`; local captures: `work/city_design_capture/`.
+The earlier Reno package is preserved as fallback. No redistribution approval.
+
+## Current: reusable city packages
+
+Reno migrated to ignored `cities/reno/`, with byte-identical map/city/building
+assets, source snapshots, approval and attribution. The game has no Reno-specific
+asset paths or overrides; it loads the locally selected package. Fresh checkouts
+default to the tracked synthetic demo. Old generated/source caches were untracked
+without deleting local copies; previous Git history is unchanged.
+
+158 Python tests passed locally. An isolated framework checkout, deliberately
+excluding `cities/`, `generated/`, `maps/` and local selection, also passes
+its Python suite (optional Reno checks skip), Godot import, full synthetic map
+intersection/concavity/collision drive checks and package integration smoke.
+Local Reno package checks preserve collision signature, 1,049 non-target visuals,
+12 selected nodes and 18,278 replacement triangles. The full driving-loop check
+still matches baseline (705.71 m / 0.863 m, no loop contacts/resets or airborne/
+off-road frames). New records are local under `cities/reno/verification/`.
+Rendered 35.03 m driven comparisons also pass.
+
+Details/current commands: [CITY_PACKAGES.md](CITY_PACKAGES.md).
+All sections below are historical, including earlier source-hash claims.
+
+## Current: user-approved active-scene promotion
+
+The user reviewed and approved the Masonic replacement. The normal entry scene
+now loads it from `generated/masonic/`, independent of `work/`. Original blockout:
+`game/baseline.tscn`. Base world, car, map, city mesh and route-test hashes unchanged.
+140 Python tests pass, including active asset/approval and fallback/hash checks.
+Active-scene integration smoke passed: identical static/water collision and
+1,049 unchanged non-target render nodes. The unchanged full route test also
+passed with baseline-matching metrics (705.71 m actual, 0.863 m max error,
+zero airborne/off-road frames or driving contacts/resets). The source route
+ledger was refreshed by this run; only its timestamp changed.
+Rendered active-game driving/inspection checks passed; captures remain local
+under `work/active_building_capture/`. Local integration approval is recorded
+separately from historical preview gates, without redistribution approval.
+See `building_integration_smoke.json` and [integration notes](BUILDING_CANDIDATE.md).
+
+Earlier sections below record the pre-promotion milestones.
+
+## Current addition: single-building Reno integration candidate
+
+Created a **separate private copy** at `work/reno_masonic_candidate_verified/`.
+Only Masonic Building visuals are overridden there; the active source project
+and original route record remain unchanged.
+
+* Source map/city mesh, car, world/collision code and original route-test script
+  copied byte-identically against the existing verified hash ledger.
+* Original entry scene retained as `game/baseline.tscn`; candidate entry uses a
+  separate subclass of the unchanged world script.
+* Exactly **12** target render nodes hidden, not deleted; **1,049** other
+  original render nodes retain transform/visibility/bounds/surface counts.
+* Exact **18,278-triangle** preview translated back into its OSM frame, no
+  scale/rotation. Imported bounds/height/count checked.
+* All **50 building colliders**, including the target's **five prisms**, remain.
+  All static/water shape data, transforms and masks match the original runtime
+  collision signature. No extra replacement collision.
+* F6 visual comparison restores originals or enables replacement without
+  double rendering or collision changes.
+* Decorative relief validated inside a conservative **0.25 m** envelope;
+  minimum envelope/reference-centerline distance **8.386 m**.
+* Corrected an initially occluded inspection camera. Final source-footprint
+  sightline and in-engine target-wall ray check pass; F7 inspection is clear.
+* **138 Python tests passed**, including **nine new candidate tests**.
+* Godot 4.6.3 integration smoke passed. Then the **unchanged original full-loop
+  physics test** passed in the candidate: **705.71 m** actual travel on the
+  **712.81 m** loop, **10,612** steps, **0.863 m** max tracking error,
+  zero airborne/off-road frames, no driving contacts/resets, all four bridge
+  sections traversed. River reset, rail impact and spawn reset also pass.
+* Candidate route numeric metrics match the baseline; source route record is
+  unchanged. All original map/mesh/gameplay/test hashes still match.
+* Captured actual chase-view driving after **35.03 m**, with no position writes,
+  contacts or resets, then froze car/camera for matched original/replacement
+  views. Also captured a clear fixed street inspection. The source controls
+  panel is hidden in screenshots only; attribution remains visible.
+* No network, inference or photo textures. Private-candidate authorization is
+  separate from earlier preview gates; no active-scene promotion or distribution
+  approval. Generated project, assets and screenshots remain ignored under `work/`.
+
+Details: [BUILDING_CANDIDATE.md](BUILDING_CANDIDATE.md).
+Nonpixel verification: `building_candidate_result.json`.
+Next gate: in-context visual review, not pixel-perfect depth reconstruction.
+Earlier records below describe earlier milestones.
+
 ## Current direction: regularized close-enough building preview
 
 The user clarified the goal: approximate visual likeness with **smooth,

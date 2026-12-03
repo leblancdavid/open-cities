@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b70o4s5j70lla"
-path="res://.godot/imported/corner.gltf-1439cb583295170bdcc7b028023c082a.scn"
+uid="uid://bctonraftu6dv"
+path="res://.godot/imported/corner.gltf-f667f752056a7cd3e8d00d3df7e85fe8.scn"
 
 [deps]
 
-source_file="res://generated/corner.gltf"
-dest_files=["res://.godot/imported/corner.gltf-1439cb583295170bdcc7b028023c082a.scn"]
+source_file="res://examples/demo_city/corner.gltf"
+dest_files=["res://.godot/imported/corner.gltf-f667f752056a7cd3e8d00d3df7e85fe8.scn"]
 
 [params]
 

@@ -1,15 +1,15 @@
 # Open Corners
 
-An original Godot 4 / GDScript driving prototype with map-first block generation
-and a separate offline photo reconstruction pipeline. **The included map is now
-a real OpenStreetMap blockout of Reno, centered on 39.525849, -119.812979**:
-50 buildings, 65 road sections and a **~713 m verified river-crossing loop**.
-It is not an AI/photo reconstruction.
-Heights, roof shapes, terrain and colors are approximate/inferred.
-Mapillary imagery has been reviewed in separate local experiments; none is
-incorporated into the playable map.
+An original Godot 4 / GDScript driving prototype and **city-building framework**.
+Game code and offline generation tools are reusable; generated cities are
+separate, locally selected packages, not bundled into the framework.
 
-## Run the Reno map (PowerShell, from this folder)
+Fresh checkouts run a small **synthetic CC0 demo**, not a real location.
+This workspace also has a private **Reno** city: 50 buildings, 65 road sections,
+a verified ~713 m river-crossing loop and an artist-inferred Masonic façade.
+It remains selected locally, but is not tracked by Git.
+
+## Run (PowerShell, from this folder)
 
 Use Python **3.12 x64** and Godot **4.6.3 Standard**. If the Python launcher
 selects 3.14, explicitly use `py -3.12`; install 3.12 first if missing.
@@ -18,7 +18,6 @@ No activation or PowerShell execution-policy change is required.
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_river_route\layout.geojson --manifest maps\reno_river_route\manifest.json --route config\reno_route.json
 ```
 
 Use your installed Godot console executable, or download the local version:
@@ -34,11 +33,29 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 
 **W/S** drive/reverse · **A/D** steer · **R** reset · **Tab** top-down map.
 This is arcade bicycle steering, not a wheel/suspension simulation.
-Follow the **amber arrows**: First → Sierra bridge → Court → Virginia bridge →
-First. Bridge rails block the car; falling into the river resets it.
-Regenerate `generated/corner.gltf` + `generated/map.json`, reimport, and restart
-the scene; no gameplay edits required. The bundled generated scene runs even
-without Python. Gameplay never invokes inference or the network.
+Cities with visual replacements also support **F6** original/detailed and
+**F7** street inspection. Gameplay never invokes generation, inference or network.
+
+Choose a city without editing game code:
+
+```powershell
+# One launch only; ignores any local saved selection:
+& $Godot --path . -- --city=res://examples/demo_city/city.json
+
+# Save a local selection (only if this package is installed):
+.\.venv\Scripts\python.exe -m tools.city_package select cities\reno\city.json
+```
+
+`cities/`, `city.local.json`, legacy `generated/` and cached `maps/` are ignored.
+Existing cached assets were untracked **without deleting local copies**.
+The demo under `examples/demo_city/` is the intentional synthetic exception.
+[City package format, creation and migration](docs/CITY_PACKAGES.md).
+
+**Current local art pass:** five more buildings and First Street sidewalks,
+curbs, frontage paving and lane/crosswalk markings. Normal local play now selects
+`cities/reno_streets_v1/`; the original `cities/reno/` remains a fallback.
+**F6** compares visuals, **F7** inspects, **F8** cycles clear street views.
+[Design pass and reusable tools](docs/CITY_DESIGN.md).
 
 ## Use a real map area
 
@@ -48,8 +65,21 @@ centerlines with ODbL attribution. All subsequent generation is offline.
 
 See [docs/MAPS.md](docs/MAPS.md) for bbox download commands, source licensing,
 supported GeoJSON, inferred heights/road widths, and the Mapillary enrichment
-boundary. The generator exports stable building IDs, geographic bounds and empty
-imagery-candidate lists in `generated/enrichment_targets.json`.
+boundary. Generate into `work/`, then package the output into `cities/<id>/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_layout --input work\my_source\layout.geojson --manifest work\my_source\manifest.json --output work\my_layout
+.\.venv\Scripts\python.exe -m tools.city_package build --input work\my_layout --output cities\my_city --id my_city --name "My City"
+.\.venv\Scripts\python.exe -m tools.city_package select cities\my_city\city.json
+& $Godot --headless --editor --path . --import
+& $Godot --path .
+```
+
+## Earlier Reno experiments
+
+The following research notes record local milestones. Old `generated/` and
+`maps/` paths refer to preserved local caches, not files required by a fresh
+checkout. The current Reno package and source snapshots live in `cities/reno/`.
 **Authenticated Mapillary metadata discovery succeeded:** 2,000 nearby image
 records were returned (the result cap, so coverage is partial). A bounded
 local-review downloader is implemented; façade fusion is not.
@@ -118,7 +148,13 @@ Upper/unseen details are artist-inferred; this is not an AI reconstruction.
 
 Preview: `work/regularized_masonic_preview_final/street.png` and `overview.png`.
 [Generation, controls and quality checks](docs/REGULARIZED_BUILDING.md).
-The active driving map is still unchanged.
+**Now integrated into the normal game**, following user review of the private
+candidate. Restart the game normally to load the Masonic Building replacement.
+Original collision and all other buildings are preserved. The active scene
+passed the full ~713 m route test with baseline-matching results.
+**F6** compares original/replacement visuals; **F7** opens a street inspection.
+[Integration details and comparisons](docs/BUILDING_CANDIDATE.md).
+Original blockout fallback: `game/baseline.tscn`.
 
 ## First real image-to-mesh run
 
@@ -151,7 +187,9 @@ git clone https://github.com/ByteDance-Seed/Depth-Anything-3.git third_party\Dep
 git -C third_party\Depth-Anything-3 checkout 3d835ec1a5802d64a8b8b15f817a1ab54809bfe4
 .\.venv\Scripts\python.exe -m pip install --no-deps -e third_party\Depth-Anything-3
 .\.venv\Scripts\python.exe -m tools.model_smoke --allow-download
-.\.venv\Scripts\python.exe -m tools.reconstruct --input data\my_corner --mode da3
+.\.venv\Scripts\python.exe -m tools.reconstruct --input data\my_corner --mode da3 --output work\my_corner_export
+.\.venv\Scripts\python.exe -m tools.city_package build --input work\my_corner_export --output cities\my_corner --id my_corner --name "My Corner"
+.\.venv\Scripts\python.exe -m tools.city_package select cities\my_corner\city.json
 & $Godot --headless --editor --path . --import
 & $Godot --path .
 ```
@@ -170,32 +208,30 @@ See [model/license/Windows evaluation](docs/MODEL.md).
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 & $Godot --headless --editor --path . --import
-& $Godot --headless --path . --script res://tests/godot_layout_smoke.gd
-& $Godot --headless --fixed-fps 60 --path . --script res://tests/godot_route_smoke.gd
+& $Godot --headless --fixed-fps 60 --path . --script res://tests/godot_map_smoke.gd -- --city=res://examples/demo_city/city.json
+& $Godot --headless --path . --script res://tests/godot_building_integration_smoke.gd -- --city=res://examples/demo_city/city.json
 ```
 
-The route check drives the entire marked loop with actual steering/throttle
-(no position writes during the loop), then tests water reset and rail impact.
-Measured results and asset hashes: `docs/route_smoke_result.json`.
-The synthetic map fixture remains available for intersection/concavity checks:
+Optional **local Reno** regression (not a fresh-checkout prerequisite):
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools.map_layout --input examples\map_fixture\layout.geojson --manifest examples\map_fixture\manifest.json
-& $Godot --headless --editor --path . --import
-& $Godot --headless --path . --script res://tests/godot_map_smoke.gd
+& $Godot --headless --fixed-fps 60 --path . --script res://tests/godot_route_smoke.gd -- --city=res://cities/reno/city.json
 ```
 
-The original photo-geometry fixture also remains available:
+The route check drives the entire loop with actual steering/throttle and tests
+water reset/rail impact. New results stay inside the ignored city package's
+`verification/`. Optional Reno Python tests explicitly skip when it is absent.
+The original photo-geometry fixture can also be packaged:
 
 ```powershell
 .\.venv\Scripts\python.exe -m tools.make_fixture --output work\fixture
-.\.venv\Scripts\python.exe -m tools.reconstruct --input work\fixture --mode fixture
+.\.venv\Scripts\python.exe -m tools.reconstruct --input work\fixture --mode fixture --output work\corner_fixture_export
+.\.venv\Scripts\python.exe -m tools.city_package build --input work\corner_fixture_export --output cities\corner_fixture --id corner_fixture --name "Synthetic corner"
 & $Godot --headless --editor --path . --import
-& $Godot --headless --path . --script res://tests/godot_smoke.gd
+& $Godot --headless --path . --script res://tests/godot_smoke.gd -- --city=res://cities/corner_fixture/city.json
 ```
 
-Rerun the first regeneration command with `maps\reno_river_route` and `--route`
-to restore the active Reno scene.
+Testing another city through `--city` never changes the saved local selection.
 See [actual verification results and outstanding checks](docs/VERIFICATION.md).
 
 ## Layout and scope
@@ -204,11 +240,11 @@ See [actual verification results and outstanding checks](docs/VERIFICATION.md).
   backprojection, measured scaling, RANSAC ground/façade fitting and glTF export.
 * `config/corner.json`: editable photo resolution, confidence and plane fitting.
 * `config/map.json`: editable footprint height, road width and map extent defaults.
-* `config/reno_route.json`: loop anchors, smoothing and verification tolerances.
-* `maps/reno_river_route/`: current river/bridge OSM input snapshot (ODbL-1.0).
-* `maps/reno_first_block/`: real OSM input snapshot and license (ODbL-1.0).
-* `generated/`: flat-color glTF, map/quality report, verbatim source manifest,
-  source hashes; map mode also retains the source layout and enrichment targets.
+* `config/reno_route.json`: historical example of route anchors and tolerances.
+* `examples/demo_city/`: tiny synthetic runtime package, intentionally tracked.
+* `cities/<id>/`: ignored user-built map, meshes, provenance and visual overrides.
+* `city.local.json`: ignored local city selection; CLI overrides it for one run.
+* `work/`: ignored generation intermediates, experiments, screenshots and caches.
 * `game/`: map-independent car, road/building collision, chase/overview cameras.
 
 Visible wall colors are robust medians across masked views. Unseen back walls,

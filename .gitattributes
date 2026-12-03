@@ -1,0 +1,3 @@
+# The runnable synthetic package hashes exact bytes. Never rewrite its line
+# endings during checkout (including JSON, glTF and attribution/source records).
+/examples/demo_city/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

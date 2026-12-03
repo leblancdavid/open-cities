@@ -6,13 +6,35 @@ var car: CharacterBody3D
 var chase_camera: Camera3D
 var telemetry: Label
 var imported: Node3D
+var city_manifest_path := ""
+var city_manifest: Dictionary
+var map_path: String
+var mesh_path: String
+const CityPackage = preload("res://game/city_package.gd")
 
 
 func _ready() -> void:
 	configure_input()
-	map_data = JSON.parse_string(FileAccess.get_file_as_string("res://generated/map.json"))
-	var packed: PackedScene = load("res://generated/corner.gltf")
-	assert(packed != null, "Generate/import corner.gltf before running.")
+	if city_manifest_path.is_empty():
+		city_manifest_path = CityPackage.selected_manifest()
+	city_manifest = CityPackage.read_package(city_manifest_path)
+	if city_manifest.has("error"):
+		push_error(city_manifest.error)
+		get_tree().quit(1)
+		return
+	map_path = CityPackage.asset_path(city_manifest_path, city_manifest.map)
+	mesh_path = CityPackage.asset_path(city_manifest_path, city_manifest.scene)
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(map_path))
+	if not parsed is Dictionary or not CityPackage.finite_vector(parsed.get("spawn")) or not parsed.get("provenance") is Dictionary:
+		push_error("City map requires finite spawn and provenance: " + map_path)
+		get_tree().quit(1)
+		return
+	map_data = parsed
+	var packed: PackedScene = load(mesh_path)
+	if packed == null:
+		push_error("Import city assets in Godot before running: " + mesh_path)
+		get_tree().quit(1)
+		return
 	imported = packed.instantiate()
 	add_child(imported)
 	build_collision()
@@ -240,12 +262,16 @@ func build_hud() -> void:
 		warning.text = str(map_data.scale_status)
 	warning.position = Vector2(24, 670)
 	warning.add_theme_color_override("font_color", Color("#f2c580"))
+	warning.add_theme_constant_override("outline_size", 4)
+	warning.add_theme_color_override("font_outline_color", Color("#172329"))
 	layer.add_child(warning)
 	if map_data.has("attribution"):
 		var attribution := Label.new()
 		attribution.text = "%s · %s\n%s" % [map_data.attribution, map_data.license, map_data.get("license_url", "")]
 		attribution.position = Vector2(24, 615)
 		attribution.add_theme_font_size_override("font_size", 13)
+		attribution.add_theme_constant_override("outline_size", 4)
+		attribution.add_theme_color_override("font_outline_color", Color("#172329"))
 		layer.add_child(attribution)
 
 

@@ -1,5 +1,12 @@
 # Map-first block generation
 
+**Current workflow:** generate into ignored `work/`, then build/select a city
+package under ignored `cities/`. The default framework includes only a synthetic
+demo; Reno source data is local at `cities/reno/sources/`. See
+[CITY_PACKAGES.md](CITY_PACKAGES.md) for current commands.
+The Reno-specific paths/commands below record the earlier map milestone;
+regenerating an export no longer implicitly changes the selected game city.
+
 Use **OpenStreetMap**, not Google Maps screenshots or raster map tracing.
 The first layer is a geographic blockout: footprints and road centerlines,
 with simple extruded buildings. Photos can later refine visible façades without
@@ -215,6 +222,13 @@ exact depth. An isolated Masonic Building preview now has one closed shell with
 aligned façade details; unseen details are explicitly artist-inferred.
 See [REGULARIZED_BUILDING.md](REGULARIZED_BUILDING.md). This is not a direct
 depth reconstruction or an active-map replacement.
+
+A [private single-building map candidate](BUILDING_CANDIDATE.md) now demonstrates
+that replacement in the actual Reno scene context. It reuses original collision,
+preserves other visuals, and passes the full reference-loop tests. The source
+map/collision data remain unchanged. Following user review and approval, the
+normal entry scene now enables this single visual replacement as well; the
+original blockout remains available at `game/baseline.tscn`.
 
 After metadata discovery, the remaining stages are:
 

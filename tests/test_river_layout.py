@@ -110,10 +110,13 @@ class RiverGeometryTests(unittest.TestCase):
 class RealRiverSnapshotTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = read_json(ROOT / "maps/reno_river_route/layout.geojson")
-        cls.manifest = read_json(ROOT / "maps/reno_river_route/manifest.json")
+        source = ROOT / "cities/reno/sources/reno_river_route"
+        if not source.is_dir():
+            raise unittest.SkipTest("Optional local Reno source snapshot is not installed")
+        cls.data = read_json(source / "layout.geojson")
+        cls.manifest = read_json(source / "manifest.json")
         cls.cfg = read_json(ROOT / "config/map.json")
-        cls.cfg["reference_route"] = read_json(ROOT / "config/reno_route.json")
+        cls.cfg["reference_route"] = read_json(ROOT / "cities/reno/sources/reno_route.json")
         cls.surfaces, cls.report = build_layout(cls.data, cls.manifest, cls.cfg)
 
     def test_closed_real_loop_contains_both_bridges(self):

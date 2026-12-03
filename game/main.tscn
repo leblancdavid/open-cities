@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://game/world.gd" id="1"]
+[ext_resource type="Script" path="res://game/city_world.gd" id="1"]
 
 [node name="OpenCorners" type="Node3D"]
 script = ExtResource("1")

@@ -177,7 +177,9 @@ class RegularizedBuildingTests(unittest.TestCase):
                 run(source, cfg_path, output, True)
 
     def test_real_reno_preview_meets_budget_without_changing_active_assets(self):
-        path = ROOT / "generated/map.json"
+        path = ROOT / "cities/reno/map.json"
+        if not path.is_file():
+            self.skipTest("Optional local Reno city package is not installed")
         before = path.read_bytes()
         source = read_json(path)
         building = next(b for b in source["buildings"] if b["id"] == self.cfg["building_id"])

@@ -42,6 +42,19 @@ def validate_config(cfg):
         values = np.asarray(color, dtype=float)
         if values.shape != (3,) or not np.isfinite(values).all() or (values < 0).any() or (values > 1).any():
             raise ValueError("Material colors must be finite RGB values in [0,1].")
+    if cfg.get("profile_mode") not in (None, "storey"):
+        raise ValueError("Unknown architectural profile mode.")
+    for name in ("pilasters", "sign_bands"):
+        if name in cfg and not isinstance(cfg[name], bool):
+            raise ValueError("Expected boolean style setting: " + name)
+    for name in ("window_width_ratio", "window_height_ratio"):
+        if name in cfg and (isinstance(cfg[name], bool) or not isinstance(cfg[name], (int, float)) or
+                            not 0.3 <= cfg[name] <= 0.85):
+            raise ValueError("Window ratios exceed the bounded style profile.")
+    if "max_window_width_m" in cfg:
+        value = cfg["max_window_width_m"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 1 <= value <= 4:
+            raise ValueError("Window width exceeds the bounded style profile.")
 
 
 def offset_ring(ring, distance):
@@ -86,13 +99,14 @@ def wall_features(length, height, levels, front, cfg):
         top = min(2.7, ground-0.9)
         features.append(feature_rect(u, (bottom+top)/2, pitch*(0.42 if door else 0.62),
                                      top-bottom, "door" if door else "window"))
-        if front:
+        if front and cfg.get("sign_bands", True):
             features.append(feature_rect(u, ground-0.75, pitch*0.72, 0.44, "sign"))
         upper = (height-0.55-ground)/max(1, levels-1)
         for floor in range(levels-1):
             features.append(feature_rect(u, ground+(floor+0.5)*upper,
-                                         min(1.95, pitch*0.55), upper*0.62, "window"))
-    pilasters = [pitch*i for i in range(1, bays)]
+                                         min(cfg.get("max_window_width_m", 1.95), pitch*cfg.get("window_width_ratio", 0.55)),
+                                         upper*cfg.get("window_height_ratio", 0.62), "window"))
+    pilasters = [pitch*i for i in range(1, bays)] if cfg.get("pilasters", True) else []
     cuts = [0.0, length, min(0.24, length/4), max(length-0.24, length*0.75)]
     for feature in features:
         for edge, sign in ((feature["left"], 1), (feature["right"], -1)):
@@ -165,8 +179,8 @@ def build(building, cfg):
         raise ValueError("Footprint clearance is too small for the decorative outsets.")
     height = float(building["height_m"])
     levels = int(building.get("properties", {}).get("building:levels", 4))
-    if not math.isfinite(height) or not 8 <= height <= 24 or not 2 <= levels <= 6:
-        raise ValueError("This bounded preview supports 2–6 levels and 8–24 m height.")
+    if not math.isfinite(height) or not 8 <= height <= 48 or not 2 <= levels <= 16:
+        raise ValueError("This bounded shell supports 2–16 levels and 8–48 m height.")
     center = np.array(polygon.centroid.coords[0])
     ring = ring-center
     profile = np.asarray([[0, 0], [0.12, 0], [0.3, 0.09], [0.45, 0],
@@ -175,10 +189,21 @@ def build(building, cfg):
                           [11.5, 0], [11.65, cfg["cornice_outset_m"]],
                           [11.85, cfg["cornice_outset_m"]], [12, 0.04]], dtype=float)
     profile[:, 0] *= height/12
+    if cfg.get("profile_mode") == "storey":
+        ground = min(cfg["ground_floor_height_m"], height*0.4)
+        profile = np.asarray([[0, 0], [0.12, 0], [0.3, 0.07], [0.45, 0],
+                              [ground-0.4, 0], [ground-0.3, cfg["cornice_outset_m"]],
+                              [ground-0.12, cfg["cornice_outset_m"]], [ground, 0],
+                              [height-0.5, 0], [height-0.35, cfg["cornice_outset_m"]],
+                              [height-0.15, cfg["cornice_outset_m"]], [height, 0.04]])
     edges = np.roll(ring, -1, axis=0)-ring
     lengths = np.linalg.norm(edges, axis=1)
     normals = np.column_stack((edges[:, 1], -edges[:, 0]))/lengths[:, None]
     front = int(np.argmin(normals[:, 1]))  # Most north-facing edge, not image/map registration.
+    if "front_edge" in cfg:
+        front = cfg["front_edge"]
+        if isinstance(front, bool) or not isinstance(front, int) or not 0 <= front < len(ring):
+            raise ValueError("front_edge must select an existing footprint edge.")
     walls = [wall_features(length, height, levels, i == front, cfg) for i, length in enumerate(lengths)]
     ys = list(profile[:, 0])
     for features, _, _ in walls:
@@ -252,7 +277,9 @@ def build(building, cfg):
                 material = "wall"
                 if y < height*0.0375:
                     material = "plinth"
-                elif y > height*0.958 or height*0.29 <= y <= height*0.32:
+                elif ((y > height-0.5 or ground-0.4 <= y <= ground)
+                      if cfg.get("profile_mode") == "storey"
+                      else (y > height*0.958 or height*0.29 <= y <= height*0.32)):
                     material = "trim"
                 elif u < 0.24 or lengths[side]-u < 0.24 or any(abs(u-p) < cfg["pilaster_width_m"]/2 for p in pilasters):
                     material = "trim"
@@ -282,7 +309,7 @@ def build(building, cfg):
         quality=quality, source_center_xz=center.tolist(), height_m=height, levels=levels,
         base_footprint_local=ring.tolist(), front_edge=front,
         feature_count=sum(len(wall[0]) for wall in walls),
-        facade_bays=[len(wall[1])+1 if wall[0] else 0 for wall in walls],
+        facade_bays=[len({round((f["left"]+f["right"])/2, 5) for f in wall[0]}) for wall in walls],
         bounds_min=vertices.min(axis=0).tolist(), bounds_max=vertices.max(axis=0).tolist())
 
 
@@ -340,10 +367,12 @@ def export(vertices, triangles, material_names, cfg, output):
         buffers=[dict(byteLength=len(binary), uri="data:application/octet-stream;base64,"+base64.b64encode(binary).decode())]))
 
 
-def run(map_path, config_path, output, acknowledge=False):
+def run(map_path, config_path, output, acknowledge=False, building_id=None):
     if not acknowledge:
         raise ValueError("--allow-private-preview is required; no game-integration approval implied.")
     map_data, cfg = read_json(map_path), read_json(config_path)
+    if building_id is not None:
+        cfg["building_id"] = building_id
     if map_data.get("provenance", {}).get("kind") != "OSM_MAP_BLOCKOUT":
         raise ValueError("Expected the real OSM blockout, not a reconstruction/fixture.")
     building = next((b for b in map_data["buildings"] if b["id"] == cfg["building_id"]), None)
@@ -396,14 +425,16 @@ def run(map_path, config_path, output, acknowledge=False):
 
 
 def main():
+    from tools.city_package import selected_asset
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--map", type=Path, default=ROOT / "generated/map.json")
+    parser.add_argument("--map", type=Path, help="Map JSON; defaults to the locally selected city")
     parser.add_argument("--profile", type=Path, default=ROOT / "config/regularized_building.json")
+    parser.add_argument("--building-id", help="Override the profile's building selector for this city")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--allow-private-preview", action="store_true")
     args = parser.parse_args()
     try:
-        report = run(args.map, args.profile, args.output, args.allow_private_preview)
+        report = run(args.map or selected_asset("map"), args.profile, args.output, args.allow_private_preview, args.building_id)
         print(f"Clean private building preview: {report['quality']['triangles']} triangles, "
               f"{report['quality']['connected_components']} closed component; active map unchanged.")
     except (ValueError, OSError) as error:

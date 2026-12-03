@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open Corners city package v1",
+  "description": "Portable city data, not gameplay code. Hashes, file containment, glTF dependencies and collision restrictions also require tool/runtime validation.",
+  "type": "object",
+  "required": ["schema_version", "id", "name", "units", "up", "forward", "map", "scene", "attribution", "files", "visual_overrides"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "minLength": 1},
+    "name": {"type": "string", "minLength": 1},
+    "units": {"const": "meters"},
+    "up": {"const": "+Y"},
+    "forward": {"const": "-Z"},
+    "map": {"$ref": "#/$defs/path"},
+    "scene": {"$ref": "#/$defs/path"},
+    "attribution": {"$ref": "#/$defs/path"},
+    "credits": {"type": "string"},
+    "provenance": {"type": "object"},
+    "georeference": {"type": ["object", "null"]},
+    "redistribution_approved": {"type": "boolean"},
+    "files": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/path"},
+      "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+    },
+    "visual_overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["scene", "attribution", "original_visual_names", "translation"],
+        "properties": {
+          "scene": {"$ref": "#/$defs/path"},
+          "attribution": {"$ref": "#/$defs/path"},
+          "building_id": {"type": "string"},
+          "original_visual_names": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
+          "translation": {"$ref": "#/$defs/vector"},
+          "inspection_camera": {
+            "type": "object",
+            "required": ["position", "target", "fov"],
+            "properties": {
+              "position": {"$ref": "#/$defs/vector"},
+              "target": {"$ref": "#/$defs/vector"},
+              "fov": {"type": "number", "minimum": 1, "maximum": 179}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*[:\\\\])(?!.*//).*[^/]$"
+    },
+    "vector": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "number"}
+    }
+  }
+}

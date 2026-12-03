@@ -351,7 +351,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--output", type=Path, default=ROOT / "generated")
+    parser.add_argument("--output", type=Path, default=ROOT / "work/layout")
     parser.add_argument("--config", type=Path, default=ROOT / "config/map.json")
     parser.add_argument("--route", type=Path, help="Optional reference loop anchors and tuning")
     args = parser.parse_args()
