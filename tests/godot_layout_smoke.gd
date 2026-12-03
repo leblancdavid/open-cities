@@ -61,9 +61,12 @@ func run() -> void:
 		var line: Array = road.centerline
 		for i in range(line.size()-1):
 			var a: Vector3 = world.vec(line[i])
-			var b: Vector3 = world.vec(line[i+1])
-			a.y = .8
-			b.y = .8
+			var end_index := i+1
+			while end_index < line.size()-1 and a.distance_to(world.vec(line[end_index])) < 28:
+				end_index += 1
+			var b: Vector3 = world.vec(line[end_index])
+			a.y += .8
+			b.y += .8
 			if a.distance_to(b) < 28:
 				continue
 			var direction := (b-a).normalized()

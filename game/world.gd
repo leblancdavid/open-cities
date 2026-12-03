@@ -64,6 +64,70 @@ func configure_input() -> void:
 func build_collision() -> void:
 	var ground := StaticBody3D.new()
 	ground.name = "RoadCollision"
+	ground.add_to_group("ground")
+	if map_data.has("ground_collision_faces"):
+		add_surface_collision(ground, map_data.ground_collision_faces)
+		add_child(ground)
+		var roads := StaticBody3D.new()
+		roads.name = "MappedRoadDecks"
+		roads.add_to_group("roads")
+		add_surface_collision(roads, map_data.road_collision_faces)
+		add_child(roads)
+		var rails := StaticBody3D.new()
+		rails.name = "InferredBridgeRails"
+		rails.add_to_group("barriers")
+		for entry: Dictionary in map_data.bridge_rails:
+			var hull := ConvexPolygonShape3D.new()
+			var vertices := PackedVector3Array()
+			for p: Array in entry.vertices:
+				vertices.append(vec(p))
+			hull.points = vertices
+			var rail_shape := CollisionShape3D.new()
+			rail_shape.shape = hull
+			rails.add_child(rail_shape)
+		add_child(rails)
+		build_water_reset()
+	else:
+		build_flat_ground(ground)
+	build_building_collision()
+
+
+func add_surface_collision(body: StaticBody3D, faces: Array) -> void:
+	var triangles := PackedVector3Array()
+	for face: Array in faces:
+		for p: Array in face:
+			triangles.append(vec(p))
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(triangles)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+
+
+func build_water_reset() -> void:
+	var water := Area3D.new()
+	water.name = "RiverResetVolume"
+	water.collision_layer = 0
+	water.collision_mask = 1
+	water.add_to_group("water")
+	for face: Array in map_data.water.triangles:
+		var points := PackedVector3Array()
+		for p: Array in face:
+			points.append(Vector3(p[0], float(map_data.water.surface_y)-4, p[2]))
+			points.append(Vector3(p[0], float(map_data.water.reset_y), p[2]))
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = points
+		var collision := CollisionShape3D.new()
+		collision.shape = hull
+		water.add_child(collision)
+	water.body_entered.connect(func(body: Node3D) -> void:
+		if body == car:
+			car.call_deferred("reset_car", "river"))
+	add_child(water)
+
+
+func build_flat_ground(ground: StaticBody3D) -> void:
 	var collision := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	if map_data.has("ground"):
@@ -76,6 +140,9 @@ func build_collision() -> void:
 	collision.shape = box
 	ground.add_child(collision)
 	add_child(ground)
+
+
+func build_building_collision() -> void:
 	if map_data.has("buildings"):
 		for entry: Dictionary in map_data.buildings:
 			var building := StaticBody3D.new()
@@ -160,6 +227,12 @@ func build_hud() -> void:
 	column.add_child(controls)
 	telemetry = Label.new()
 	column.add_child(telemetry)
+	if map_data.has("reference_route"):
+		var route := Label.new()
+		route.text = "Amber arrows: %s\nReference loop: %d m · bridge heights inferred" % [
+			map_data.reference_route.name, roundi(map_data.reference_route.length_m)]
+		route.add_theme_font_size_override("font_size", 14)
+		column.add_child(route)
 	var warning := Label.new()
 	if str(map_data.provenance.kind).begins_with("SYNTHETIC"):
 		warning.text = "Synthetic fixture. Not a reconstruction of a real location."
@@ -188,4 +261,6 @@ func _process(delta: float) -> void:
 		else:
 			chase_camera.make_current()
 	telemetry.text = "%02d km/h   |   %s" % [absi(roundi(car.speed * 3.6)),
-		"building contact" if car.hit_building else "ready"]
+		"building contact" if car.hit_building else (
+			"bridge barrier contact" if car.hit_barrier else (
+				"reset after river entry" if car.last_reset_reason == "river" else "ready"))]

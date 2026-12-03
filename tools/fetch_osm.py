@@ -7,6 +7,8 @@ from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
+from shapely.geometry import box, mapping, shape
+
 from tools.reconstruct import read_json, write_json
 
 
@@ -70,7 +72,9 @@ def normalize(raw, bbox=None):
     elements = raw.get("elements", [])
     # Relation member ways must not also become filled standalone buildings.
     member_ways = {member["ref"] for element in elements if element["type"] == "relation"
-                   and element.get("tags", {}).get("building")
+                   and (element.get("tags", {}).get("building")
+                        or element.get("tags", {}).get("natural") == "water"
+                        or element.get("tags", {}).get("waterway") == "riverbank")
                    for member in element.get("members", []) if member["type"] == "way"}
     def coords(geometry):
         return [[p["lon"], p["lat"]] for p in geometry]
@@ -81,8 +85,12 @@ def normalize(raw, bbox=None):
         properties = {**tags, "osm_type": kind, "osm_id": element["id"],
                       "osm_version": element.get("version"),
                       "osm_timestamp": element.get("timestamp")}
-        if kind == "relation" and tags.get("building"):
+        water = tags.get("natural") == "water" or tags.get("waterway") == "riverbank"
+        if kind == "relation" and (tags.get("building") or water):
             members = element.get("members", [])
+            if any(m["type"] == "way" and not m.get("geometry") for m in members):
+                warnings.append(dict(id=ident, reason="Incomplete multipolygon member geometry; not filled"))
+                continue
             # Preserve courtyard holes so the geometry builder can explicitly
             # skip them, rather than accidentally filling the courtyard.
             try:
@@ -103,9 +111,9 @@ def normalize(raw, bbox=None):
                 continue
         elif kind == "way" and element.get("geometry"):
             line = coords(element["geometry"])
-            if tags.get("building") and element["id"] not in member_ways:
+            if (tags.get("building") or water) and element["id"] not in member_ways:
                 if line[0] != line[-1]:
-                    warnings.append(dict(id=ident, reason="Unclosed building way"))
+                    warnings.append(dict(id=ident, reason="Unclosed polygon way"))
                     continue
                 geometry = dict(type="Polygon", coordinates=[line])
             elif tags.get("highway"):
@@ -124,6 +132,16 @@ def normalize(raw, bbox=None):
                 continue
         else:
             continue
+        if water and bbox:
+            polygon = shape(geometry)
+            if not polygon.is_valid:
+                warnings.append(dict(id=ident, reason="Invalid water boundary; not repaired"))
+                continue
+            clipped = polygon.intersection(box(*bbox))
+            if clipped.is_empty or clipped.geom_type not in ("Polygon", "MultiPolygon"):
+                continue
+            geometry = mapping(clipped)
+            properties["geometry_note"] = "Water boundary clipped at requested bbox"
         features.append(dict(type="Feature", id=ident, properties=properties, geometry=geometry))
     return dict(type="FeatureCollection", features=features), warnings
 
@@ -140,7 +158,10 @@ def bbox_query(bbox):
     return (f'[out:json][timeout:45];('
             f'way["building"]({bounds});'
             f'relation["building"]["type"="multipolygon"]({bounds});'
-            f'way["highway"]({bounds}););out meta geom;')
+            f'way["highway"]({bounds});'
+            f'way["natural"="water"]({bounds});relation["natural"="water"]({bounds});'
+            f'way["waterway"="riverbank"]({bounds});'
+            f'relation["waterway"="riverbank"]({bounds}););out meta geom;')
 
 
 def main():
@@ -151,6 +172,8 @@ def main():
     parser.add_argument("--allow-download", action="store_true")
     parser.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
     parser.add_argument("--http-method", choices=("GET", "POST"), default="GET")
+    parser.add_argument("--origin-lon-lat", type=float, nargs=2,
+                        help="Explicit stable projection origin (longitude latitude)")
     parser.add_argument("--output", type=Path, required=True, help="New capture folder")
     args = parser.parse_args()
     if args.output.exists() and any(args.output.iterdir()):
@@ -195,7 +218,8 @@ def main():
         source_url="https://www.openstreetmap.org/copyright",
         endpoint=args.endpoint if args.bbox else None, query=query, bbox=args.bbox,
         http_method=args.http_method if args.bbox else None,
-        **({"origin_lon_lat": [(args.bbox[0]+args.bbox[2])/2, (args.bbox[1]+args.bbox[3])/2]}
+        **({"origin_lon_lat": args.origin_lon_lat or
+            [(args.bbox[0]+args.bbox[2])/2, (args.bbox[1]+args.bbox[3])/2]}
            if args.bbox else {}),
         retrieved_utc=datetime.now(timezone.utc).isoformat(),
         raw_sha256=hashlib.sha256(payload).hexdigest(),

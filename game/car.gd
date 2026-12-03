@@ -9,13 +9,26 @@ var steering_override := 0.0
 var automated := false
 var spawn_transform := Transform3D.IDENTITY
 var hit_building := false
+var hit_barrier := false
+var reset_count := 0
+var last_reset_reason := ""
 
 
 func _ready() -> void:
 	name = "Car"
+	floor_snap_length = 0.4
 	var collision := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.65, 0.9, 3.2)
+	# A 12 cm lower chamfer avoids snagging a box nose on triangle seams
+	# where an inferred approach slope meets a flat bridge deck.
+	var shape := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for y in [-0.45, -0.33, 0.45]:
+		var half_width := 0.72 if y == -0.45 else 0.825
+		var half_length := 1.45 if y == -0.45 else 1.6
+		for x in [-half_width, half_width]:
+			for z in [-half_length, half_length]:
+				points.append(Vector3(x, y, z))
+	shape.points = points
 	collision.shape = shape
 	add_child(collision)
 	add_box(Vector3(1.7, 0.55, 3.3), Vector3(0, 0, 0), Color("#df6c42"))
@@ -31,7 +44,7 @@ func _ready() -> void:
 			cylinder.radial_segments = 10
 			wheel.mesh = cylinder
 			wheel.rotation.z = PI / 2.0
-			wheel.position = Vector3(x, -0.25, z)
+			wheel.position = Vector3(x, -0.09, z)
 			wheel.material_override = material(Color("#26313a"))
 			add_child(wheel)
 	spawn_transform = transform
@@ -54,11 +67,14 @@ func add_box(size: Vector3, at: Vector3, color: Color) -> void:
 	add_child(instance)
 
 
-func reset_car() -> void:
+func reset_car(reason: String = "manual") -> void:
 	transform = spawn_transform
 	velocity = Vector3.ZERO
 	speed = 0.0
 	hit_building = false
+	hit_barrier = false
+	reset_count += 1
+	last_reset_reason = reason
 
 
 func _physics_process(delta: float) -> void:
@@ -85,5 +101,8 @@ func _physics_process(delta: float) -> void:
 		if collision.get_collider().is_in_group("buildings"):
 			hit_building = true
 			speed *= 0.8
+		if collision.get_collider().is_in_group("barriers"):
+			hit_barrier = true
+			speed *= 0.8
 	if global_position.y < -10:
-		reset_car()
+		reset_car("fall")

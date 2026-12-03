@@ -311,7 +311,7 @@ def make_geometry(arrays, manifest, cfg):
     return surfaces, report
 
 
-def export_gltf(surfaces, destination):
+def export_gltf(surfaces, destination, batch_prefixes=None):
     """Embedded glTF 2.0. No implicit unit conversion or texture dependencies."""
     binary = bytearray()
     buffer_views, accessors, meshes, materials, nodes = [], [], [], [], []
@@ -330,16 +330,36 @@ def export_gltf(surfaces, destination):
         accessors.append(entry)
         return len(accessors)-1
 
+    groups = {}
     for name, vertices, color, inferred in surfaces:
-        vertices = np.asarray(vertices, dtype="<f4")
-        if len(vertices) not in (3, 4):
-            raise ValueError("Export surfaces must be triangles or planar quads.")
-        normal = np.cross(vertices[1]-vertices[0], vertices[2]-vertices[0])
-        normal /= np.linalg.norm(normal)
+        group = next((batch for prefix, batch in (batch_prefixes or {}).items()
+                      if name.startswith(prefix)), name)
+        groups.setdefault(group, []).append((vertices, color, inferred))
+    for name, faces in groups.items():
+        positions, normals, order = [], [], []
+        color = faces[0][1]
+        inferred = any(f[2] for f in faces)
+        for vertices, face_color, _ in faces:
+            vertices = np.asarray(vertices, dtype="<f4")
+            if len(vertices) not in (3, 4):
+                raise ValueError("Export surfaces must be triangles or planar quads.")
+            if not np.allclose(color, face_color):
+                raise ValueError("Batched surfaces must use the same material color")
+            normal = np.cross(vertices[1]-vertices[0], vertices[2]-vertices[0])
+            length = np.linalg.norm(normal)
+            if length < 1e-9:
+                raise ValueError(f"Degenerate export surface: {name}")
+            normal /= length
+            offset = len(positions)
+            positions.extend(vertices)
+            normals.extend(np.tile(normal, (len(vertices), 1)))
+            order.extend(offset+i for i in ([0, 1, 2] if len(vertices) == 3 else [0, 1, 2, 0, 2, 3]))
+        vertices = np.asarray(positions, dtype="<f4")
         pos = accessor(vertices, "VEC3", 5126, 34962)
-        norm = accessor(np.tile(normal, (len(vertices), 1)).astype("<f4"), "VEC3", 5126, 34962)
-        order = [0, 1, 2] if len(vertices) == 3 else [0, 1, 2, 0, 2, 3]
-        indices = accessor(np.array(order, dtype="<u2"), "SCALAR", 5123, 34963)
+        norm = accessor(np.asarray(normals, dtype="<f4"), "VEC3", 5126, 34962)
+        wide = len(positions) > 65535
+        indices = accessor(np.array(order, dtype="<u4" if wide else "<u2"),
+                           "SCALAR", 5125 if wide else 5123, 34963)
         # Convert sampled sRGB colors to linear glTF base color factors.
         color = np.asarray(color)
         linear = np.where(color <= .04045, color / 12.92, ((color + .055) / 1.055) ** 2.4)

@@ -3,7 +3,8 @@
 An original Godot 4 / GDScript driving prototype with map-first block generation
 and a separate offline photo reconstruction pipeline. **The included map is now
 a real OpenStreetMap blockout of Reno, centered on 39.525849, -119.812979**:
-42 buildings and 42 road sections. It is not an AI/photo reconstruction.
+50 buildings, 65 road sections and a **~713 m verified river-crossing loop**.
+It is not an AI/photo reconstruction.
 Heights, roof shapes, terrain and colors are approximate/inferred.
 No Mapillary imagery has been fetched.
 
@@ -16,7 +17,7 @@ No activation or PowerShell execution-policy change is required.
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_first_block\layout.geojson --manifest maps\reno_first_block\manifest.json
+.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_river_route\layout.geojson --manifest maps\reno_river_route\manifest.json --route config\reno_route.json
 ```
 
 Use your installed Godot console executable, or download the local version:
@@ -32,8 +33,10 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 
 **W/S** drive/reverse · **A/D** steer · **R** reset · **Tab** top-down map.
 This is arcade bicycle steering, not a wheel/suspension simulation.
+Follow the **amber arrows**: First → Sierra bridge → Court → Virginia bridge →
+First. Bridge rails block the car; falling into the river resets it.
 Regenerate `generated/corner.gltf` + `generated/map.json`, reimport, and restart
-the scene; no gameplay edits required. The bundled generated fixture runs even
+the scene; no gameplay edits required. The bundled generated scene runs even
 without Python. Gameplay never invokes inference or the network.
 
 ## Use a real map area
@@ -47,11 +50,11 @@ supported GeoJSON, inferred heights/road widths, and the Mapillary enrichment
 boundary. The generator exports stable building IDs, geographic bounds and empty
 imagery-candidate lists in `generated/enrichment_targets.json`. **Mapillary
 discovery, download, license approval and façade fusion are not implemented yet.**
-The first real area is now included as a portable offline source snapshot in
-`maps/reno_first_block/`. The live Overpass download, offline generation, rendered
-preview and real-data driving/collision tests succeeded. Bridges/grade-separated
-roads, one courtyard and restricted-access features were skipped; the street
-network is **not fully connected**. The river and terrain are not modeled.
+The active snapshot is `maps/reno_river_route/`; the older
+`maps/reno_first_block/` is retained. Mapped river boundaries cut holes in terrain
+and collision, with approximate bridge decks, ramps and rails. Only the marked
+loop is fully driving-tested; other roads may still be disconnected. Bridge/water
+elevations and flat banks are **inferred**, not surveyed.
 
 ## First real image-to-mesh run
 
@@ -74,7 +77,7 @@ Requires several GB of disk/download space and a compatible NVIDIA GPU/driver.
 The tested target machine has an RTX 4070 12 GB. Start with a small batch.
 These commands intentionally bypass upstream's full app/3DGS dependency set.
 The pretrained model and adapter passed a four-view **synthetic-input** GPU smoke
-test; the included game map still comes from analytic geometry, not that model.
+test; the game map uses OSM and procedural geometry, not that model.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
@@ -103,12 +106,13 @@ See [model/license/Windows evaluation](docs/MODEL.md).
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 & $Godot --headless --editor --path . --import
 & $Godot --headless --path . --script res://tests/godot_layout_smoke.gd
+& $Godot --headless --fixed-fps 60 --path . --script res://tests/godot_route_smoke.gd
 ```
 
-The current real-map check verifies the supplied Reno coordinate, import scale,
-grounded spawn, a clear 20 m drive, actual building impact and reset. It does not
-verify all roads, intersections or missing bridges. The synthetic map fixture
-remains available for intersection/concavity regression checks:
+The route check drives the entire marked loop with actual steering/throttle
+(no position writes during the loop), then tests water reset and rail impact.
+Measured results and asset hashes: `docs/route_smoke_result.json`.
+The synthetic map fixture remains available for intersection/concavity checks:
 
 ```powershell
 .\.venv\Scripts\python.exe -m tools.map_layout --input examples\map_fixture\layout.geojson --manifest examples\map_fixture\manifest.json
@@ -125,7 +129,8 @@ The original photo-geometry fixture also remains available:
 & $Godot --headless --path . --script res://tests/godot_smoke.gd
 ```
 
-Rerun `tools.map_layout` with `maps\reno_first_block` inputs to restore the Reno map.
+Rerun the first regeneration command with `maps\reno_river_route` and `--route`
+to restore the active Reno scene.
 See [actual verification results and outstanding checks](docs/VERIFICATION.md).
 
 ## Layout and scope
@@ -134,6 +139,8 @@ See [actual verification results and outstanding checks](docs/VERIFICATION.md).
   backprojection, measured scaling, RANSAC ground/façade fitting and glTF export.
 * `config/corner.json`: editable photo resolution, confidence and plane fitting.
 * `config/map.json`: editable footprint height, road width and map extent defaults.
+* `config/reno_route.json`: loop anchors, smoothing and verification tolerances.
+* `maps/reno_river_route/`: current river/bridge OSM input snapshot (ODbL-1.0).
 * `maps/reno_first_block/`: real OSM input snapshot and license (ODbL-1.0).
 * `generated/`: flat-color glTF, map/quality report, verbatim source manifest,
   source hashes; map mode also retains the source layout and enrichment targets.

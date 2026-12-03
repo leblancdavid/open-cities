@@ -10,6 +10,19 @@
   "default_road_width_m": 7,
   "lane_width_m": 3.2,
   "spawn_clearance_m": 3,
+  "river": {
+    "water_y": -3,
+    "water_reset_y": -0.8,
+    "water_color": [0.15, 0.39, 0.48],
+    "bridge_height_m": 1.5,
+    "approach_length_m": 22,
+    "deck_thickness_m": 0.5,
+    "rail_height_m": 0.9,
+    "rail_width_m": 0.3,
+    "rail_color": [0.59, 0.61, 0.58],
+    "road_sample_spacing_m": 2,
+    "junction_radius_factor": 0.65
+  },
   "road_widths_m": {
     "residential": 7,
     "living_street": 5,

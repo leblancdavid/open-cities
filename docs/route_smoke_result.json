@@ -1,0 +1,28 @@
+{
+  "airborne_frames": 0,
+  "bridge_sections_traversed": [
+    "osm/way/306902780",
+    "osm/way/306902783",
+    "osm/way/1391919409",
+    "osm/way/306732652"
+  ],
+  "car_script_sha256": "47ff7a97ae9b5a0d0b944a017f535cfb8ae10801a9278dce46eaa59f34f0d4ce",
+  "completed": true,
+  "elevations_surveyed": false,
+  "failures": [],
+  "godot": "4.6.3-stable (official)",
+  "kind": "REAL_OSM_REFERENCE_LOOP_GODOT_PHYSICS",
+  "map_sha256": "be94b1f5b90d79b7913c0fb68fde95243393cc94ed70f9bee1a4a7fe8ca9daf4",
+  "max_lateral_error_m": 0.862732708454132,
+  "mesh_sha256": "0e4c49d43041092ac966d1122c8374ffb9da1b7b7e6efdbf8524e0a09ced1a8b",
+  "model_inference_used": false,
+  "offroad_frames": 0,
+  "physics_steps": 10612,
+  "physics_ticks_per_second": 60,
+  "route_length_m": 712.813756954316,
+  "test_script_sha256": "9f97dd42ade8af5d8c706aaec2d3ed9dd0cae5aaa6b18678f2ca69fd8d892cfe",
+  "time_scale": 1.0,
+  "timestamp_utc": "2026-12-03T15:24:59",
+  "travelled_m": 705.708986407961,
+  "world_script_sha256": "888c52201197a332354760edf472eee39a52d7fb24a5bbf5912160f28bbea21e"
+}

@@ -1,9 +1,56 @@
 # Verification record
 
-## Current real area: Reno, 39.525849, -119.812979
+## Current: Reno river/bridge loop (Godot 4.6.3)
 
-The active scene now uses **real OSM vector data**, not the synthetic examples.
-The sections below this one record earlier fixture milestones.
+Active inputs: `maps/reno_river_route/` plus `config/reno_route.json`.
+The original `maps/reno_first_block/` is preserved.
+
+* Real OSM river relation **5882288**, 50 buildings, 65 road sections and six
+  bridge-tagged sections at three road crossings. Six unsupported/restricted
+  roads remain skipped. One incomplete building relation is omitted with an
+  explicit source warning, not incorrectly filled across a missing courtyard.
+* Expanded south bounds include Court Street, permitting a continuous loop.
+  Overpass returned 502/504. Bounded official OSM API bbox and full-river-relation
+  requests succeeded; raw hashes/URLs are retained. No imagery/API credentials.
+* Shapely **2.1.2**, Windows CPython 3.12 binary wheel, GEOS **3.13.1**, installed
+  successfully. Polygon subtraction and constrained triangulation were run.
+* **43 Python tests passed**, including terrain/water disjointness, island holes,
+  ramps/shared endpoint heights, route graph/one-way behavior, source geometry
+  completeness and batched export.
+* **16 full-route Godot assertions passed** (`GODOT_ROUTE_SMOKE: 0 failures`).
+  The car uses actual throttle/bicycle steering, with no position writes during
+  the loop. Generated reference length: **712.81 m**; driven path: **705.71 m**
+  (controller corner rounding and finish tolerance).
+  **10,612 physics steps at 60 Hz**, max lateral error **0.863 m**,
+  **0 airborne frames**, **0 off-road frames**, **0 resets**, and no building
+  or rail contact during the loop. Both Sierra and Virginia crossings were
+  traversed (four OSM bridge sections).
+* Every reference route sample was ray-tested for actual road/deck support.
+  Deliberate independent probes verified river-entry reset, no hidden ground
+  underneath unbridged water, and guardrail collision.
+* An initial bridge approach test caught a box-collider seam snag. The car's
+  lower collider now has a small 12 cm chamfer; the entire loop was rerun after
+  this change and passed without air time or artificial step-up teleportation.
+* **17 existing real-map checks**, **14 synthetic-map checks**, and **11
+  photo-geometry fixture checks** also passed with the updated gameplay code.
+* Non-headless river/bridge preview rendered successfully and was inspected.
+  Current preview: `.tools/scene_preview.png`.
+* Machine-readable runtime metrics and exact asset hashes:
+  `docs/route_smoke_result.json`. Exporter route status remains
+  `generated_not_yet_physics_verified` on regeneration; the separate runtime
+  record, not an exporter claim, establishes which exact assets were tested.
+
+All water/deck elevations, bank profiles, rails and approach geometry are
+**inferred** (water -3 m, deck +1.5 m, 22 m approaches). Horizontal boundaries and
+centerlines are OSM-derived. This is not a surveyed bridge/terrain model, a
+real-world navigation system, or an AI reconstruction. Only the marked loop is
+fully driving-verified; remaining streets, lane/turn restrictions and terrain
+accuracy are not verified. No Mapillary images or inference were used.
+
+## Earlier real area: Reno, 39.525849, -119.812979
+
+This earlier scene used **real OSM vector data**, not synthetic examples.
+The following sections record earlier milestones.
 
 * Live Overpass download succeeded on 2026-12-03, using the default endpoint over
   GET. Query bbox: west/south/east/north

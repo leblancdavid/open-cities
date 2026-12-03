@@ -1,0 +1,19 @@
+{
+  "name": "First — Sierra — Court — Virginia loop",
+  "anchors_lon_lat": [
+    [-119.8129167, 39.5257807],
+    [-119.8142254, 39.525451],
+    [-119.813177, 39.523415],
+    [-119.8120182, 39.5236891],
+    [-119.8129167, 39.5257807]
+  ],
+  "max_anchor_snap_m": 2,
+  "corner_cut_m": 8,
+  "route_sample_spacing_m": 2,
+  "test_speed_mps": 4,
+  "lookahead_m": 6,
+  "finish_tolerance_m": 4,
+  "max_physics_steps": 18000,
+  "max_lateral_error_m": 3,
+  "marking_color": [0.97, 0.70, 0.30]
+}

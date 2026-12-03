@@ -159,6 +159,10 @@ def build_layout(data, manifest, cfg):
     for key in ("license", "attribution", "source_url"):
         if not manifest.get(key):
             raise ValueError(f"Source manifest requires {key}")
+    if any(f.get("properties", {}).get("natural") == "water"
+           or f.get("properties", {}).get("waterway") == "riverbank" for f in data["features"]):
+        from tools.river_layout import build_river_layout
+        return build_river_layout(data, manifest, cfg)
     features = sorted(data["features"], key=lambda f: str(f.get("id", "")))
     if any("id" not in f for f in features) or len({str(f["id"]) for f in features}) != len(features):
         raise ValueError("Features need unique stable IDs")
@@ -317,8 +321,15 @@ def run(input_path, manifest_path, output, cfg):
     input_path, manifest_path, output = map(Path, (input_path, manifest_path, output))
     # Validate all geometry before replacing any generated asset.
     surfaces, report = build_layout(read_json(input_path), read_json(manifest_path), cfg)
+    report["source_warnings"] = read_json(manifest_path).get("normalization_warnings", [])
     output.mkdir(parents=True, exist_ok=True)
-    export_gltf(surfaces, output / "corner.gltf")
+    batches = ({"road_": "mapped_roads", "inferred_land_": "inferred_land",
+                "mapped_water_": "mapped_water", "inferred_bank_": "inferred_banks",
+                "bridge_deck_": "inferred_bridge_structure",
+                "bridge_": "inferred_bridge_rails", "inferred_junction_": "mapped_roads",
+                "reference_route_arrow_": "reference_route_markings"}
+               if report.get("schema_version", 2) >= 3 else None)
+    export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches)
     write_json(output / "map.json", report)
     shutil.copyfile(manifest_path, output / "source_manifest.json")
     shutil.copyfile(input_path, output / "source_layout.geojson")
@@ -342,5 +353,9 @@ if __name__ == "__main__":
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "generated")
     parser.add_argument("--config", type=Path, default=ROOT / "config/map.json")
+    parser.add_argument("--route", type=Path, help="Optional reference loop anchors and tuning")
     args = parser.parse_args()
-    run(args.input, args.manifest, args.output, read_json(args.config))
+    cfg = read_json(args.config)
+    if args.route:
+        cfg["reference_route"] = read_json(args.route)
+    run(args.input, args.manifest, args.output, cfg)

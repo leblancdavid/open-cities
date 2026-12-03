@@ -11,16 +11,60 @@ No new dependencies, API tokens or downloads are needed beyond `requirements.txt
 The active map is the real Reno snapshot at **39.525849, -119.812979**:
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_first_block\layout.geojson --manifest maps\reno_first_block\manifest.json
+.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_river_route\layout.geojson --manifest maps\reno_river_route\manifest.json --route config\reno_route.json
 $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe").Path
 & $Godot --headless --editor --path . --import
 & $Godot --path .
 ```
 
-It contains 42 exported building footprints, 42 road sections and 13 explicitly
-skipped features. All building heights are inferred from levels or defaults.
+It contains 50 exported building footprints, 65 road sections, river boundaries
+and simple bridge crossings. All building heights are inferred from levels/defaults.
 This is a map blockout, not AI/photo reconstruction. Source details and
-limitations: [Reno input snapshot](../maps/reno_first_block/README.md).
+limitations: [river-loop snapshot](../maps/reno_river_route/README.md).
+
+## River / bridge / reference route
+
+The marked ~713 m loop uses First Street, Sierra Street, Court Street and
+Virginia Street. `config/reno_route.json` contains its geographic anchors,
+corner smoothing and driving-check tolerances. Generation verifies source graph
+connectivity/one-way tags; **only Godot runtime verification checks actual driving**.
+The route is not a mission system or real-world navigation product.
+
+* The Truckee River polygon comes from OSM relation 5882288, including island holes.
+* Land is polygon-subtracted and constrained-triangulated for both render and
+  collision geometry. There is **no ground slab underneath the river**.
+* Supported bridge-tagged layer 0/1 roads get connected approach ramps, deck
+  surfaces, inferred thickness and solid guardrails. Other stacked/tunnel roads
+  remain unsupported. A layer number is never interpreted as a measured height.
+* `config/map.json` controls inferred water/deck heights, approach length,
+  guardrail dimensions and road sampling. These values are not surveyed.
+* Entering unbridged water resets the car; it does not drive on a hidden floor.
+* Ground, water, road, bank and rail render surfaces are batched; collider and
+  source-feature metadata remain separate from rendering.
+
+Shapely **2.1.2** was installed and checked using its CPython 3.12 Windows wheel
+(GEOS **3.13.1**), including constrained triangulation and boolean cutouts.
+No C/C++ build tools or additional GIS application are required.
+
+The river snapshot was acquired through two official OSM read-API requests after
+Overpass failed. To make a **new** bounded cache (not needed to run the project):
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.fetch_osm_xml --bbox -119.814729 39.523199 -119.811229 39.527199 --origin-lon-lat -119.812979 39.525849 --output data\reno_river_refresh --allow-download
+```
+
+This fallback performs one bbox read and at most two complete water-relation
+reads, with 30 MB response caps; it is not intended for bulk city acquisition.
+Offline normalization of the already-downloaded XML:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.fetch_osm_xml --bbox -119.814729 39.523199 -119.811229 39.527199 --origin-lon-lat -119.812979 39.525849 --input data\reno_river_route.osm --relation-input data\reno_truckee_relation.osm --output data\river_normalized_new
+```
+
+Omitted multipolygon members cause a warning/skip, not a guessed filled polygon.
+The complete river relation is needed because a bbox response alone omits distant
+members. The original smaller `maps/reno_first_block/` snapshot is retained for
+regression tests; it does not include the current river loop.
 
 For the invented regression fixture instead:
 
@@ -76,16 +120,17 @@ Cached normalization without a bbox keeps full road ways. If those extend beyond
 the milestone's projection limit, use the already clipped normalized GeoJSON
 from the original download or prepare a smaller local dataset.
 
-The real Reno download succeeded using the default Overpass endpoint and GET.
+The earlier small Reno download succeeded using the default Overpass endpoint and GET.
 Initial POST attempts returned HTTP 502/non-JSON responses; one GET request also
 encountered a transient 502. There is deliberately no automatic retry loop.
 Unit tests exercise bounds, clipping and normalization independently of the API.
-The current downloaded area can be regenerated entirely offline:
+The current river-loop snapshot can be regenerated entirely offline:
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_first_block\layout.geojson --manifest maps\reno_first_block\manifest.json
+.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_river_route\layout.geojson --manifest maps\reno_river_route\manifest.json --route config\reno_route.json
 & $Godot --headless --editor --path . --import
 & $Godot --headless --path . --script res://tests/godot_layout_smoke.gd
+& $Godot --headless --fixed-fps 60 --path . --script res://tests/godot_route_smoke.gd
 ```
 
 To fetch a **fresh** snapshot of this same area into a new cache folder:
@@ -103,8 +148,11 @@ To fetch a **fresh** snapshot of this same area into a new cache folder:
   Concave outlines are triangulated; **no convex-hull footprint substitution**.
   Courtyard holes are currently **skipped and reported**, not filled.
 * Roads: `LineString` or `MultiLineString`, `properties.highway` in the editable
-  drivable-class list. Bridge/tunnel/nonzero-layer roads and private/restricted
-  access roads are skipped. This flat generator does not model grade separation.
+  drivable-class list. Private/restricted access and tunnel roads are skipped.
+  In water-aware scenes, simple `bridge=yes` layer 0/1 crossings are supported;
+  other grade-separated roads remain skipped.
+* Water: valid `Polygon`/`MultiPolygon`, `natural=water` or `waterway=riverbank`.
+  Source holes are retained for islands. Invalid geometry is not silently repaired.
 * Source manifest: `source_type: "openstreetmap"`, `license`, `attribution`,
   `license_url`, `source_url`. Optional `origin_lon_lat` fixes the local origin;
   the downloader uses the requested bbox center.
@@ -120,9 +168,10 @@ terrain, world origins and streaming need a separate future design.
 `building:levels * meters_per_level`, then an editable default. The output records
 which source supplied each height. Width comes from `width`, `lanes`, or road-class
 defaults. Road widths are buffered centerlines, **not surveyed road boundaries**.
-Roofs, flat terrain and wall colors are inferred. Road strips can overlap at
-junctions; there are no sidewalks, lane markings, curb geometry or slopes yet.
-Ground collision covers the whole block; off-road driving is not prohibited.
+Roofs, flat terrain and wall colors are inferred. Without water, legacy flat-ground
+generation is retained. Water-aware generation cuts the land, adds approach
+slopes and shared-node junction paving. There are no reconstructed sidewalks,
+traffic lane markings or surveyed slopes. Off-road driving on land is permitted.
 Missing/unsupported buildings stay absent; inspect `map.json.skipped` and source
 normalization warnings rather than assuming the block is complete.
 

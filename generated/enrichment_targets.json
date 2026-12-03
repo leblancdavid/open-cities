@@ -165,6 +165,66 @@
       "candidate_images": []
     },
     {
+      "building_id": "osm/way/338358104",
+      "source_feature_id": "osm/way/338358104",
+      "centroid_lon_lat": [
+        -119.81467028947368,
+        39.52372999473684
+      ],
+      "bbox_lon_lat": [
+        -119.8147891,
+        39.5234737,
+        -119.8144708,
+        39.5238602
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "osm/way/338358107",
+      "source_feature_id": "osm/way/338358107",
+      "centroid_lon_lat": [
+        -119.8133732,
+        39.5230895
+      ],
+      "bbox_lon_lat": [
+        -119.8135845,
+        39.5229002,
+        -119.8131156,
+        39.5233117
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "osm/way/338358161",
+      "source_feature_id": "osm/way/338358161",
+      "centroid_lon_lat": [
+        -119.8138814,
+        39.52391170869565
+      ],
+      "bbox_lon_lat": [
+        -119.8143639,
+        39.5233178,
+        -119.813312,
+        39.5243185
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "osm/way/338358165",
+      "source_feature_id": "osm/way/338358165",
+      "centroid_lon_lat": [
+        -119.814553575,
+        39.523285725
+      ],
+      "bbox_lon_lat": [
+        -119.8147294,
+        39.5231954,
+        -119.8143778,
+        39.523376
+      ],
+      "candidate_images": []
+    },
+    {
       "building_id": "osm/way/369728687",
       "source_feature_id": "osm/way/369728687",
       "centroid_lon_lat": [
@@ -176,6 +236,21 @@
         39.5242706,
         -119.8123945,
         39.5246762
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "osm/way/369728723",
+      "source_feature_id": "osm/way/369728723",
+      "centroid_lon_lat": [
+        -119.81273436785715,
+        39.523891282142856
+      ],
+      "bbox_lon_lat": [
+        -119.8132646,
+        39.523556,
+        -119.8122829,
+        39.5241755
       ],
       "candidate_images": []
     },
@@ -615,6 +690,36 @@
       "candidate_images": []
     },
     {
+      "building_id": "osm/way/466972094",
+      "source_feature_id": "osm/way/466972094",
+      "centroid_lon_lat": [
+        -119.81197246,
+        39.5243641
+      ],
+      "bbox_lon_lat": [
+        -119.812025,
+        39.5243437,
+        -119.8119148,
+        39.5243905
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "osm/way/466972100",
+      "source_feature_id": "osm/way/466972100",
+      "centroid_lon_lat": [
+        -119.81140715,
+        39.524285758333335
+      ],
+      "bbox_lon_lat": [
+        -119.8116946,
+        39.5240727,
+        -119.8110066,
+        39.5245103
+      ],
+      "candidate_images": []
+    },
+    {
       "building_id": "osm/way/466972112",
       "source_feature_id": "osm/way/466972112",
       "centroid_lon_lat": [
@@ -626,6 +731,21 @@
         39.5247903,
         -119.8113261,
         39.5249866
+      ],
+      "candidate_images": []
+    },
+    {
+      "building_id": "osm/way/485209397",
+      "source_feature_id": "osm/way/485209397",
+      "centroid_lon_lat": [
+        -119.81126881818182,
+        39.52377135
+      ],
+      "bbox_lon_lat": [
+        -119.8114878,
+        39.5235525,
+        -119.8110901,
+        39.5239535
       ],
       "candidate_images": []
     },
