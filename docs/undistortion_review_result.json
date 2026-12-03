@@ -1,0 +1,161 @@
+{
+  "kind": "OFFLINE_RADIAL_UNDISTORTION_REVIEW_NOT_AI_RECONSTRUCTION",
+  "timestamp_utc": "2026-12-03T17:26:26.211262+00:00",
+  "image_count": 3,
+  "source_capture_date_utc": "2022-03-30",
+  "contributor": "marker_geo",
+  "local_output": "work\\mapillary_lodge_undistort",
+  "geometry_reference": "https://opensfm.org/docs/geometry.html",
+  "mapping": "output pinhole ray -> source radial projection; bilinear RGB sampling",
+  "convention": "center=((w-1)/2,(h-1)/2); focal_pixels=f*max(w,h); x right, y down",
+  "license_basis": {
+    "license": "CC-BY-SA-4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "basis": "Ordinary user imagery default under Terms 3(b); not a per-image API license.",
+    "terms_url": "https://www.mapillary.com/terms",
+    "help_url": "https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data",
+    "special_dataset_exception_not_excluded": true
+  },
+  "processing_scope": "User-authorized private undistortion experiment only",
+  "source_permission_to_process": false,
+  "permission_to_reconstruct": false,
+  "redistribution_approved": false,
+  "network_used": false,
+  "inference_ran": false,
+  "map_modified": false,
+  "python_tests_passed": 85,
+  "new_undistortion_tests": 12,
+  "images": [
+    {
+      "id": "313292660734273",
+      "image_size": [
+        1920,
+        1080
+      ],
+      "source_camera_parameters": [
+        0.614383,
+        -0.323004,
+        0.084707
+      ],
+      "output_intrinsics": [
+        [
+          1179.61536,
+          0.0,
+          959.5
+        ],
+        [
+          0.0,
+          1179.61536,
+          539.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "valid_pixel_fraction": 1.0,
+      "horizontal_fov_deg": 78.24986316099277,
+      "source_sha256": "2600bee3ee40ebe2134181d49b3c059378731e922b512d87cbd0cd64e07be9f3",
+      "sha256": "5bcebabae1366ffa438ba8252c0d8da5d8c26c17b50b7d285a397d42160bcf5c"
+    },
+    {
+      "id": "285574387082479",
+      "image_size": [
+        1920,
+        1080
+      ],
+      "source_camera_parameters": [
+        0.56631163873626,
+        -0.31973134561135,
+        0.085168055037637
+      ],
+      "output_intrinsics": [
+        [
+          1087.3183463736193,
+          0.0,
+          959.5
+        ],
+        [
+          0.0,
+          1087.3183463736193,
+          539.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "valid_pixel_fraction": 1.0,
+      "horizontal_fov_deg": 82.85334300759402,
+      "source_sha256": "89f38c0776436f97cc8c368be372758ee233e87a4c5778feb347bfe1111b5f88",
+      "sha256": "1a0c27873da72bb70d5a7e79f192df30d226f524361c6f703dfc94f4b1baadbb"
+    },
+    {
+      "id": "387949356622802",
+      "image_size": [
+        1920,
+        1080
+      ],
+      "source_camera_parameters": [
+        0.56631163873626,
+        -0.31973134561135,
+        0.085168055037637
+      ],
+      "output_intrinsics": [
+        [
+          1087.3183463736193,
+          0.0,
+          959.5
+        ],
+        [
+          0.0,
+          1087.3183463736193,
+          539.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "valid_pixel_fraction": 1.0,
+      "horizontal_fov_deg": 82.85334300759402,
+      "source_sha256": "06a44308ab63c0a73062ad3a7eb43b7ef5a7cddbc8fef7fd177b96c874148319",
+      "sha256": "c378a9db95b362f8f86b669001c234a5331ee721ed16856bd7229ba4262b1b86"
+    }
+  ],
+  "single_curb_diagnostic": {
+    "kind": "SINGLE_CURB_TRACE_STRAIGHTNESS_HEURISTIC_NOT_CALIBRATION_CERTIFICATION",
+    "image_id": "387949356622802",
+    "point_count": 66,
+    "original_orthogonal_line_rms_px": 8.963746044335146,
+    "corrected_orthogonal_line_rms_px": 2.9906352945681207,
+    "improvement_percent": 66.63632280771581,
+    "caveats": [
+      "Single visually selected curb segment, not an independent checkerboard calibration.",
+      "Curb physical straightness and color trace noise are not ground-truth surveyed.",
+      "Does not test other image regions, multiple views, metric scale or camera pose."
+    ]
+  },
+  "assessment": {
+    "visual_result": "Reduced visible curvature in curb and facade lines; some edge stretching/coverage loss remains.",
+    "interpretation": "Promising metadata-based correction; not independently calibrated or reconstruction-approved.",
+    "next_step": "Use corrected images for a separately scoped facade feasibility trial, or inspect better corner/roofline views.",
+    "missing_roofline_recovered": false,
+    "adjacent_facades_confirmed": false,
+    "calibration_empirically_validated": false
+  },
+  "all_eight_source_image_hashes_unchanged": true,
+  "source_capture_record_unchanged": true,
+  "existing_route_assets_unchanged": true,
+  "existing_route_hashes": {
+    "map_sha256": "be94b1f5b90d79b7913c0fb68fde95243393cc94ed70f9bee1a4a7fe8ca9daf4",
+    "mesh_sha256": "0e4c49d43041092ac966d1122c8374ffb9da1b7b7e6efdbf8524e0a09ced1a8b",
+    "car_script_sha256": "47ff7a97ae9b5a0d0b944a017f535cfb8ae10801a9278dce46eaa59f34f0d4ce",
+    "world_script_sha256": "888c52201197a332354760edf472eee39a52d7fb24a5bbf5912160f28bbea21e",
+    "test_script_sha256": "9f97dd42ade8af5d8c706aaec2d3ed9dd0cae5aaa6b18678f2ca69fd8d892cfe"
+  },
+  "adapter_sha256": "1b4bc8870d3277154a68f918881f0607ad57c5d3b8d4fde1f5f94e007a401f23"
+}

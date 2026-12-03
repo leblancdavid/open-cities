@@ -1,0 +1,17 @@
+{
+  "search_margin_m": 50,
+  "max_route_distance_m": 50,
+  "max_camera_distance_m": 65,
+  "max_heading_error_deg": 80,
+  "request_limit": 2000,
+  "max_response_bytes": 8388608,
+  "timeout_seconds": 30,
+  "max_candidates_per_building": 80,
+  "min_sequence_views": 3,
+  "max_sequence_views": 8,
+  "max_capture_gap_seconds": 10,
+  "max_neighbor_distance_m": 20,
+  "min_baseline_m": 4,
+  "preferred_baseline_m": 15,
+  "max_review_groups_per_building": 3
+}

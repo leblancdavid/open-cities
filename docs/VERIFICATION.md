@@ -1,5 +1,233 @@
 # Verification record
 
+## Current follow-up: independent static-feature/relative-pose checks
+
+Implemented `tools.feature_pose_review` using already-installed **OpenCV 4.11.0**.
+Everything ran offline, with no model rerun, new dependency, mesh export or
+playable-scene changes.
+
+* Original DA3 pair: **11** mutual, ratio-tested, spatially filtered static
+  matches; insufficient for the 40-match review minimum. **No pose fitted**.
+  Higher-resolution exploratory checks gave 11/9 matches at 1440/1920 width.
+* Corrected **two additional frames already downloaded**, in a new folder:
+  `3081905175359222`, `358568366193854`. No source/API request.
+* Closer pair: **90** filtered matches, deterministic **68 train / 22 held out**.
+  Models fit training data only; no held-out refit or focal optimization.
+* Metadata-K essential pose: **20/22** held-out matches pass the 1.5 px Sampson
+  threshold; median Sampson error **0.275 px**, median two-view reprojection
+  **0.192 px**, p90 **0.578 px**, median parallax **14.8°** at 960 x 540.
+  All 20 held-out epipolar inliers have positive triangulated depth in both views.
+* Three training subsamples: rotation spread <=**0.96°**, translation-direction
+  spread <=**2.40°**. Held-out F inliers span 7/12 and 8/12 image grid cells.
+  A single homography explains only **36.8%** of those held-out F inliers under
+  its separate transfer-error test, so the review does not flag single-plane
+  dominance. This is a heuristic, not rigorous model selection.
+* **Focal length is still ambiguous**: fixed 0.8x and 1.3x focal hypotheses also
+  explain 20/22 held-out matches at similar errors. No "best calibration"
+  selected; `calibration_certified` and `metric_scale_known` remain false.
+  The conditional pose applies to the closer pair, not the original DA3 pair.
+* Visually reviewed corrected images, static-exclusion previews and feature
+  overlay. Exclusions/descriptor boundaries and repeated ground patterns remain
+  sources of uncertainty; feature matches are not independent ground truth.
+* Retained exact correspondences, train split, camera hypotheses, tentative
+  unit-baseline world-to-camera poses, diagnostics and provenance locally under
+  ignored `work/`. No real image-derived pixels were added to Git.
+* **107 Python tests passed**, including **12 new geometry-review tests**.
+  Synthetic known-camera/planar tests are explicitly separate from real-image
+  results. The optional OpenCV tests skip when the inference dependency is absent.
+* Verified original eight photos, earlier three corrected images, source/
+  rectification/depth records and earlier prediction hashes remain unchanged.
+  Existing map, mesh, car, world and route-test hashes still match the verified
+  loop. No new Godot physics run for this offline tool.
+
+Outcome: **conditional relative pose plausible; focal calibration unresolved**.
+A further pose-conditioned feasibility run could use metadata K as an explicit
+unverified prior; metric export/map integration still requires independent
+calibration/scale/alignment checks and applicable rights review.
+Details: [FEATURE_POSE.md](FEATURE_POSE.md);
+nonpixel summary: `feature_pose_review_result.json`.
+Earlier records below describe earlier stages.
+
+## Current follow-up: real-image offline DA3 facade-depth trial
+
+Ran the pinned pretrained **DA3-SMALL** model on **two real, corrected Mapillary
+frames**, not synthetic fixtures. Source: Masonic Building, contributor
+`marker_geo`, 2022-03-30. The separately user-authorized private trial writes only
+under ignored `work/mapillary_lodge_depth_trial_verified/`.
+
+* Cached checkpoint only, HF offline flags, no downloads/API requests/dependency
+  changes. Windows/Python 3.12, PyTorch 2.8.0+cu128, RTX 4070.
+* Output **2 x 196 x 336** depth/confidence arrays and estimated cameras.
+  Checked finite positive depth, finite confidence/cameras, invertible K and
+  proper orthonormal rotations.
+* Conservative hand-selected opaque-wall interiors exclude vehicles, trees,
+  poles, glass and ground from diagnostics. They are not model input masks or
+  independently validated segmentation.
+* Selected-wall plane RMS / median predicted Z: **0.00303**, **0.000766**.
+* Cross-view estimated depth discrepancy: **0.221% / 0.241% median**, with
+  **2,900 / 2,779** samples inside the other selected wall region.
+  This is **model self-consistency, not independently measured accuracy**.
+* Checked the actual pinned upstream implementation: intrinsics-only
+  conditioning is ignored when no extrinsics are available. No compass-derived
+  poses were fabricated; cameras/depth remain unconditioned estimates.
+* **Predicted focal lengths differ 24–36% from metadata-derived rectification
+  intrinsics.** That unresolved disagreement prevents calibrated metric or
+  map-integration claims, despite the low self-consistency residual.
+* Reviewed RGB/depth/confidence previews. Depth separates the approximate wall,
+  ground and foreground occluders; low-texture wall accuracy is not established.
+* Latest observed cached load/inference ~**1.06 s**, ~**1,395 MiB** peak allocated
+  GPU memory. Not a general benchmark. Optional unused gsplat warning remains.
+* **95 Python tests passed**, including **10 new trial tests** for gates, masks,
+  provenance, finite cameras/depth, world-to-camera reprojection conventions,
+  intrinsic comparison and isolated/incomplete outputs. Model-free test
+  predictions are synthetic mocks, separate from the real inference above.
+* Verified the eight original photos, source capture JSON, three corrected
+  photos and rectification JSON remain unchanged. Route map/mesh/gameplay/test
+  hashes still match the prior verified loop.
+* No mesh generated, no calibrated metric scale/poses, no OSM/photo alignment,
+  no game integration or redistribution approval. No Godot physics rerun for
+  this offline addition. Real image-derived outputs were not added to Git.
+
+Decision: **depth feasibility demonstrated, not calibrated/game-ready geometry**.
+Next prerequisite: independently checked static correspondences/calibrated poses
+and scale/alignment before any façade export.
+[Full details and commands](FACADE_DEPTH.md);
+machine-readable summary: `facade_depth_trial_result.json`.
+Earlier records below describe earlier stages.
+
+## Current follow-up: offline radial undistortion trial
+
+Implemented `tools.undistort_review` using NumPy/Pillow and the documented OpenSfM
+perspective model. Executed on **three** downloaded Masonic Building frames;
+no API requests, new dependencies, model inference or gameplay changes.
+
+* Verified max-dimension focal normalization and `(w-1)/2, (h-1)/2` centering
+  against the official OpenSfM geometry reference.
+* Produced corrected PNGs, valid-sampling masks, attributed before/after sheets,
+  and per-image pinhole intrinsics/provenance under ignored
+  `work/mapillary_lodge_undistort/`.
+* All three outputs have **100% valid source samples**, not full original scene
+  coverage; edge content is lost and some stretching remains.
+* Inspected comparisons: curb/façade curvature visibly improves.
+* One **66-point curb trace** improved from **8.964 px to 2.991 px**
+  orthogonal line-fit RMS (~66.6% reduction). The same original points are used
+  before/after; exact points and extraction settings are retained locally.
+  This is a selected-segment heuristic, not independent camera calibration.
+* **85 tests passed**, including **12 new undistortion tests**.
+* Original eight image hashes, source capture JSON and prior route-asset hashes
+  remain unchanged. No Godot physics rerun for this offline-tool addition.
+* Explicit user-authorized processing scope is limited to this private
+  undistortion experiment. No source processing gate was silently changed;
+  reconstruction and redistribution remain unapproved.
+
+This partially resolves the distortion blocker, **not** missing roofline or
+adjacent-façade coverage. No real-image DA3 inference or reconstructed geometry
+has been produced. Full details: [UNDISTORTION.md](UNDISTORTION.md);
+machine-readable summary: `undistortion_review_result.json`.
+Earlier milestones below describe the state before this experiment.
+
+## Current follow-up: real image download and visual review
+
+Downloaded the eight shortlisted real Mapillary frames using the official
+image-ID endpoint and `thumb_2048_url`. All returned **1920 x 1080** pixels,
+matching creator **marker_geo**, sequence and non-panoramic perspective metadata.
+No organization was reported. SHA-256 hashes were saved and rechecked.
+
+* Reviewed the eight-frame contact sheet plus a full-resolution frame.
+* Found overlapping portions of one street-facing façade, but **not confirmed
+  adjacent-façade coverage**. Roofline/upper extents are cropped. Cars, trees and
+  poles obscure some surfaces.
+* Found **strong lens distortion**, despite the `perspective` API label.
+  Reported radial coefficients are around `k1=-0.32`, `k2=0.085`. These are not
+  calibrated, distortion-free pinhole inputs.
+* **Rejected this raw set for corner reconstruction.** No inference, masks,
+  metric scale, generated mesh, façade replacement or gameplay changes.
+* Reviewed Terms 3(b), developer/commercial provisions and the official CC BY-SA
+  help article. The local review uses the ordinary-user **CC BY-SA 4.0 default**
+  as its documented license basis, not an invented API per-image license.
+  Special-dataset exceptions/third-party rights are not independently cleared;
+  no publication or derived-asset redistribution approval is claimed.
+* The bounded downloader requires explicit network opt-in, validates selected
+  IDs/provenance, blocks redirects, caps bytes/pixels/time and never forwards API
+  credentials to the CDN. Partial runs cannot silently overwrite earlier files.
+* Literal/URL-encoded token and signed-CDN-URL checks passed for saved review
+  outputs. All actual pixels, contact sheets and detailed credits stay under
+  ignored `work/mapillary_lodge_review/`; none were added to Git.
+* All **73 Python tests passed**, including **7 new downloader tests**.
+* Map, mesh, car, world and route-test hashes still match the verified route.
+  Godot physics was not rerun for this offline-tool addition.
+
+Machine-readable result: `mapillary_image_review_result.json`.
+Next prerequisite: validated undistortion and better corner/roofline views.
+The following live-discovery section records the earlier metadata-only stage.
+
+## Current follow-up: authenticated live Mapillary metadata
+
+The saved Windows token was located without printing it and supplied only to a
+short-lived discovery subprocess. The previous assistant process had not inherited
+the new environment setting. **One live authenticated metadata request succeeded.**
+
+* Official `/images` endpoint, header authentication and the documented field
+  set worked with the actual app token.
+* **2,000 returned/usable image metadata records**, zero invalid/duplicate records.
+  The result cap was reached: `truncation_suspected: true`, no pagination followed.
+* Metadata-based review groups were found for **28** selected OSM buildings.
+  This does not establish actual wall visibility, overlap or two visible façades.
+* First manual-review candidate: **Reno Masonic Lodge #13**, **40 West 1st Street**,
+  OSM way **386061225**. Selected group: **8 perspective frames**, **2022-03-30**,
+  ~**34.6 m** baseline, ~**63.9°** bearing spread, all **1920 x 1080** and EXIF 1.
+  No photos have been downloaded or inspected, and no processing rights approved.
+* Real discovery metadata and the pending shortlist remain under ignored
+  `work/mapillary_reno/`. No full real-data cache was added to the repository.
+* Reran all **66 Python tests** successfully after the live query.
+* Checked discovery outputs for both the actual literal credential and its
+  URL-encoded form: **no credential leak found**. The token was never printed.
+* Existing map, mesh, car, world and route-test hashes still match the previous
+  verified route record; no gameplay or geometry changes, and no inference.
+* Nonsecret live summary: `mapillary_live_discovery_result.json`.
+
+The older offline-only verification below records the state before the token
+was configured. Its missing-token blocker is no longer blocking this query.
+Image inspection, license review, download, rectification where needed and
+actual OSM/DA3 façade reconstruction remain unverified/unimplemented stages.
+
+## Earlier addition: Mapillary metadata discovery (offline verification)
+
+`tools.mapillary_discover` and `config/mapillary.json` now provide offline
+planning, a bounded official API metadata query, sanitized cache replay, and
+building/sequence ranking for manual review. No new dependencies or gameplay/
+generated-asset changes were made.
+
+Actually executed:
+
+* Planned a query against the active Reno loop: **28 buildings**, with
+  `PLANNED_NOT_QUERIED`, `coverage_known: false` and explicit missing-token blocker.
+* Ran the full synthetic metadata fixture through the CLI: **8 metadata records**,
+  one invented building and two metadata-coherent review groups.
+  Replayed the sanitized cache successfully, offline.
+  This is **not** real Mapillary content, visibility verification or Reno coverage.
+* **66 Python tests passed**, including **23 discovery tests**. HTTP tests use
+  mocked responses: header-only token handling, redirect rejection, bounded
+  queries, error sanitization, no-request missing-token behavior, partial results,
+  cache redaction/replay, sequence baselines, panorama flags and rights gates.
+* Attempted live-mode startup without a token. It failed safely **before any
+  authenticated request**, reporting that `MAPILLARY_ACCESS_TOKEN` is absent.
+* Checked the current public API documentation for supported image fields,
+  `Authorization: OAuth` header authentication, bbox size, the 2,000-result limit,
+  and bbox pagination restrictions. Read the service's licensing/developer terms.
+  The documented image metadata fields contain no per-image license field;
+  the adapter leaves the license unconfirmed and processing permission false.
+* Verified that the existing map, mesh, car, world and route-test SHA-256 values
+  still match `docs/route_smoke_result.json`. The ~713 m playable route is unchanged.
+  Godot physics was not rerun for this metadata-only addition.
+
+Exact blocker: **`MAPILLARY_ACCESS_TOKEN_NOT_CONFIGURED`**.
+Not verified: real authentication, server response compatibility under this app's
+permissions, real Reno imagery availability, overlap, two visible façades or
+source-image licensing. No images downloaded, no inference, no map/photo fusion.
+Token setup and exact secure PowerShell commands: [MAPILLARY.md](MAPILLARY.md).
+Machine-readable verification summary: `mapillary_discovery_result.json`.
+
 ## Current: Reno river/bridge loop (Godot 4.6.3)
 
 Active inputs: `maps/reno_river_route/` plus `config/reno_route.json`.

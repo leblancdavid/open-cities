@@ -1,0 +1,19 @@
+{
+  "kind": "SYNTHETIC_METADATA_TEST_MAP_NOT_A_REAL_PLACE",
+  "georeference": {
+    "crs": "EPSG:4326",
+    "origin_lon_lat": [0, 0],
+    "axes": {"x": "east", "y": "up", "z": "south"}
+  },
+  "provenance": {"kind": "SYNTHETIC_METADATA_TEST_MAP"},
+  "buildings": [
+    {
+      "id": "fixture/building/1",
+      "source_feature_id": "fixture/building/1",
+      "footprint": [[10, 0, 10], [30, 0, 10], [30, 0, 30], [10, 0, 30]]
+    }
+  ],
+  "reference_route": {
+    "points": [[0, 0, -20], [0, 0, 50], [40, 0, 50]]
+  }
+}

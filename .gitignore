@@ -2,6 +2,8 @@
 .tools/
 .godot/
 __pycache__/
+.env
+.env.*
 *.pyc
 data/*
 work/*

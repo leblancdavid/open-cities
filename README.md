@@ -6,7 +6,8 @@ a real OpenStreetMap blockout of Reno, centered on 39.525849, -119.812979**:
 50 buildings, 65 road sections and a **~713 m verified river-crossing loop**.
 It is not an AI/photo reconstruction.
 Heights, roof shapes, terrain and colors are approximate/inferred.
-No Mapillary imagery has been fetched.
+Mapillary imagery has been reviewed in separate local experiments; none is
+incorporated into the playable map.
 
 ## Run the Reno map (PowerShell, from this folder)
 
@@ -48,13 +49,58 @@ centerlines with ODbL attribution. All subsequent generation is offline.
 See [docs/MAPS.md](docs/MAPS.md) for bbox download commands, source licensing,
 supported GeoJSON, inferred heights/road widths, and the Mapillary enrichment
 boundary. The generator exports stable building IDs, geographic bounds and empty
-imagery-candidate lists in `generated/enrichment_targets.json`. **Mapillary
-discovery, download, license approval and façade fusion are not implemented yet.**
+imagery-candidate lists in `generated/enrichment_targets.json`.
+**Authenticated Mapillary metadata discovery succeeded:** 2,000 nearby image
+records were returned (the result cap, so coverage is partial). A bounded
+local-review downloader is implemented; façade fusion is not.
 The active snapshot is `maps/reno_river_route/`; the older
 `maps/reno_first_block/` is retained. Mapped river boundaries cut holes in terrain
 and collision, with approximate bridge decks, ramps and rails. Only the marked
 loop is fully driving-tested; other roads may still be disconnected. Bridge/water
 elevations and flat banks are **inferred**, not surveyed.
+
+## Discover Mapillary imagery candidates
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.mapillary_discover --plan --output work\mapillary_plan
+```
+
+This plans a metadata query near 28 Reno loop buildings, without contacting
+Mapillary or changing the game. To make the live query, obtain a client token
+from Mapillary's developer dashboard and follow the secure PowerShell prompt
+and commands in [docs/MAPILLARY.md](docs/MAPILLARY.md). **Do not paste tokens into
+chat or Git.** The adapter uses an environment variable and header authentication.
+Candidate review groups are metadata heuristics, not proof of visibility or
+permission to process photos. No new dependencies are needed.
+
+The first live shortlist is **Reno Masonic Lodge #13, 40 West 1st Street**:
+eight frames reported as perspective from March 2022. Download and visual review
+found **strong lens distortion, cropped rooflines and insufficient corner
+coverage**; this set is **not approved for reconstruction**. Selected group:
+`work/mapillary_reno/first_building_review.md` (and matching JSON).
+[Live result](docs/mapillary_live_discovery_result.json).
+Local credited contact sheet: `work/mapillary_lodge_review/contact_sheet.jpg`.
+The raw images were rejected for direct corner reconstruction.
+
+An offline **three-frame undistortion test** now visibly improves curvature.
+A single-curb straightness check improved from 8.96 px to 2.99 px RMS; this is
+not full calibration or recovered corner coverage.
+[Results and commands](docs/UNDISTORTION.md).
+Local comparison: `work/mapillary_lodge_undistort/comparison_sheet.jpg`.
+
+**A real-image DA3 depth trial has now run offline** on two corrected views.
+The selected walls are internally consistent, but camera focal estimates differ
+24–36% from metadata-derived values; scale/poses are not independently calibrated.
+No mesh or playable-map changes were made.
+[Results and reproduction](docs/FACADE_DEPTH.md).
+Local preview: `work/mapillary_lodge_depth_trial_verified/depth_review.jpg`.
+
+An independent **feature/pose check** found too few matches in that depth pair,
+but **90 matches** in a closer pair from the same local images. A tentative
+metadata-camera pose explains **20/22 held-out matches**; alternate focal values
+also fit, so calibration/scale remain unresolved.
+[Geometry checks](docs/FEATURE_POSE.md).
+Local preview: `work/mapillary_lodge_pose_adjacent_verified/feature_matches.jpg`.
 
 ## First real image-to-mesh run
 
@@ -77,7 +123,8 @@ Requires several GB of disk/download space and a compatible NVIDIA GPU/driver.
 The tested target machine has an RTX 4070 12 GB. Start with a small batch.
 These commands intentionally bypass upstream's full app/3DGS dependency set.
 The pretrained model and adapter passed a four-view **synthetic-input** GPU smoke
-test; the game map uses OSM and procedural geometry, not that model.
+test and a separate two-view **real-image depth feasibility trial**. The game map
+still uses OSM and procedural geometry, not those predictions.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128

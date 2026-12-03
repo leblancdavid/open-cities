@@ -179,20 +179,43 @@ Roof triangles are also used to create per-triangle collision prisms so concave
 building recesses stay open. A road spawn is selected with clearance from
 building outlines. Generation fails if no suitable supported road/spawn exists.
 
-## Mapillary supplementation: prepared boundary, not implemented
+## Mapillary supplementation: metadata discovery implemented
 
 The map exporter writes `enrichment_targets.json` with stable building IDs,
 centroids and lon/lat bounding boxes. Candidate image lists are intentionally
 empty, with a clear **NO_MAPILLARY_IMAGES_REQUESTED_OR_USED** status.
+The separate `tools.mapillary_discover` adapter can now plan a bounded query,
+fetch metadata with a local token, rank nearby candidates and suggest coherent
+sequence subsets for manual review. It writes private caches under `work/`,
+not into the active map. See [MAPILLARY.md](MAPILLARY.md) for exact commands,
+token setup, fixture verification and limitations.
 
-Next enrichment stages should:
+The authenticated Reno query now returned **2,000 real image metadata records**.
+This hit the result cap; no exhaustive inventory is claimed. The first manual
+review shortlist is Reno Masonic Lodge #13, with eight 2022 perspective candidates.
+The eight selected images were downloaded privately and visually reviewed.
+They show overlap on one façade, but substantial lens distortion and cropped
+upper extents; two-façade coverage and reconstruction suitability are unconfirmed.
+The raw set remains unsuitable for direct corner reconstruction. Three frames
+were subsequently undistorted and two corrected views passed an offline real
+DA3 depth feasibility trial under a separately authorized private scope.
+This is not calibrated reconstruction or approval for map fusion: focal estimates
+disagree with metadata by 24–36%, and scale/alignment remain unresolved.
+See [FACADE_DEPTH.md](FACADE_DEPTH.md). The fixture remains synthetic and the
+active map has no photo-derived replacements.
 
-1. Query the **official Mapillary API** near the chosen block, using a locally
-   configured token; never commit tokens or scrape the site.
-2. Select overlapping capture sequences, not unrelated single photos.
-3. Retain image IDs, creators, sequence IDs, dates, source links, licenses and
-   any attribution requirements. Review service terms and each dataset license.
-4. Process approved imagery locally using the photo pipeline. Geographic image
+The subsequent [feature/pose review](FEATURE_POSE.md) found a plausible relative
+pose for a closer local image pair, conditional on metadata intrinsics.
+Alternate focal values also fit the held-out matches; this does not resolve
+camera calibration, scale or geographic alignment and does not modify the map.
+
+After metadata discovery, the remaining stages are:
+
+1. Visually confirm overlap, both façades and wall visibility in suggested sequences.
+2. Review source license/attribution and service terms; metadata alone is not approval.
+   The documented API has no per-image license field; it is not invented.
+3. Download approved imagery with source/provenance metadata.
+4. Rectify panoramas/fisheye inputs, mask occluders and process locally with the photo pipeline. Geographic image
    positions alone do not accurately align façades: estimate/align camera poses
    against the map before applying measured geometry or colors.
 5. Attach results to the stable building IDs, keeping inferred and observed

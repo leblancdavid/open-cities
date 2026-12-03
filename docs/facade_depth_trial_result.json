@@ -1,0 +1,277 @@
+{
+  "kind": "REAL_IMAGE_DA3_DEPTH_FEASIBILITY_NOT_CALIBRATED_RECONSTRUCTION",
+  "created_utc": "2026-12-03T17:33:53.892402+00:00",
+  "processing_scope": "Separately user-authorized private local depth/confidence feasibility only",
+  "source_processing_scope": "User-authorized private undistortion experiment only",
+  "source_permission_to_reconstruct": false,
+  "redistribution_approved": false,
+  "permission_to_integrate_with_map": false,
+  "metric_scale_known": false,
+  "calibrated_camera_poses": false,
+  "mesh_generated": false,
+  "map_modified": false,
+  "network_used": false,
+  "input_record_sha256": "6c83691c4d7d942ce506aa602d0d36f4e1bf790bb17dab3b6e36f30771497b64",
+  "annotations_sha256": "6a13bad1184624e35749f824544dd1f2a98e3d668fd1380543bbaaffba331833",
+  "license_basis": {
+    "license": "CC-BY-SA-4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "basis": "Ordinary user imagery default under Terms 3(b); not a per-image API license.",
+    "terms_url": "https://www.mapillary.com/terms",
+    "help_url": "https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data",
+    "special_dataset_exception_not_excluded": true
+  },
+  "model_ran": true,
+  "camera_conditioning": "none: intrinsics-only conditioning unsupported without known poses",
+  "mask_usage": "Hand-selected opaque-wall diagnostic regions; model sees full RGB.",
+  "images": [
+    {
+      "id": "285574387082479",
+      "source_url": "https://www.mapillary.com/app/?pKey=285574387082479",
+      "creator": {
+        "id": "102900215287372",
+        "username": "marker_geo"
+      },
+      "corrected_sha256": "1a0c27873da72bb70d5a7e79f192df30d226f524361c6f703dfc94f4b1baadbb",
+      "original_source_sha256": "89f38c0776436f97cc8c368be372758ee233e87a4c5778feb347bfe1111b5f88",
+      "rectified_reference_intrinsics": [
+        [
+          1087.3183463736193,
+          0.0,
+          959.5
+        ],
+        [
+          0.0,
+          1087.3183463736193,
+          539.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    {
+      "id": "387949356622802",
+      "source_url": "https://www.mapillary.com/app/?pKey=387949356622802",
+      "creator": {
+        "id": "102900215287372",
+        "username": "marker_geo"
+      },
+      "corrected_sha256": "c378a9db95b362f8f86b669001c234a5331ee721ed16856bd7229ba4262b1b86",
+      "original_source_sha256": "06a44308ab63c0a73062ad3a7eb43b7ef5a7cddbc8fef7fd177b96c874148319",
+      "rectified_reference_intrinsics": [
+        [
+          1087.3183463736193,
+          0.0,
+          959.5
+        ],
+        [
+          0.0,
+          1087.3183463736193,
+          539.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    }
+  ],
+  "runtime": {
+    "model": "depth-anything/DA3-SMALL",
+    "revision": "e08cab65ca0ec38e7826075418411ab90cab4da3",
+    "model_license": "Apache-2.0",
+    "torch": "2.8.0+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 4070",
+    "process_res": 336,
+    "use_ray_pose": true,
+    "model_download_allowed": false,
+    "elapsed_seconds": 1.0627804000396281,
+    "peak_allocated_mib": 1394.5107421875
+  },
+  "depth_shape": [
+    2,
+    196,
+    336
+  ],
+  "finite_positive_depth": true,
+  "finite_camera_and_confidence_arrays": true,
+  "wall_diagnostics": [
+    {
+      "sample_count": 5450,
+      "plane_rms_over_median_z": 0.003033646783925358,
+      "plane_p90_over_median_z": 0.005188726977723232,
+      "note": "Single-view predicted wall planarity; not measured geometry or metric accuracy.",
+      "image_id": "285574387082479",
+      "confidence_p10_median_p90": [
+        2.2812450647354128,
+        2.490457057952881,
+        2.7545108556747437
+      ],
+      "depth_p10_median_p90_arbitrary_units": [
+        1.0956557631492614,
+        1.1271833777427673,
+        1.180042552947998
+      ]
+    },
+    {
+      "sample_count": 3940,
+      "plane_rms_over_median_z": 0.0007655316770453007,
+      "plane_p90_over_median_z": 0.0012178102575743147,
+      "note": "Single-view predicted wall planarity; not measured geometry or metric accuracy.",
+      "image_id": "387949356622802",
+      "confidence_p10_median_p90": [
+        2.89223165512085,
+        3.000020384788513,
+        3.1829998254776
+      ],
+      "depth_p10_median_p90_arbitrary_units": [
+        1.1429117560386657,
+        1.176422357559204,
+        1.213421607017517
+      ]
+    }
+  ],
+  "cross_view_diagnostics": [
+    {
+      "source_view": 0,
+      "target_view": 1,
+      "source_wall_samples": 5450,
+      "projected_inside_target_wall": 2900,
+      "sampling": "nearest pixel",
+      "note": "Self-consistency of estimated cameras/depth, not ground-truth reprojection accuracy.",
+      "relative_depth_discrepancy_median": 0.0022132556737135493,
+      "relative_depth_discrepancy_p90": 0.00450170365064215,
+      "fraction_within_10_percent": 1.0
+    },
+    {
+      "source_view": 1,
+      "target_view": 0,
+      "source_wall_samples": 3940,
+      "projected_inside_target_wall": 2779,
+      "sampling": "nearest pixel",
+      "note": "Self-consistency of estimated cameras/depth, not ground-truth reprojection accuracy.",
+      "relative_depth_discrepancy_median": 0.0024103063516271507,
+      "relative_depth_discrepancy_p90": 0.004893773208314483,
+      "fraction_within_10_percent": 1.0
+    }
+  ],
+  "camera_reference_comparison": [
+    {
+      "image_id": "285574387082479",
+      "reference_intrinsics_at_process_resolution": [
+        [
+          190.28071061538336,
+          0.0,
+          167.9125
+        ],
+        [
+          0.0,
+          197.32814434187907,
+          97.90925925925927
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "predicted_intrinsics": [
+        [
+          258.7080383300781,
+          0.0,
+          167.23167419433594
+        ],
+        [
+          0.0,
+          254.05941772460938,
+          99.10160064697266
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "relative_fx_difference": 0.3596125297903041,
+      "relative_fy_difference": 0.2874971209603079,
+      "note": "Reference is metadata-derived, not ground truth; disagreement limits geometric interpretation."
+    },
+    {
+      "image_id": "387949356622802",
+      "reference_intrinsics_at_process_resolution": [
+        [
+          190.28071061538336,
+          0.0,
+          167.9125
+        ],
+        [
+          0.0,
+          197.32814434187907,
+          97.90925925925927
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "predicted_intrinsics": [
+        [
+          252.85348510742188,
+          0.0,
+          170.0348663330078
+        ],
+        [
+          0.0,
+          245.5465545654297,
+          97.93302917480469
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "relative_fx_difference": 0.32884454913833916,
+      "relative_fy_difference": 0.24435647730011723,
+      "note": "Reference is metadata-derived, not ground truth; disagreement limits geometric interpretation."
+    }
+  ],
+  "prediction_sha256": "5114294a4d726b861ad563433692794d8131e76c4c55c8cd5c891b27189e2470",
+  "timestamp_utc": "2026-12-03T17:36:01.896750+00:00",
+  "local_output": "work\\mapillary_lodge_depth_trial_verified",
+  "upstream_source_revision": "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4",
+  "assessment": {
+    "visual_review": "Reviewed the RGB/depth/confidence comparison; estimated opaque-wall regions are smooth/approximately planar, with foreground trees/car separated in predicted depth.",
+    "decision": "FEASIBILITY_DEMONSTRATED_NOT_CALIBRATED_OR_GAME_READY",
+    "limitations": [
+      "Self-consistent predicted cameras/depth are not independent geometric ground truth.",
+      "Focal estimates disagree by 24\u201336% with metadata-derived corrected cameras.",
+      "No independently measured metric scale, known camera poses, OSM alignment or complete corner/roof coverage.",
+      "Hand-selected wall regions are approximate diagnostic annotations, not ground-truth segmentation.",
+      "Source-license exceptions/third-party rights and redistribution of derived assets remain uncleared."
+    ],
+    "next_step": "Resolve calibrated geometry with independently checked static feature correspondences/relative poses before any facade export; keep verified OSM scene unchanged."
+  },
+  "python_tests_passed": 95,
+  "new_depth_trial_tests": 10,
+  "all_eight_source_photos_unchanged": true,
+  "all_three_rectified_photos_unchanged": true,
+  "original_capture_and_rectification_records_unchanged": true,
+  "existing_route_assets_unchanged": true,
+  "existing_route_hashes": {
+    "map_sha256": "be94b1f5b90d79b7913c0fb68fde95243393cc94ed70f9bee1a4a7fe8ca9daf4",
+    "mesh_sha256": "0e4c49d43041092ac966d1122c8374ffb9da1b7b7e6efdbf8524e0a09ced1a8b",
+    "car_script_sha256": "47ff7a97ae9b5a0d0b944a017f535cfb8ae10801a9278dce46eaa59f34f0d4ce",
+    "world_script_sha256": "888c52201197a332354760edf472eee39a52d7fb24a5bbf5912160f28bbea21e",
+    "test_script_sha256": "9f97dd42ade8af5d8c706aaec2d3ed9dd0cae5aaa6b18678f2ca69fd8d892cfe"
+  },
+  "adapter_sha256": "1eac4061d3cb8a1a77650b1308850d7911650b69e9d575bbbef67545ac65345a",
+  "depth_tests_sha256": "d57aa3b4a09f361f287acef8ec6d888f052028b5480c0d4d3801ae1a74f1eb86",
+  "source_image_pixels_committed": false
+}

@@ -1,0 +1,15 @@
+{
+  "kind": "SYNTHETIC_METADATA_TEST_TARGETS",
+  "georeference": {
+    "crs": "EPSG:4326",
+    "origin_lon_lat": [0, 0],
+    "axes": {"x": "east", "y": "up", "z": "south"}
+  },
+  "buildings": [
+    {
+      "building_id": "fixture/building/1",
+      "source_feature_id": "fixture/building/1",
+      "candidate_images": []
+    }
+  ]
+}

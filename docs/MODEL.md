@@ -38,6 +38,13 @@ side (252 x 336 processed), native PyTorch attention, ray-pose head, about
 1,465 MiB peak allocated GPU memory on this RTX 4070. See the JSON record for
 the exact latest run. That is allocated tensor memory, not total process VRAM.
 
+A subsequent **real-image** trial ran offline on two corrected Mapillary views:
+196 x 336 outputs, about 1,395 MiB peak allocated memory. It establishes depth
+feasibility only, not metric reconstruction. The pinned implementation does not
+condition on intrinsics alone without extrinsics; the unconditioned focal
+estimates differ 24–36% from the rectification metadata.
+See [FACADE_DEPTH.md](FACADE_DEPTH.md) and `facade_depth_trial_result.json`.
+
 Generation defaults to cached checkpoint files only. `--allow-download` is an
 explicit opt-in to the initial Hugging Face checkpoint download. The photos stay
 local; no image-upload service is used. `tools.model_smoke` runs model inference
