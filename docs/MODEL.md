@@ -45,6 +45,14 @@ condition on intrinsics alone without extrinsics; the unconditioned focal
 estimates differ 24–36% from the rectification metadata.
 See [FACADE_DEPTH.md](FACADE_DEPTH.md) and `facade_depth_trial_result.json`.
 
+The later [pose-conditioned comparison](CONDITIONED_DEPTH.md) found a pinned
+upstream postprocessing limitation: the two-camera conditioned API call attempts
+a degenerate position-only Umeyama alignment. The local experiment uses the same
+processor/forward path, retains raw outputs and applies only a documented
+baseline-length scalar before imposing assumed cameras. No upstream source
+changes. A camera-override control explains most improvement; real geometry
+export is still blocked.
+
 Generation defaults to cached checkpoint files only. `--allow-download` is an
 explicit opt-in to the initial Hugging Face checkpoint download. The photos stay
 local; no image-upload service is used. `tools.model_smoke` runs model inference

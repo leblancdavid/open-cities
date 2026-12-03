@@ -102,6 +102,12 @@ also fit, so calibration/scale remain unresolved.
 [Geometry checks](docs/FEATURE_POSE.md).
 Local preview: `work/mapillary_lodge_pose_adjacent_verified/feature_matches.jpg`.
 
+The subsequent **pose-conditioned comparison** is complete, with an explicit
+camera-override control. Most improvement comes from imposing cameras;
+conditioning adds no clear benefit. Held-out model-depth reprojection remains
+about **10–11 px**, so geometry export is still blocked.
+[Controlled comparison](docs/CONDITIONED_DEPTH.md). The playable map is unchanged.
+
 ## First real image-to-mesh run
 
 Read [capture and mask guidance](docs/INPUT.md) before capturing 6–10 overlapping

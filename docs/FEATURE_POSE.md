@@ -145,3 +145,10 @@ constraints (additional well-connected views with useful rotations/nonplanar
 features, measured scale/control, or calibrated imagery). The original depth
 pair's focal discrepancy remains unresolved, and corner/roofline coverage is
 still missing.
+
+**Executed follow-up:** [CONDITIONED_DEPTH.md](CONDITIONED_DEPTH.md) compares
+unconditioned depth, a camera-override control and a conditioned forward pass.
+Most improvement comes from imposed cameras, not clearly from conditioning;
+held-out model-depth reprojection remains about 10–11 px. The two-view upstream
+alignment failure required an explicitly documented baseline-only adapter.
+Calibration/scale remain unresolved; no mesh or map changes.

@@ -1,0 +1,282 @@
+{
+  "kind": "REAL_IMAGE_POSE_CONDITIONED_DEPTH_COMPARISON_NOT_METRIC_RECONSTRUCTION",
+  "created_utc": "2026-12-03T18:43:24.467438+00:00",
+  "processing_scope": "Separately user-authorized private conditional-depth feasibility comparison",
+  "source_record_sha256": "e311488df1e292635a1760c8547880cb8571af1a1834a3faf9cc9f136e747f97",
+  "pose_review_sha256": "b66c5a0b5bea5da45ffcb8fb1c46c446ec644c9a776b602993feb1d57852b7a3",
+  "matches_sha256": "0def024691557fd2f6f69d04ff946440f9d8cdb8d2bcf9187c5e86573efb0927",
+  "license_basis": {
+    "license": "CC-BY-SA-4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "basis": "Ordinary user imagery default under Terms 3(b); not a per-image API license.",
+    "terms_url": "https://www.mapillary.com/terms",
+    "help_url": "https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data",
+    "special_dataset_exception_not_excluded": true
+  },
+  "network_used": false,
+  "model_ran": true,
+  "mesh_generated": false,
+  "map_modified": false,
+  "calibration_certified": false,
+  "metric_scale_known": false,
+  "permission_to_integrate_with_map": false,
+  "redistribution_approved": false,
+  "focal_identifiability_warning": true,
+  "images": [
+    {
+      "id": "3081905175359222",
+      "source_url": "https://www.mapillary.com/app/?pKey=3081905175359222",
+      "creator": {
+        "id": "102900215287372",
+        "username": "marker_geo"
+      },
+      "corrected_sha256": "36718b20c8af745205d5aa8e72f9fa50f2e6fb97593e311ee51ca2fd7318d5e7"
+    },
+    {
+      "id": "358568366193854",
+      "source_url": "https://www.mapillary.com/app/?pKey=358568366193854",
+      "creator": {
+        "id": "102900215287372",
+        "username": "marker_geo"
+      },
+      "corrected_sha256": "cf58075b48826a6891274f6871a55b249a5ab0b30b144cdce9318ff1e7e3e2f9"
+    }
+  ],
+  "runtime": {
+    "model": "depth-anything/DA3-SMALL",
+    "revision": "e08cab65ca0ec38e7826075418411ab90cab4da3",
+    "model_license": "Apache-2.0",
+    "upstream_source_revision": "3d835ec1a5802d64a8b8b15f817a1ab54809bfe4",
+    "torch": "2.8.0+cu128",
+    "cuda": "12.8",
+    "gpu": "NVIDIA GeForce RTX 4070",
+    "process_res": 336,
+    "use_ray_pose": true,
+    "checkpoint_load_seconds": 0.3419945000205189,
+    "phases": {
+      "unconditioned": {
+        "elapsed_seconds": 0.8132116000633687,
+        "peak_allocated_mib": 1394.5107421875
+      },
+      "pose_conditioned": {
+        "elapsed_seconds": 0.2682384999934584,
+        "peak_allocated_mib": 1393.14404296875
+      }
+    },
+    "two_view_alignment_adapter": {
+      "predicted_baseline_arbitrary_units": 0.3397204577922821,
+      "imposed_baseline_arbitrary_units": 0.9999999999999999,
+      "depth_multiplier": 2.9435966456027725,
+      "method": "Positive pair-baseline ratio only; no full position-only Sim(3) fit.",
+      "cameras_imposed_not_independently_verified": true
+    },
+    "pinned_private_processor_helpers_used": true,
+    "upstream_source_modified": false,
+    "model_download_allowed": false
+  },
+  "depth_shape": [
+    2,
+    196,
+    336
+  ],
+  "feature_evaluation_size": [
+    960,
+    540
+  ],
+  "conditioned_cameras_imposed_by_adapter": true,
+  "camera_override_control": {
+    "method": "Unconditioned network depth with identical imposed cameras and pair-baseline scaling; no conditioned forward pass.",
+    "baseline_scaling": {
+      "predicted_baseline_arbitrary_units": 0.337240606546402,
+      "imposed_baseline_arbitrary_units": 0.9999999999999999,
+      "depth_multiplier": 2.965241968459118,
+      "method": "Positive pair-baseline ratio only; no full position-only Sim(3) fit.",
+      "cameras_imposed_not_independently_verified": true
+    }
+  },
+  "depth_scale_note": "Conditioned depth uses only the positive pair-baseline ratio to impose arbitrary unit-baseline scale, NOT meters; raw network outputs retained.",
+  "resize_note": "API input K compensates upstream row-only resize to realize pixel-center-correct processed K; not recalibration.",
+  "evaluation_note": "Primary: all frozen held-out feature matches; secondary: same frozen F-inlier subset for ALL variants. No triangulated depth substituted.",
+  "diagnostics": {
+    "unconditioned": [
+      {
+        "source": 0,
+        "target": 1,
+        "all_held_out": {
+          "selected_match_count": 22,
+          "evaluated_count": 22,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 27.711440605317073,
+          "depth_reprojection_p90_px": 36.167272109858594,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.007986925041827842
+        },
+        "frozen_f_held_out_inliers": {
+          "selected_match_count": 19,
+          "evaluated_count": 19,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 25.451558019797538,
+          "depth_reprojection_p90_px": 34.7783457051781,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.007960373652715343
+        }
+      },
+      {
+        "source": 1,
+        "target": 0,
+        "all_held_out": {
+          "selected_match_count": 22,
+          "evaluated_count": 22,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 26.524438266079414,
+          "depth_reprojection_p90_px": 34.64092361803573,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.009327606760458029
+        },
+        "frozen_f_held_out_inliers": {
+          "selected_match_count": 19,
+          "evaluated_count": 19,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 26.178417577094393,
+          "depth_reprojection_p90_px": 32.95389653487534,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.00922310965893046
+        }
+      }
+    ],
+    "camera_override_control": [
+      {
+        "source": 0,
+        "target": 1,
+        "all_held_out": {
+          "selected_match_count": 22,
+          "evaluated_count": 22,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 10.124868642591473,
+          "depth_reprojection_p90_px": 20.835886299946726,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.014101811943487204
+        },
+        "frozen_f_held_out_inliers": {
+          "selected_match_count": 19,
+          "evaluated_count": 19,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 9.529721510515195,
+          "depth_reprojection_p90_px": 17.307195243850973,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.01380111341212368
+        }
+      },
+      {
+        "source": 1,
+        "target": 0,
+        "all_held_out": {
+          "selected_match_count": 22,
+          "evaluated_count": 22,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 10.514470394232436,
+          "depth_reprojection_p90_px": 17.345598605583294,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.013586328995500985
+        },
+        "frozen_f_held_out_inliers": {
+          "selected_match_count": 19,
+          "evaluated_count": 19,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 9.538386067663808,
+          "depth_reprojection_p90_px": 14.102452155700655,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.013456179864605487
+        }
+      }
+    ],
+    "pose_conditioned": [
+      {
+        "source": 0,
+        "target": 1,
+        "all_held_out": {
+          "selected_match_count": 22,
+          "evaluated_count": 22,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 9.742846649455103,
+          "depth_reprojection_p90_px": 20.362664022336403,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.01319123650943761
+        },
+        "frozen_f_held_out_inliers": {
+          "selected_match_count": 19,
+          "evaluated_count": 19,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 8.877633289935455,
+          "depth_reprojection_p90_px": 18.61745645117421,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.01307878640235552
+        }
+      },
+      {
+        "source": 1,
+        "target": 0,
+        "all_held_out": {
+          "selected_match_count": 22,
+          "evaluated_count": 22,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 11.037565415355761,
+          "depth_reprojection_p90_px": 17.01344989987041,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.012744951398893676
+        },
+        "frozen_f_held_out_inliers": {
+          "selected_match_count": 19,
+          "evaluated_count": 19,
+          "invalid_or_behind_camera": 0,
+          "depth_reprojection_median_px": 10.334402592465562,
+          "depth_reprojection_p90_px": 16.018018474355888,
+          "fraction_within_2px": 0.0,
+          "observed_target_relative_depth_median": 0.012660426970032213
+        }
+      }
+    ]
+  },
+  "prediction_sha256": {
+    "unconditioned": "aa28267afe5e44016ca1bbda176ca56e658e78bd7c9c8175aeb28822b21d08d5",
+    "camera_override_control": "00574727a17440e07cc0cb4f77bc479976a3a25f92243559adb65742a73f85fa",
+    "pose_conditioned": "034ff952830d87f42324d00e291e5884f1492eceeb0974f6d22a548c98d484e7"
+  },
+  "timestamp_utc": "2026-12-03T18:47:05.474166+00:00",
+  "local_output": "work\\mapillary_lodge_conditioned_compare_verified",
+  "assessment": {
+    "decision": "NO_CLEAR_CONDITIONING_BENEFIT_OVER_CAMERA_OVERRIDE_CONTROL_NOT_EXPORT_READY",
+    "observations": [
+      "Most improvement over estimated-camera baseline comes from imposing feature-derived cameras.",
+      "Conditioning improves median held-out depth reprojection slightly in one direction and worsens the other vs camera-only control.",
+      "None of the 22 held-out projections is within 2 px in either direction for any variant.",
+      "Raw model outputs retained; no triangulated feature depth substituted for model prediction."
+    ],
+    "limitations": [
+      "Assumed metadata focal lengths remain ambiguous.",
+      "Poses and unit baseline are not surveyed calibration/scale.",
+      "Upstream position-only Umeyama is degenerate for two centers; a baseline-ratio-only adapter is explicitly used.",
+      "Small selected pair, no statistical or broad generalization claim."
+    ],
+    "next_step": "Add independent geometry/calibration constraints; any depth correction must fit only training matches and keep held-out evaluation frozen.",
+    "permission_to_integrate_with_map": false,
+    "redistribution_approved": false
+  },
+  "baseline_milestone_commit": "881dbf2",
+  "python_tests_passed": 118,
+  "new_comparison_tests": 11,
+  "all_original_and_rectified_photos_unchanged": true,
+  "earlier_pose_and_depth_records_unchanged": true,
+  "existing_route_assets_unchanged": true,
+  "existing_route_hashes": {
+    "map_sha256": "be94b1f5b90d79b7913c0fb68fde95243393cc94ed70f9bee1a4a7fe8ca9daf4",
+    "mesh_sha256": "0e4c49d43041092ac966d1122c8374ffb9da1b7b7e6efdbf8524e0a09ced1a8b",
+    "car_script_sha256": "47ff7a97ae9b5a0d0b944a017f535cfb8ae10801a9278dce46eaa59f34f0d4ce",
+    "world_script_sha256": "888c52201197a332354760edf472eee39a52d7fb24a5bbf5912160f28bbea21e",
+    "test_script_sha256": "9f97dd42ade8af5d8c706aaec2d3ed9dd0cae5aaa6b18678f2ca69fd8d892cfe"
+  },
+  "source_image_pixels_committed": false,
+  "upstream_source_modified": false,
+  "adapter_sha256": "0e3ea9991ef59898ba92337c5dee92798ed8650ffa98e104dec4bcd1f7c2bcb3",
+  "tests_sha256": "7a3293fd373f1858ffc19ed44c93a0e92e26f57e0176c1f20645ff8fdf82697f"
+}

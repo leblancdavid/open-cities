@@ -156,3 +156,8 @@ sequence yielded 90 matches and a plausible relative pose conditional on metadat
 K, with 20/22 held-out matches passing. Focal alternatives also fit: calibration
 is still ambiguous. See [FEATURE_POSE.md](FEATURE_POSE.md). No inference rerun or
 map changes occurred in that geometry-review stage.
+
+The later [controlled pose-conditioning experiment](CONDITIONED_DEPTH.md)
+ran on the closer pair with frozen held-out correspondences. It does not
+establish calibrated/export-ready geometry; most observed improvement came
+from imposing cameras rather than the conditioned network pass itself.

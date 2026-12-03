@@ -1,5 +1,52 @@
 # Verification record
 
+## Current follow-up: controlled pose-conditioned depth comparison
+
+After committing/pushing the previous milestone as **881dbf2**, ran two cached
+DA3-SMALL forward passes on the closer pair, plus a CPU-only camera-override
+control. No source requests, weights downloads, dependency installs or upstream
+source edits. All image-derived outputs remain private under ignored `work/`.
+
+* Same two corrected RGB inputs, seed 7, **2 x 196 x 336** outputs, frozen **22**
+  held-out correspondences; common secondary F-inlier subset **19** matches.
+* Primary metric uses actual model-predicted depth at a source match, projected
+  into the other image and compared to its observed feature. **No triangulated
+  feature depth substituted**. Errors are at **960 x 540**, not meters.
+* Unconditioned median depth reprojection: **27.71 / 26.52 px**.
+* Camera-override control: **10.12 / 10.51 px**.
+* Pose-conditioned: **9.74 / 11.04 px**.
+* All 22 matches are evaluable in each direction/variant. **None is within 2 px**.
+  Most improvement comes from camera imposition; conditioning itself is slightly
+  better in one direction and worse in the other. No clear incremental benefit.
+* The normal conditioned API call failed in automatic position-only Umeyama
+  alignment: two centers have rank-1 covariance. A bounded local adapter now
+  uses the pinned native processor/forward/output stages but **only** a positive
+  pair-baseline ratio for depth scale before explicitly imposing the assumed
+  cameras. No full similarity alignment, fabricated third camera or source patch.
+* Raw network depth/cameras and normalized conditioning poses are saved in the
+  conditioned NPZ for audit. The imposed baseline is arbitrary unit scale.
+* Compensated upstream's row-only intrinsic resize so the actual processed K
+  realizes physical pixel centers (`cx=167.5`, `cy=97.5`); checked processor
+  output. This is interface adaptation, not recalibration.
+* Reviewed independently normalized depth/confidence panels and held-out
+  reprojection overlays. Display similarity does not establish depth accuracy.
+* **118 Python tests passed**, including **11 new comparison tests**.
+  Includes wrong-depth and known-camera tests, raw retention/baseline scaling,
+  identical evaluation subsets, pixel-center sampling and processing gates.
+* Recomputed adapter outputs from saved raw arrays; checked prediction hashes,
+  frozen correspondence/report hashes, original/corrected photo hashes and
+  earlier pose/depth records. They remain unchanged.
+* Map, mesh, car, world and route-test hashes still match the prior verified
+  driving loop. No mesh, map integration, metric calibration/scale or
+  redistribution approval. No Godot physics rerun for this offline experiment.
+
+Decision: **no clear conditioning benefit over camera-only control; not export
+ready**. More independent geometry/calibration constraints are needed; any
+training-only correction must preserve held-out evaluation.
+Details: [CONDITIONED_DEPTH.md](CONDITIONED_DEPTH.md);
+nonpixel summary: `conditioned_depth_result.json`.
+Earlier records below describe earlier stages.
+
 ## Current follow-up: independent static-feature/relative-pose checks
 
 Implemented `tools.feature_pose_review` using already-installed **OpenCV 4.11.0**.
