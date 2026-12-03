@@ -1,0 +1,207 @@
+"""Opt-in small-area OSM download via Overpass, or normalize a cached response."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import math
+from pathlib import Path
+from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
+
+from tools.reconstruct import read_json, write_json
+
+
+def join_rings(parts):
+    remaining = [list(part) for part in parts if len(part) >= 2]
+    rings = []
+    while remaining:
+        ring = remaining.pop(0)
+        while ring[0] != ring[-1]:
+            for i, part in enumerate(remaining):
+                if part[0] == ring[-1]:
+                    ring.extend(part[1:])
+                elif part[-1] == ring[-1]:
+                    ring.extend(list(reversed(part))[1:])
+                else:
+                    continue
+                remaining.pop(i)
+                break
+            else:
+                raise ValueError("Multipolygon members do not form closed rings")
+        rings.append(ring)
+    return rings
+
+
+def clip_line(line, bbox):
+    """Clip road centerlines at the query edge, retaining disconnected pieces."""
+    west, south, east, north = bbox
+    result = []
+    for a, b in zip(line, line[1:]):
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        start, end = 0.0, 1.0
+        for p, q in [(-dx, a[0]-west), (dx, east-a[0]),
+                     (-dy, a[1]-south), (dy, north-a[1])]:
+            if abs(p) < 1e-15:
+                if q < 0:
+                    break
+                continue
+            ratio = q/p
+            if p < 0:
+                start = max(start, ratio)
+            else:
+                end = min(end, ratio)
+            if start > end:
+                break
+        else:
+            if end-start < 1e-12:
+                continue
+            first = [a[0]+start*dx, a[1]+start*dy]
+            last = [a[0]+end*dx, a[1]+end*dy]
+            if result and all(abs(x-y) < 1e-12 for x, y in zip(result[-1][-1], first)):
+                result[-1].append(last)
+            else:
+                result.append([first, last])
+    return result
+
+
+def normalize(raw, bbox=None):
+    if raw.get("remark"):
+        raise ValueError(f"Overpass returned an incomplete/error response: {raw['remark']}")
+    features, warnings = [], []
+    elements = raw.get("elements", [])
+    # Relation member ways must not also become filled standalone buildings.
+    member_ways = {member["ref"] for element in elements if element["type"] == "relation"
+                   and element.get("tags", {}).get("building")
+                   for member in element.get("members", []) if member["type"] == "way"}
+    def coords(geometry):
+        return [[p["lon"], p["lat"]] for p in geometry]
+    for element in elements:
+        kind = element["type"]
+        tags = element.get("tags", {})
+        ident = f"osm/{kind}/{element['id']}"
+        properties = {**tags, "osm_type": kind, "osm_id": element["id"],
+                      "osm_version": element.get("version"),
+                      "osm_timestamp": element.get("timestamp")}
+        if kind == "relation" and tags.get("building"):
+            members = element.get("members", [])
+            # Preserve courtyard holes so the geometry builder can explicitly
+            # skip them, rather than accidentally filling the courtyard.
+            try:
+                outer = join_rings([coords(m.get("geometry", [])) for m in members
+                                    if m.get("role") in ("outer", "") and m["type"] == "way"])
+                inner = join_rings([coords(m.get("geometry", [])) for m in members
+                                    if m.get("role") == "inner" and m["type"] == "way"])
+                if not outer:
+                    raise ValueError("No complete outer ring")
+                if inner and len(outer) != 1:
+                    raise ValueError("Multiple outer rings with holes unsupported")
+                polygons = [[ring] for ring in outer]
+                if inner:
+                    polygons[0].extend(inner)
+                geometry = dict(type="MultiPolygon", coordinates=polygons)
+            except ValueError as error:
+                warnings.append(dict(id=ident, reason=str(error)))
+                continue
+        elif kind == "way" and element.get("geometry"):
+            line = coords(element["geometry"])
+            if tags.get("building") and element["id"] not in member_ways:
+                if line[0] != line[-1]:
+                    warnings.append(dict(id=ident, reason="Unclosed building way"))
+                    continue
+                geometry = dict(type="Polygon", coordinates=[line])
+            elif tags.get("highway"):
+                if bbox:
+                    lines = clip_line(line, bbox)
+                    if not lines:
+                        continue
+                    geometry = dict(type="MultiLineString", coordinates=lines)
+                    properties["geometry_note"] = "Road centerline clipped at requested bbox"
+                else:
+                    geometry = dict(type="LineString", coordinates=line)
+                # Don't treat a building relation member as a separate building.
+                if element["id"] in member_ways:
+                    properties.pop("building", None)
+            else:
+                continue
+        else:
+            continue
+        features.append(dict(type="Feature", id=ident, properties=properties, geometry=geometry))
+    return dict(type="FeatureCollection", features=features), warnings
+
+
+def bbox_query(bbox):
+    west, south, east, north = bbox
+    if not (-180 <= west < east <= 180 and -80 <= south < north <= 80):
+        raise ValueError("bbox order is WEST SOUTH EAST NORTH, valid WGS84 degrees")
+    width = (east-west)*111320*math.cos(math.radians((south+north)/2))
+    height = (north-south)*111320
+    if max(width, height) > 1000 or width*height > 500000:
+        raise ValueError("Use one small block: max 1 km each dimension and 0.5 km² area")
+    bounds = f"{south},{west},{north},{east}"
+    return (f'[out:json][timeout:45];('
+            f'way["building"]({bounds});'
+            f'relation["building"]["type"="multipolygon"]({bounds});'
+            f'way["highway"]({bounds}););out meta geom;')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--bbox", type=float, nargs=4, metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    source.add_argument("--input", type=Path, help="Cached Overpass JSON; no network")
+    parser.add_argument("--allow-download", action="store_true")
+    parser.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
+    parser.add_argument("--http-method", choices=("GET", "POST"), default="GET")
+    parser.add_argument("--output", type=Path, required=True, help="New capture folder")
+    args = parser.parse_args()
+    if args.output.exists() and any(args.output.iterdir()):
+        raise SystemExit("Output folder is not empty; refusing to overwrite cached map data")
+    if args.bbox:
+        query = bbox_query(args.bbox)
+        if not args.allow_download:
+            raise SystemExit("Network is disabled by default. Add --allow-download to fetch this bbox.")
+        if urlparse(args.endpoint).scheme != "https":
+            raise SystemExit("Use an HTTPS Overpass endpoint")
+        encoded = urlencode({"data": query})
+        request_url = (args.endpoint + ("&" if "?" in args.endpoint else "?") + encoded
+                       if args.http_method == "GET" else args.endpoint)
+        request = Request(request_url,
+                          data=encoded.encode() if args.http_method == "POST" else None,
+                          headers={"User-Agent": "OpenCorners/0.1",
+                                   "Accept": "application/json"})
+        # One bounded request, no automatic retries against a shared public API.
+        with urlopen(request, timeout=70) as response:
+            payload = response.read(30_000_001)
+            content_type = response.headers.get_content_type()
+        if content_type != "application/json":
+            raise ValueError(f"Overpass returned {content_type}, not JSON. Try a different endpoint.")
+        if len(payload) > 30_000_000:
+            raise ValueError("Response exceeds 30 MB; choose a smaller block")
+        import json
+        raw = json.loads(payload)
+    else:
+        query = None
+        payload = args.input.read_bytes()
+        raw = read_json(args.input)
+    data, warnings = normalize(raw, args.bbox)
+    if not data["features"]:
+        raise ValueError("No usable OSM features in response")
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "overpass.json").write_bytes(payload)
+    write_json(args.output / "layout.geojson", data)
+    write_json(args.output / "manifest.json", dict(
+        schema_version=1, source_type="openstreetmap",
+        contributor="OpenStreetMap contributors", attribution="© OpenStreetMap contributors",
+        license="ODbL-1.0", license_url="https://opendatacommons.org/licenses/odbl/1-0/",
+        source_url="https://www.openstreetmap.org/copyright",
+        endpoint=args.endpoint if args.bbox else None, query=query, bbox=args.bbox,
+        http_method=args.http_method if args.bbox else None,
+        **({"origin_lon_lat": [(args.bbox[0]+args.bbox[2])/2, (args.bbox[1]+args.bbox[3])/2]}
+           if args.bbox else {}),
+        retrieved_utc=datetime.now(timezone.utc).isoformat(),
+        raw_sha256=hashlib.sha256(payload).hexdigest(),
+        feature_ids=[f["id"] for f in data["features"]], normalization_warnings=warnings))
+    print(f"Cached {len(data['features'])} features, {len(warnings)} warnings in {args.output}")
+
+
+if __name__ == "__main__":
+    main()

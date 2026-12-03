@@ -1,5 +1,5 @@
 extends SceneTree
-## Optional non-headless render check; writes a local, explicitly fixture preview.
+## Optional non-headless render check for the active scene, real or synthetic.
 
 
 func _initialize() -> void:
@@ -14,6 +14,6 @@ func run() -> void:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	var error := image.save_png("res://.tools/fixture_preview.png")
-	print("FIXTURE_RENDER_PREVIEW: ", error)
+	var error := image.save_png("res://.tools/scene_preview.png")
+	print("RENDER_PREVIEW: ", error)
 	quit(error)

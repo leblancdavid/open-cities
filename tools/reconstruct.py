@@ -332,11 +332,14 @@ def export_gltf(surfaces, destination):
 
     for name, vertices, color, inferred in surfaces:
         vertices = np.asarray(vertices, dtype="<f4")
+        if len(vertices) not in (3, 4):
+            raise ValueError("Export surfaces must be triangles or planar quads.")
         normal = np.cross(vertices[1]-vertices[0], vertices[2]-vertices[0])
         normal /= np.linalg.norm(normal)
         pos = accessor(vertices, "VEC3", 5126, 34962)
-        norm = accessor(np.tile(normal, (4, 1)).astype("<f4"), "VEC3", 5126, 34962)
-        indices = accessor(np.array([0, 1, 2, 0, 2, 3], dtype="<u2"), "SCALAR", 5123, 34963)
+        norm = accessor(np.tile(normal, (len(vertices), 1)).astype("<f4"), "VEC3", 5126, 34962)
+        order = [0, 1, 2] if len(vertices) == 3 else [0, 1, 2, 0, 2, 3]
+        indices = accessor(np.array(order, dtype="<u2"), "SCALAR", 5123, 34963)
         # Convert sampled sRGB colors to linear glTF base color factors.
         color = np.asarray(color)
         linear = np.where(color <= .04045, color / 12.92, ((color + .055) / 1.055) ** 2.4)

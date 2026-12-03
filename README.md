@@ -1,10 +1,13 @@
 # Open Corners
 
-An original Godot 4 / GDScript driving prototype and offline Python reconstruction
-pipeline. **The included map is a synthetic geometry fixture, not an AI
-reconstruction of a real location.** No rights-cleared source photos were present.
+An original Godot 4 / GDScript driving prototype with map-first block generation
+and a separate offline photo reconstruction pipeline. **The included map is now
+a real OpenStreetMap blockout of Reno, centered on 39.525849, -119.812979**:
+42 buildings and 42 road sections. It is not an AI/photo reconstruction.
+Heights, roof shapes, terrain and colors are approximate/inferred.
+No Mapillary imagery has been fetched.
 
-## Run the playable fixture (PowerShell, from this folder)
+## Run the Reno map (PowerShell, from this folder)
 
 Use Python **3.12 x64** and Godot **4.6.3 Standard**. If the Python launcher
 selects 3.14, explicitly use `py -3.12`; install 3.12 first if missing.
@@ -13,8 +16,7 @@ No activation or PowerShell execution-policy change is required.
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m tools.make_fixture --output work\fixture
-.\.venv\Scripts\python.exe -m tools.reconstruct --input work\fixture --mode fixture
+.\.venv\Scripts\python.exe -m tools.map_layout --input maps\reno_first_block\layout.geojson --manifest maps\reno_first_block\manifest.json
 ```
 
 Use your installed Godot console executable, or download the local version:
@@ -28,11 +30,28 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 & $Godot --path .
 ```
 
-**W/S** drive/reverse · **A/D** steer · **R** reset · **Tab** overview.
+**W/S** drive/reverse · **A/D** steer · **R** reset · **Tab** top-down map.
 This is arcade bicycle steering, not a wheel/suspension simulation.
 Regenerate `generated/corner.gltf` + `generated/map.json`, reimport, and restart
 the scene; no gameplay edits required. The bundled generated fixture runs even
 without Python. Gameplay never invokes inference or the network.
+
+## Use a real map area
+
+Use **OpenStreetMap vector data**, not Google Maps images/tiles. The optional
+Overpass downloader caches a small area's building footprints and road
+centerlines with ODbL attribution. All subsequent generation is offline.
+
+See [docs/MAPS.md](docs/MAPS.md) for bbox download commands, source licensing,
+supported GeoJSON, inferred heights/road widths, and the Mapillary enrichment
+boundary. The generator exports stable building IDs, geographic bounds and empty
+imagery-candidate lists in `generated/enrichment_targets.json`. **Mapillary
+discovery, download, license approval and façade fusion are not implemented yet.**
+The first real area is now included as a portable offline source snapshot in
+`maps/reno_first_block/`. The live Overpass download, offline generation, rendered
+preview and real-data driving/collision tests succeeded. Bridges/grade-separated
+roads, one courtyard and restricted-access features were skipped; the street
+network is **not fully connected**. The river and terrain are not modeled.
 
 ## First real image-to-mesh run
 
@@ -83,21 +102,41 @@ See [model/license/Windows evaluation](docs/MODEL.md).
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 & $Godot --headless --editor --path . --import
+& $Godot --headless --path . --script res://tests/godot_layout_smoke.gd
+```
+
+The current real-map check verifies the supplied Reno coordinate, import scale,
+grounded spawn, a clear 20 m drive, actual building impact and reset. It does not
+verify all roads, intersections or missing bridges. The synthetic map fixture
+remains available for intersection/concavity regression checks:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_layout --input examples\map_fixture\layout.geojson --manifest examples\map_fixture\manifest.json
+& $Godot --headless --editor --path . --import
+& $Godot --headless --path . --script res://tests/godot_map_smoke.gd
+```
+
+The original photo-geometry fixture also remains available:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.make_fixture --output work\fixture
+.\.venv\Scripts\python.exe -m tools.reconstruct --input work\fixture --mode fixture
+& $Godot --headless --editor --path . --import
 & $Godot --headless --path . --script res://tests/godot_smoke.gd
 ```
 
-The Godot smoke check is **fixture-specific**; regenerate the default fixture
-before running it after a real capture. It drives the actual car controls around
-the corner and into a building using Godot physics.
+Rerun `tools.map_layout` with `maps\reno_first_block` inputs to restore the Reno map.
 See [actual verification results and outstanding checks](docs/VERIFICATION.md).
 
 ## Layout and scope
 
 * `tools/`: capture preparation, DA3 adapter, analytic fixture, masked shared-world
   backprojection, measured scaling, RANSAC ground/façade fitting and glTF export.
-* `config/corner.json`: editable resolution, confidence, fitting and extent knobs.
-* `generated/`: self-contained flat-color glTF (12 triangles), map/quality report,
-  verbatim source manifest and SHA-256 source hashes.
+* `config/corner.json`: editable photo resolution, confidence and plane fitting.
+* `config/map.json`: editable footprint height, road width and map extent defaults.
+* `maps/reno_first_block/`: real OSM input snapshot and license (ODbL-1.0).
+* `generated/`: flat-color glTF, map/quality report, verbatim source manifest,
+  source hashes; map mode also retains the source layout and enrichment targets.
 * `game/`: map-independent car, road/building collision, chase/overview cameras.
 
 Visible wall colors are robust medians across masked views. Unseen back walls,
@@ -107,5 +146,6 @@ Without a scale reference the scene's metric scale is explicitly unresolved.
 Manual masks are required; automatic segmentation and real-capture accuracy
 are not yet validated. No city streaming, traffic, NPCs, interiors or missions.
 
-Original code: MIT. Analytic fixture imagery: CC0-1.0. Input imagery and
-third-party model/source retain their own licenses.
+Original code: MIT. Synthetic map and photo fixtures: CC0-1.0.
+OSM data: ODbL-1.0 with attribution. Input imagery and third-party model/source
+retain their own licenses; the source-code license does not override data licenses.

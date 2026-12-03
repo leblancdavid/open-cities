@@ -1,0 +1,44 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "demo/building/concave",
+      "properties": {"building": "yes", "building:levels": "3", "name": "Synthetic L-shaped building"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0.0001, -0.0001], [0.0003, -0.0001], [0.0003, -0.0002], [0.0002, -0.0002], [0.0002, -0.0003], [0.0001, -0.0003], [0.0001, -0.0001]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo/building/west",
+      "properties": {"building": "yes", "height": "12 m"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-0.00035, -0.0001], [-0.00015, -0.0001], [-0.00015, -0.00035], [-0.00035, -0.00035], [-0.00035, -0.0001]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo/building/north",
+      "properties": {"building": "yes"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0.00015, 0.00015], [0.0004, 0.00015], [0.0004, 0.0004], [0.00015, 0.0004], [0.00015, 0.00015]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "demo/road/east_west",
+      "properties": {"highway": "residential", "width": "7"},
+      "geometry": {"type": "LineString", "coordinates": [[-0.00055, 0], [0, 0], [0.00055, 0]]}
+    },
+    {
+      "type": "Feature",
+      "id": "demo/road/north_south",
+      "properties": {"highway": "residential", "lanes": "2"},
+      "geometry": {"type": "LineString", "coordinates": [[0, -0.00055], [0, 0], [0, 0.00055]]}
+    }
+  ]
+}

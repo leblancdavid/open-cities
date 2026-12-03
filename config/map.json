@@ -1,0 +1,27 @@
+{
+  "max_extent_m": 1500,
+  "ground_margin_m": 12,
+  "default_building_height_m": 9,
+  "meters_per_level": 3,
+  "default_wall_color": [0.67, 0.58, 0.46],
+  "roof_color": [0.30, 0.32, 0.34],
+  "ground_color": [0.40, 0.46, 0.39],
+  "road_color": [0.24, 0.27, 0.30],
+  "default_road_width_m": 7,
+  "lane_width_m": 3.2,
+  "spawn_clearance_m": 3,
+  "road_widths_m": {
+    "residential": 7,
+    "living_street": 5,
+    "service": 4,
+    "unclassified": 7,
+    "tertiary": 9,
+    "secondary": 11,
+    "primary": 14
+  },
+  "drivable_highways": [
+    "residential", "living_street", "service", "unclassified",
+    "tertiary", "tertiary_link", "secondary", "secondary_link",
+    "primary", "primary_link"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "source_type": "synthetic_map_fixture",
+  "origin_lon_lat": [0, 0],
+  "description": "Invented map coordinates for deterministic tests. Not OpenStreetMap data or a real location.",
+  "contributor": "Open Corners fixture author",
+  "attribution": "Open Corners synthetic map fixture",
+  "license": "CC0-1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "source_url": "https://example.invalid/open-corners-synthetic-map",
+  "imagery_used": false
+}

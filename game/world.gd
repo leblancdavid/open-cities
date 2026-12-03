@@ -23,7 +23,7 @@ func _ready() -> void:
 	add_child(car)
 	chase_camera = Camera3D.new()
 	chase_camera.fov = 65
-	chase_camera.far = 160
+	chase_camera.far = maxf(160, float(map_data.get("overview", {}).get("size_m", 0)) * 3)
 	add_child(chase_camera)
 	chase_camera.position = car.position + car.basis * Vector3(0, 7, 11)
 	chase_camera.look_at(car.position + Vector3.UP)
@@ -31,9 +31,18 @@ func _ready() -> void:
 	# An overview camera provides an optional fixed inspection angle.
 	var overview := Camera3D.new()
 	overview.name = "Overview"
-	overview.position = Vector3(-28, 27, -30)
 	add_child(overview)
-	overview.look_at(Vector3(3, 1, 3))
+	if map_data.has("overview"):
+		var center := vec(map_data.overview.center)
+		var size: float = map_data.overview.size_m
+		overview.projection = Camera3D.PROJECTION_ORTHOGONAL
+		overview.size = size
+		overview.far = size * 4
+		overview.position = center + Vector3.UP * size
+		overview.look_at(center, Vector3.FORWARD)
+	else:
+		overview.position = Vector3(-28, 27, -30)
+		overview.look_at(Vector3(3, 1, 3))
 	chase_camera.make_current()
 
 
@@ -57,25 +66,46 @@ func build_collision() -> void:
 	ground.name = "RoadCollision"
 	var collision := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	var size: float = map_data.config.road_size_m
-	box.size = Vector3(size, 0.2, size)
-	collision.position.y = -0.1
+	if map_data.has("ground"):
+		box.size = vec(map_data.ground.size)
+		collision.position = vec(map_data.ground.center)
+	else:
+		var size: float = map_data.config.road_size_m
+		box.size = Vector3(size, 0.2, size)
+		collision.position.y = -0.1
 	collision.shape = box
 	ground.add_child(collision)
 	add_child(ground)
-	var building := StaticBody3D.new()
-	building.name = "InferredBuildingCollision"
-	building.add_to_group("buildings")
+	if map_data.has("buildings"):
+		for entry: Dictionary in map_data.buildings:
+			var building := StaticBody3D.new()
+			building.name = str(entry.id).replace("/", "_")
+			building.add_to_group("buildings")
+			building.set_meta("source_feature_id", entry.source_feature_id)
+			for triangle: Array in entry.collision_triangles:
+				var corners: Array = []
+				for index: int in triangle:
+					corners.append(entry.footprint[index])
+				add_building_shape(building, corners, float(entry.height_m))
+			add_child(building)
+	else:
+		var building := StaticBody3D.new()
+		building.name = "InferredBuildingCollision"
+		building.add_to_group("buildings")
+		add_building_shape(building, map_data.footprint, float(map_data.height_m))
+		add_child(building)
+
+
+func add_building_shape(building: StaticBody3D, footprint: Array, height: float) -> void:
 	var hull := ConvexPolygonShape3D.new()
 	var points := PackedVector3Array()
-	for corner: Array in map_data.footprint:
+	for corner: Array in footprint:
 		points.append(vec(corner))
-		points.append(vec(corner) + Vector3.UP * float(map_data.height_m))
+		points.append(vec(corner) + Vector3.UP * height)
 	hull.points = points
 	var building_shape := CollisionShape3D.new()
 	building_shape.shape = hull
 	building.add_child(building_shape)
-	add_child(building)
 
 
 func setup_environment() -> void:
@@ -131,10 +161,19 @@ func build_hud() -> void:
 	telemetry = Label.new()
 	column.add_child(telemetry)
 	var warning := Label.new()
-	warning.text = "No real location reconstructed. Synthetic fixture." if map_data.provenance.kind == "SYNTHETIC_GEOMETRY_FIXTURE" else str(map_data.scale_status)
+	if str(map_data.provenance.kind).begins_with("SYNTHETIC"):
+		warning.text = "Synthetic fixture. Not a reconstruction of a real location."
+	else:
+		warning.text = str(map_data.scale_status)
 	warning.position = Vector2(24, 670)
 	warning.add_theme_color_override("font_color", Color("#f2c580"))
 	layer.add_child(warning)
+	if map_data.has("attribution"):
+		var attribution := Label.new()
+		attribution.text = "%s · %s\n%s" % [map_data.attribution, map_data.license, map_data.get("license_url", "")]
+		attribution.position = Vector2(24, 615)
+		attribution.add_theme_font_size_override("font_size", 13)
+		layer.add_child(attribution)
 
 
 func _process(delta: float) -> void:

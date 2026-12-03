@@ -1,5 +1,66 @@
 # Verification record
 
+## Current real area: Reno, 39.525849, -119.812979
+
+The active scene now uses **real OSM vector data**, not the synthetic examples.
+The sections below this one record earlier fixture milestones.
+
+* Live Overpass download succeeded on 2026-12-03, using the default endpoint over
+  GET. Query bbox: west/south/east/north
+  `[-119.814729, 39.524499, -119.811229, 39.527199]` (~300 m square).
+  Full edge-building outlines extend the generated ground to ~475 m.
+* 181 normalized source features cached; 42 building footprints and 42 drivable
+  road sections exported. 13 unsupported features explicitly skipped.
+* All 42 building heights are inferred: 14 from levels, 28 from the 9 m default.
+  Colors/roofs/flat terrain remain inferred; no photos or AI were used for this
+  map. Bridges, river and slopes are not reconstructed; routes may be disconnected.
+* Portable offline inputs and license: `maps/reno_first_block/`.
+  Raw response cache: `data/reno_first_block/overpass.json`.
+* **32 Python tests passed**, including the actual cached Reno snapshot,
+  GET/POST selection, network opt-in and non-JSON cache rejection.
+* Godot **4.6.3** imported the real exported glTF successfully.
+* **17 real-data Godot checks passed** (`GODOT_LAYOUT_SMOKE: 0 failures`):
+  real-data provenance, origin, collider counts, stable IDs, meter scale and
+  orientation, top-down camera, grounded clear spawn, a collision-free 20 m
+  drive, building impact/blocking and reset.
+  Road test: `osm/way/14389066/line/0`.
+  Building impact test: `osm/way/1323697622`.
+* Non-headless render preview succeeded. The top-down output was inspected:
+  real footprint layout, streets and OSM attribution are visible.
+  Current preview: `.tools/scene_preview.png`.
+* Not checked: all streets/intersections, continuous area connectivity,
+  photographic resemblance, terrain/bridge correctness, or Mapillary coverage.
+  No Mapillary imagery has been requested or used.
+
+Downloader investigation: POST attempts received HTTP 502 or non-JSON responses;
+one GET attempt also hit a transient 502. The successful GET request was cached,
+and subsequent generation/testing was offline. There is no automatic retry loop.
+
+## Map-first blockout verification (Godot 4.6.3)
+
+At that earlier stage, the bundled scene was an **invented GeoJSON map fixture** with three
+buildings (including an L-shaped footprint), two roads and an orthographic
+north-up overview. It is not real OSM coverage or an AI reconstruction.
+
+* **27 Python tests passed**: all original checks plus projection scale/axes,
+  tag-derived heights, concave triangulation, reversed rings, stable IDs/spawn,
+  courtyard rejection, bridge-road rejection, licensing/provenance, enrichment
+  targets, Overpass bbox limits, road clipping and cached-response normalization.
+* Godot 4.6.3 imported the new glTF successfully.
+* **14 map integration assertions passed** (`GODOT_MAP_SMOKE: 0 failures`):
+  synthetic labeling, multiple colliders/roads, top-down camera, stable mesh
+  names, geographic scale and height, driving/turning through the intersection,
+  road support, building impact, open concave recess and reset.
+* The original **11** photo-geometry fixture integration checks also passed
+  against the updated gameplay loader before switching to the new map fixture.
+* Non-headless map preview rendered successfully and was visually inspected.
+  Historical preview filename: `.tools/fixture_preview.png`.
+* **Not run:** live Overpass download or real-area coverage validation. No target
+  location was specified. Downloader/network behavior beyond synthetic response
+  normalization is unverified.
+* **Not implemented/run:** Mapillary discovery, image download or map/photo fusion.
+  `enrichment_targets.json` has empty candidate lists, not reconstructed façades.
+
 ## Current target: Godot 4.6.3
 
 Updated the documented engine/download commands to **Godot 4.6.3 Standard**.
