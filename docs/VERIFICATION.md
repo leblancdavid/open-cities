@@ -1,5 +1,48 @@
 # Verification record
 
+## Current direction: regularized close-enough building preview
+
+The user clarified the goal: approximate visual likeness with **smooth,
+contiguous architectural geometry and high-level detail**, not pixel-perfect
+photogrammetry. The direct-depth accuracy blockers below do not prevent this
+separate procedural/artist-guided approach.
+
+Implemented `tools.regularized_building`, an editable bounded style profile and
+a standalone Godot viewer, outside the active game.
+
+* Reused the real Masonic Building OSM footprint and inferred 12 m/four-level
+  height. Preserved the concave recess; no convex-hull substitution.
+* Added regular framed/recessed openings, pilasters, sign bands, plinth and roof
+  cornice as one continuous shell, not floating/copied photo geometry.
+* **18,278 triangles**, **9,141 welded positions**, **seven materials**,
+  **one connected component**, Euler characteristic **2**.
+* **Zero** open/nonmanifold edges, inconsistent edge directions, duplicate
+  triangles or degenerate triangles. Rechecked actual float32 exported glTF,
+  welding intentional material/normal position splits.
+* Deterministic adaptive wall-row stitching and constrained roof/base
+  triangulation; no random displacement/depth noise.
+* Finite unit normals; smoothing limited to 35° neighborhoods, preserving sharp
+  architectural corners. Intentional narrow trim/bevel triangles remain.
+* **129 Python tests passed**, including **11 new architectural tests**.
+* **Godot 4.6.3** isolated import smoke passed: expected triangle count, seven
+  material surfaces, one mesh instance and correct height. Orbit/zoom controls
+  tested. Full-detail LOD forced for inspection.
+* Captured overview/street/detail renders on RTX 4070, GL Compatibility, 4x MSAA;
+  reviewed the clean silhouette and regular façade layout.
+* No network, model inference, photo textures or raw-depth mesh. Palette/layout
+  are artist-authored approximations based on local style review.
+* Exact opening layout, unseen upper floors/sides, roof and showcase-face
+  assignment remain inferred, not recovered from photos.
+* Private preview under ignored `work/regularized_masonic_preview_final/`.
+  Attribution/source caveats retained; no distribution/game-integration grant.
+* Verified prior map, driving mesh, car, world and route-test hashes unchanged.
+  No active-scene replacement or route-physics rerun.
+
+Details: [REGULARIZED_BUILDING.md](REGULARIZED_BUILDING.md).
+Machine-readable summary: `regularized_building_result.json`.
+The next gate is visual review/proportion refinement, not matching every pixel.
+Earlier records below describe the precise-depth experiments.
+
 ## Current follow-up: controlled pose-conditioned depth comparison
 
 After committing/pushing the previous milestone as **881dbf2**, ran two cached

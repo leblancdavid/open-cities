@@ -105,8 +105,20 @@ Local preview: `work/mapillary_lodge_pose_adjacent_verified/feature_matches.jpg`
 The subsequent **pose-conditioned comparison** is complete, with an explicit
 camera-override control. Most improvement comes from imposing cameras;
 conditioning adds no clear benefit. Held-out model-depth reprojection remains
-about **10–11 px**, so geometry export is still blocked.
+about **10–11 px**, so direct depth-mesh export remains unsuitable.
 [Controlled comparison](docs/CONDITIONED_DEPTH.md). The playable map is unchanged.
+
+## Current direction: close-enough, clean architecture
+
+An isolated **OSM-based, photo-guided procedural preview** now prioritizes clean
+continuous walls and high-level details over pixel-perfect reconstruction.
+It has aligned windows/doors, pilasters, sign bands and a continuous cornice:
+**18,278 triangles, one closed shell**, no open edges or loose fragments.
+Upper/unseen details are artist-inferred; this is not an AI reconstruction.
+
+Preview: `work/regularized_masonic_preview_final/street.png` and `overview.png`.
+[Generation, controls and quality checks](docs/REGULARIZED_BUILDING.md).
+The active driving map is still unchanged.
 
 ## First real image-to-mesh run
 

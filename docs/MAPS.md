@@ -209,6 +209,13 @@ pose for a closer local image pair, conditional on metadata intrinsics.
 Alternate focal values also fit the held-out matches; this does not resolve
 camera calibration, scale or geographic alignment and does not modify the map.
 
+The current **close-enough** direction instead builds clean, regularized
+architecture on the OSM footprint, using photos for style hints rather than
+exact depth. An isolated Masonic Building preview now has one closed shell with
+aligned façade details; unseen details are explicitly artist-inferred.
+See [REGULARIZED_BUILDING.md](REGULARIZED_BUILDING.md). This is not a direct
+depth reconstruction or an active-map replacement.
+
 After metadata discovery, the remaining stages are:
 
 1. Visually confirm overlap, both façades and wall visibility in suggested sequences.
