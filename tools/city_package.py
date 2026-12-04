@@ -39,7 +39,13 @@ def vector(value):
 
 def bounded_number(value, low, high):
     return (isinstance(value, (int, float)) and not isinstance(value, bool) and
-            math.isfinite(value) and low <= value <= high)
+             math.isfinite(value) and low <= value <= high)
+
+
+def valid_foliage_wind(value):
+    return (isinstance(value, dict) and set(value) == {"amplitude_m", "speed", "phase"} and
+            bounded_number(value["amplitude_m"], 0, .06) and bounded_number(value["speed"], .1, 1.2) and
+            bounded_number(value["phase"], 0, math.tau))
 
 
 def validate_glazing(data):
@@ -158,6 +164,8 @@ def validate(manifest):
             raise ValueError("Visual layers must be glTF/GLB.")
         if "signal_axis" in entry and (type(entry["signal_axis"]) is not int or entry["signal_axis"] not in (0, 1)):
             raise ValueError("Visual signal axis must be integer 0 or 1.")
+        if "foliage_wind" in entry and not valid_foliage_wind(entry["foliage_wind"]):
+            raise ValueError("Invalid bounded foliage wind settings.")
     if "presentation" in data:
         relative = data["presentation"]
         if not isinstance(relative, str) or relative not in data["files"]:

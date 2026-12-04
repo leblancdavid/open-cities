@@ -110,8 +110,9 @@ source-backed signalized junctions, eight source-backed crossings and a
 source-backed minor-road stop. Its **seven fixtures / 3,040 triangles** use the
 existing visual-layer path, plus opt-in `signal_axis` metadata.
 
-This validated candidate is now the **selected local package**; the approved
-`cities/reno_wayfinding_v5/` remains untouched as its fallback.
+This validated intersection pass is preserved as a fallback; the selected local
+package adds [varied vegetation and gentle wind](LIVING_VEGETATION.md) in
+`cities/reno_vegetation_v4/`. Earlier packages remain untouched.
 Existing raised curbs are retained: crosswalk stripes alone are not an
 accessibility guarantee or a finished curb-ramp pass.
 

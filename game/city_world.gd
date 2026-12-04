@@ -17,9 +17,11 @@ var material_edits: Array[Dictionary] = []
 var presentation_sun: DirectionalLight3D
 var presentation_environment: Environment
 var baseline_lighting: Dictionary = {}
+var foliage_controllers: Array[Node] = []
 const UrbanSurface = preload("res://game/shaders/urban_surface.gdshader")
 const ArchitecturalGlazing = preload("res://game/shaders/architectural_glazing.gdshader")
 const TrafficSignal = preload("res://game/traffic_signal.gd")
+const FoliageWind = preload("res://game/foliage_wind.gd")
 
 
 func _ready() -> void:
@@ -89,6 +91,12 @@ func _ready() -> void:
 			controller.set_script(TrafficSignal)
 			model.add_child(controller)
 			controller.configure(model, int(entry.signal_axis))
+		if entry.has("foliage_wind"):
+			var controller := Node.new()
+			controller.set_script(FoliageWind)
+			model.add_child(controller)
+			controller.configure(model, entry.foliage_wind)
+			foliage_controllers.append(controller)
 	if not prepare_presentation():
 		return
 	var bindings := {"city_compare": KEY_F6, "city_inspect": KEY_F7, "city_next_view": KEY_F8, "city_finish_compare": KEY_F9}
@@ -129,6 +137,12 @@ func set_replacement_enabled(enabled: bool) -> void:
 				city_label.text += "  ·  F9 finish " + ("ON" if finish_enabled else "OFF")
 		city_label.text += "\n" + str(city_manifest.get("credits", ""))
 		city_label.text += "\nCredits / rights: " + CityPackage.asset_path(city_manifest_path, city_manifest.attribution)
+
+
+func set_vegetation_time(seconds: float, animated: bool = false) -> void:
+	for controller: Node in foliage_controllers:
+		controller.animated = animated
+		controller.update_time(seconds)
 
 
 func _process(delta: float) -> void:

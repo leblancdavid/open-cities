@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "description": "Original compact planter trees; artist-designed species silhouettes, not mapped botany.",
+  "variants": ["rounded", "columnar", "tiered"],
+  "maximum_trees": 32,
+  "triangle_budget": 30000,
+  "wind": {"amplitude_m": 0.045, "speed": 0.65},
+  "coverage": {
+    "enabled": true,
+    "maximum_new_trees": 16,
+    "minimum_tree_spacing_m": 9.0,
+    "junction_clearance_m": 12.0,
+    "building_clearance_m": 0.65,
+    "road_clearance_m": 0.65
+  },
+  "leaf_palettes": [
+    [[0.27, 0.43, 0.25], [0.36, 0.50, 0.29], [0.20, 0.34, 0.23]],
+    [[0.32, 0.43, 0.25], [0.42, 0.51, 0.30], [0.24, 0.34, 0.23]],
+    [[0.23, 0.39, 0.33], [0.31, 0.47, 0.37], [0.18, 0.31, 0.28]]
+  ],
+  "flower_colors": [[0.74, 0.40, 0.32], [0.77, 0.65, 0.36], [0.55, 0.43, 0.64]],
+  "bark": [0.30, 0.23, 0.17]
+}

@@ -56,6 +56,9 @@ func run() -> void:
 	await physics_frame
 	world.car.set_physics_process(false)
 	world.set_process(false)
+	# This regression moves only the observer, not intentionally animated crowns.
+	if world.has_method("set_vegetation_time"):
+		world.set_vegetation_time(0)
 	for layer: CanvasLayer in world.find_children("*", "CanvasLayer", true, false):
 		layer.visible = false
 	var sun: DirectionalLight3D = world.find_children("*", "DirectionalLight3D", true, false)[0]

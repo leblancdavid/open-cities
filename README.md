@@ -56,12 +56,14 @@ Play starts maximized with overlays and debug route arrows hidden. **H** toggles
 the HUD/credits and route guide; **F11** toggles fullscreen. The 3D view expands
 to fill the window at any aspect ratio.
 [Shared compact-car visual and checks](docs/VEHICLE_VISUALS.md).
+[Varied planter vegetation and gentle wind](docs/LIVING_VEGETATION.md).
 
 **Current local art pass:** five more buildings and First Street sidewalks,
 curbs, frontage paving and lane/crosswalk markings, now with tuned daylight,
 procedural surface materials and a small street-furniture kit. Normal local play
-selects `cities/reno_intersections_mapped_v3/`, with map-backed intersection
-markings and traffic controls; earlier packages remain fallbacks.
+selects `cities/reno_vegetation_v4/`, with map-backed intersection markings,
+traffic controls, varied planter trees, flowers and gentle foliage wind;
+earlier packages remain fallbacks.
 **F6** compares all visuals, **F7** inspects, **F8** cycles views, **F9** compares
 the latest surface/furniture finish with the previous architecture pass.
 [Design pass and reusable tools](docs/CITY_DESIGN.md).

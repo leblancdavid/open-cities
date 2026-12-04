@@ -45,6 +45,13 @@ static func valid_color(value: Variant) -> bool:
 	return finite_vector(value) and value.all(func(c: Variant) -> bool: return 0 <= c and c <= 1)
 
 
+static func valid_foliage_wind(value: Variant) -> bool:
+	return (value is Dictionary and value.size() == 3
+		and bounded_number(value.get("amplitude_m"), 0, 0.06)
+		and bounded_number(value.get("speed"), 0.1, 1.2)
+		and bounded_number(value.get("phase"), 0, TAU))
+
+
 static func valid_glazing(value: Variant) -> bool:
 	if not value is Dictionary or value.get("schema_version") != 1 or value.size() != 9:
 		return false
@@ -162,6 +169,8 @@ static func read_package(path: String) -> Dictionary:
 		if layer.has("signal_axis") and (not layer.signal_axis is int and not layer.signal_axis is float
 				or not float(layer.signal_axis) in [0.0, 1.0]):
 			return {"error": "Visual signal axis must be 0 or 1."}
+		if layer.has("foliage_wind") and not valid_foliage_wind(layer.foliage_wind):
+			return {"error": "Invalid bounded foliage wind settings."}
 	if data.has("presentation"):
 		if not data.presentation is String or not data.presentation in data.files:
 			return {"error": "Presentation profile must be hashed."}
