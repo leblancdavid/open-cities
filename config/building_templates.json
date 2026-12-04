@@ -8,6 +8,13 @@
       "status": "explicit_offline_adapter",
       "automatic_pipeline_adapter": "review_required",
       "limits": ["verified shared low-rise geometry and opening catalog only", "rigid inherited support", "20,000 triangles", "no replacement of existing assets or collision"]
+    },
+    "sloped_terrain_foundation": {
+      "id": "level_floor_with_terrain_skirt_v1",
+      "owner": "tools/terrain_foundations.py",
+      "adapter": "tools/terrain_elevation.py",
+      "status": "available_for_dem_source_blockouts",
+      "limits": ["bounded terrain relief", "no inferred entrances, stairs or interiors", "reviewed assets use preserved support pads"]
     }
   },
   "archetypes": {

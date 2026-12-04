@@ -185,7 +185,7 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
                                      review_required=["Water/bridge profiles and support pads remain inferred"])
             return output, report
         surfaces, report = build_layout(data, manifest, cfg)
-        return apply(surfaces, report, elevation)
+        return apply(surfaces, report, elevation, previous_support=terrain_state)
     if data.get("type") != "FeatureCollection" or data.get("crs"):
         raise ValueError("Use RFC 7946 WGS84 GeoJSON FeatureCollection, without a custom CRS")
     if manifest.get("source_type") not in ("openstreetmap", "synthetic_map_fixture"):
@@ -391,8 +391,20 @@ def run(input_path, manifest_path, output, cfg):
                 "reference_route_arrow_": "reference_route_markings"}
                if report.get("schema_version", 2) >= 3 else None)
     if report.get("terrain", {}).get("status") == "applied":
-        batches = {"elevation_ground_": "elevation_ground", "road_": "mapped_roads"}
+        batches = {**(batches or {}), "elevation_ground_": "elevation_ground",
+                   "road_": "mapped_roads", "foundation_": "Foundation_concrete"}
     export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches)
+    if report.get("terrain", {}).get("status") == "applied":
+        from tools.terrain_elevation import SupportGrid, settings
+        from tools.terrain_shading import smooth_scene
+        from tools.city_elevation import load_scene
+        rendering = settings().get("rendering", {})
+        if rendering.get("smooth_ground_normals"):
+            gltf, buffers = load_scene(output/"corner.gltf")
+            support = report["terrain"].get("support_grid", elevation)
+            report["terrain"]["rendering"] = smooth_scene(
+                gltf, buffers, SupportGrid(support), rendering["normal_sample_radius_m"])
+            write_json(output/"corner.gltf", gltf)
     write_json(output / "map.json", report)
     shutil.copyfile(manifest_path, output / "source_manifest.json")
     shutil.copyfile(input_path, output / "source_layout.geojson")

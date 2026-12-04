@@ -10,7 +10,32 @@
   "vertical_origin_m": 0,
   "maximum_tiles": 16,
   "maximum_grid_samples": 90000,
+  "maximum_support_samples": 300000,
+  "surface_refinement": {
+    "capability": "protected_smooth_surface_v1",
+    "owner": "tools/terrain_surface.py",
+    "enabled": true,
+    "spacing_m": 4,
+    "smoothing_sigma_m": 24,
+    "maximum_height_change_m": 1.5,
+    "protection_margin_m": 2,
+    "transition_m": 24,
+    "maximum_triangles": 500000
+  },
   "maximum_building_relief_m": 3,
+  "foundations": {
+    "capability": "level_floor_with_terrain_skirt_v1",
+    "floor_clearance_m": 0.02,
+    "burial_m": 0.08,
+    "color": [0.46, 0.45, 0.42],
+    "material_role": "Foundation_concrete"
+  },
+  "rendering": {
+    "capability": "support_gradient_normals_v1",
+    "owner": "tools/terrain_shading.py",
+    "smooth_ground_normals": true,
+    "normal_sample_radius_m": 12
+  },
   "inherited_capability": {
     "id": "inherited_constrained_dem_v1",
     "owner": "tools/city_elevation.py",

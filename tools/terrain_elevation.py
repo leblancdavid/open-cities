@@ -229,7 +229,7 @@ class SupportGrid:
         self.heights = np.asarray(data["heights_m"], dtype=float)
         self.x0, self.z0, self.spacing = (data[k] for k in ("x0", "z0", "spacing_m"))
         if (self.heights.ndim != 2 or min(self.heights.shape) < 2 or
-                self.heights.size > 90000 or not np.isfinite(self.heights).all() or
+                self.heights.size > settings()["maximum_support_samples"] or not np.isfinite(self.heights).all() or
                 not all(math.isfinite(v) for v in (self.x0, self.z0, self.spacing, data["vertical_origin_m"]))
                 or not 4 <= self.spacing <= 60 or np.any(self.heights < -12000)
                 or np.any(self.heights > 10000)):
@@ -257,14 +257,21 @@ class SupportGrid:
         return float(value-self.data["vertical_origin_m"])
 
 
-def apply(surfaces, report, elevation, cfg=None):
+def apply(surfaces, report, elevation, cfg=None, previous_support=None):
     """Drape at-grade blockout; never deform inherited reviewed city packages."""
     from shapely.geometry import Polygon, box
     from shapely.strtree import STRtree
     from tools.river_layout import triangles, upward
 
     cfg = settings() if cfg is None else cfg
-    grid = SupportGrid(elevation)
+    support = elevation
+    if previous_support:
+        from tools.terrain_surface import inherit_surface
+        support = inherit_surface(elevation, previous_support)
+    if cfg.get("surface_refinement", {}).get("enabled"):
+        from tools.terrain_surface import protected_areas, refined_support
+        support = refined_support(support, protected_areas(report), cfg["surface_refinement"], previous_support)
+    grid = SupportGrid(support)
     if list(report["georeference"]["origin_lon_lat"]) != elevation["origin_lon_lat"]:
         raise ValueError("Map and elevation origins differ; reacquire using the same stable origin")
     if report.get("water"):
@@ -287,7 +294,7 @@ def apply(surfaces, report, elevation, cfg=None):
                     polygons.append(Polygon(clipped))
                     ground_faces.append(upward([[px, grid.height(px, pz), pz] for px, pz in clipped]))
     tree = STRtree(polygons)
-    bases = {}
+    bases, foundation_surfaces = {}, []
     import re
     for building in report["buildings"]:
         ring = Polygon([(p[0], p[2]) for p in building["footprint"]])
@@ -297,17 +304,18 @@ def apply(surfaces, report, elevation, cfg=None):
                 heights.extend(grid.height(x, z) for x, z in tri)
         if not heights:
             raise ValueError("Building has no terrain support: "+building["id"])
-        relief = max(heights)-min(heights)
-        if relief > min(cfg["maximum_building_relief_m"], building["height_m"]*.4):
-            raise ValueError("Building foundation relief requires review: "+building["id"])
-        base = min(heights)-.05
+        from tools.terrain_foundations import generate
+        base, skirts, foundation = generate(building, grid, min(heights), max(heights), cfg)
+        foundation_surfaces.extend(skirts)
+        building["foundation"] = foundation
         for point in building["footprint"]:
             point[1] = base
         building["support"] = dict(base_y=base, terrain_min_y=min(heights), terrain_max_y=max(heights),
-                                   basis="inferred level blockout base below terrain; lower walls buried")
+                                   basis="inferred level floor above terrain with a solid terrain-following foundation skirt")
         bases[re.sub(r"[^A-Za-z0-9_]", "_", building["id"])+"_inferred_"] = base
     result = [(f"elevation_ground_{i}", face, report["config"]["ground_color"], True)
               for i, face in enumerate(ground_faces)]
+    result.extend(foundation_surfaces)
     road_faces = []
     for name, points, color, solid in surfaces:
         if name == "inferred_flat_ground":
@@ -349,11 +357,12 @@ def apply(surfaces, report, elevation, cfg=None):
     report["terrain_height_range"] = [min(p[1] for face in ground_faces for p in face),
                                       max(p[1] for face in ground_faces for p in face)]
     report["terrain"] = dict(capability=cfg["capability"], status="applied",
-                             source="elevation/elevation.json", processing=elevation.get("processing", {}),
+                             source="elevation/elevation.json", support_grid=support,
+                             processing=support.get("processing", {}),
                              provenance=elevation["provenance"],
                              review_required=cfg["review_required"])
     report["attribution"] += "\n"+elevation["provenance"]["attribution"]
     report["inferred"] = [s for s in report["inferred"] if s != "flat ground at y=0"]
     report["inferred"].extend(["DEM smoothing and triangulation; not surveyed terrain",
-                                "level building blockout bases; buried lower walls, not engineered foundations"])
+                                "level floors and terrain-following solid foundation skirts; not engineered foundations"])
     return result, report

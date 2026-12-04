@@ -40,6 +40,20 @@ func run() -> void:
 	check(collision.shape is ConcavePolygonShape3D, "triangle terrain collision, not flat box")
 	check(collision.shape.get_faces().size() == world.map_data.ground_collision_faces.size()*3,
 		"all terrain triangles loaded for collision")
+	for entry: Dictionary in world.map_data.buildings:
+		if not entry.has("foundation"):
+			continue
+		var body: Node3D = world.get_node(str(entry.id).replace("/", "_"))
+		var hull: ConvexPolygonShape3D = body.get_child(0).shape
+		var minimum := INF
+		var maximum := -INF
+		for point in hull.points:
+			minimum = minf(minimum, point.y)
+			maximum = maxf(maximum, point.y)
+		check(absf(minimum-float(entry.foundation.collision_bottom_y)) < 0.001,
+			"foundation collider extends below ground")
+		check(absf(maximum-(float(entry.footprint[0][1])+float(entry.height_m))) < 0.001,
+			"foundation collider retains upright building roof height")
 	var road: Dictionary = world.map_data.roads[0]
 	var a: Vector3 = world.vec(road.centerline[0])
 	var b: Vector3 = world.vec(road.centerline[-1])

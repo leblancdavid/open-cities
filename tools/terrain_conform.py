@@ -13,6 +13,9 @@ from tools.terrain_elevation import SupportGrid
 
 
 def support_field(data, elevation, building_bounds=(), previous=None):
+    if previous and previous["spacing_m"] != elevation["spacing_m"]:
+        from tools.terrain_surface import resample_for_inheritance
+        elevation = resample_for_inheritance(elevation, previous["spacing_m"])
     grid = SupportGrid(elevation)
     values = grid.heights.copy()-elevation["vertical_origin_m"]
     nz, nx = values.shape
@@ -98,7 +101,13 @@ def support_field(data, elevation, building_bounds=(), previous=None):
     result["heights_m"] = (values+elevation["vertical_origin_m"]).tolist()
     result["processing"] = {**result.get("processing", {}), "conformance": "protected_support_patches_v1",
                             "transition_iterations": 12, "locked_samples": int(locked.sum()),
-                            "inherited_support": previous is not None}
+                             "inherited_support": previous is not None}
+    from tools.terrain_elevation import settings
+    refinement = settings().get("surface_refinement", {})
+    if refinement.get("enabled"):
+        from tools.terrain_surface import protected_areas, refined_support
+        additional = [box(*bounds) for bounds in building_bounds]
+        result = refined_support(result, protected_areas(data, additional), refinement, previous)
     field = SupportGrid(result)
     for building in data["buildings"]:
         lifts = [field.height(p[0], p[2]) for p in building["footprint"]]

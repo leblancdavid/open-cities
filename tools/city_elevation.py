@@ -151,8 +151,16 @@ def conform_scene(source, output, field, translation=(0, 0, 0), triangle_budget=
         set_mesh(gltf, node["name"], output_positions, output_normals,
                  np.arange(len(output_positions)), output_uvs if uv is not None else None)
         changed += 1
+    rendering = settings().get("rendering", {})
+    shading = None
+    if rendering.get("smooth_ground_normals"):
+        from tools.terrain_shading import smooth_scene
+        # Include newly appended deformation buffers, not just source buffers.
+        current_buffers = [base64.b64decode(entry["uri"].split(",", 1)[1]) for entry in gltf["buffers"]]
+        shading = smooth_scene(gltf, current_buffers, field, rendering["normal_sample_radius_m"])
     write_json(output, gltf)
-    return dict(deformed_nodes=changed, rigid_nodes=rigid, output_deformed_triangles=triangles)
+    return dict(deformed_nodes=changed, rigid_nodes=rigid, output_deformed_triangles=triangles,
+                ground_shading=shading)
 
 
 def _build(city_path, output, elevation_path=None, allow_download=False, state_path=None, cache_output=None):

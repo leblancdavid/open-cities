@@ -187,7 +187,8 @@ func build_building_collision() -> void:
 				var corners: Array = []
 				for index: int in triangle:
 					corners.append(entry.footprint[index])
-				add_building_shape(building, corners, float(entry.height_m))
+				var foundation_bottom: float = float(entry.get("foundation", {}).get("collision_bottom_y", NAN))
+				add_building_shape(building, corners, float(entry.height_m), foundation_bottom)
 			add_child(building)
 	else:
 		var building := StaticBody3D.new()
@@ -197,11 +198,14 @@ func build_building_collision() -> void:
 		add_child(building)
 
 
-func add_building_shape(building: StaticBody3D, footprint: Array, height: float) -> void:
+func add_building_shape(building: StaticBody3D, footprint: Array, height: float, foundation_bottom: float = NAN) -> void:
 	var hull := ConvexPolygonShape3D.new()
 	var points := PackedVector3Array()
 	for corner: Array in footprint:
-		points.append(vec(corner))
+		var base := vec(corner)
+		if is_finite(foundation_bottom):
+			base.y = foundation_bottom
+		points.append(base)
 		points.append(vec(corner) + Vector3.UP * height)
 	hull.points = points
 	var building_shape := CollisionShape3D.new()

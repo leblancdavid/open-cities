@@ -118,7 +118,8 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(rendered, report["ground_collision_faces"])
         for building in report["buildings"]:
             self.assertEqual(len({p[1] for p in building["footprint"]}), 1)
-            self.assertLess(building["support"]["base_y"], building["support"]["terrain_min_y"])
+            self.assertGreater(building["support"]["base_y"], building["support"]["terrain_max_y"])
+            self.assertLess(building["foundation"]["collision_bottom_y"], building["support"]["terrain_min_y"])
             self.assertGreater(building["support"]["base_y"]+building["height_m"],
                                building["support"]["terrain_max_y"])
         x, y, z = report["spawn"]

@@ -57,17 +57,21 @@ there is no automatic silent flat fallback or retry loop.
 
 `config/terrain.json` registers the capability, budgets and review limits.
 Defaults: zoom 12 (nominal pixel resolution varies with latitude and upstream
-data), 12 m mesh spacing, 18 m Gaussian smoothing sigma, 100 m acquisition
-buffer. Smoothing runs across a tile mosaic with a full kernel halo, not
+data), 12 m source grid, 18 m source Gaussian smoothing sigma, 100 m acquisition
+buffer. The protected surface-refinement stage produces a finer 4 m support/
+render mesh without claiming higher source accuracy. Source smoothing runs
+across a tile mosaic with a full kernel halo, not
 independently per tile. Quantization precision is not survey accuracy.
 
 `tools.map_layout` automatically reads the acquisition manifest's `elevation`
 path. Ground and road surfaces share piecewise-planar interpolation and triangle
 collision. Roads are clipped against terrain triangles, so surfaces and support
 agree between grid vertices too. Junction overlaps use the same height function.
-Building shells stay upright with a level base just below the lowest supporting
-terrain, burying lower walls rather than floating; this is a coarse blockout,
-not a foundation reconstruction. Relief above the configured foundation limit
+Building shells stay upright on a level floor above the highest supporting
+terrain, with a terrain-following solid foundation skirt closing the downhill
+gap. Foundation collision extends below the lowest support rather than leaving
+a drive-under gap. This is an inferred coarse blockout, not engineered grading
+or a foundation reconstruction. Relief above the configured foundation limit
 fails with a feature ID. Spawn, control-node heights, overview, shadows and
 fall-reset thresholds account for elevation, including below-sea-level maps.
 
@@ -209,3 +213,91 @@ unrelated material-catalog count assertion (38 entries versus an expected 26).
 Native runs also reported missing shared car-detail textures in both the source
 and terrain candidate. These baseline material issues were not fixed or hidden
 by terrain migration.
+
+## Smoother terrain lighting
+
+New DEM imports and inherited geometry generation use shared
+`support_gradient_normals_v1` shading by default (`config/terrain.json`).
+Ground normals sample the support field over a 12 m radius, smoothing visible
+triangle seams and export/T-junction splits. Water, bank walls, architecture and
+paving are excluded. Vertex positions, UVs, material roles, support/expansion
+state and collision remain unchanged.
+
+For an existing package:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.terrain_shading `
+  --city cities\current\city.json --output cities\smooth_ground
+```
+
+The command builds a new package, archives all inherited assets and rebases the
+existing scenery-material assignments to the new base scene. It does not
+download data, change terrain heights, or select its result.
+
+## Sloped-site foundations
+
+The shared `level_floor_with_terrain_skirt_v1` support capability is registered
+in `config/building_templates.json`, implemented in `tools/terrain_foundations.py`
+and integrated into DEM source blockouts. A level floor sits 2 cm above maximum
+terrain support, retaining the building's original height above that floor.
+Skirts follow every support-cell/diagonal crossing around the original footprint
+and bury their lower edge 8 cm into terrain. They never enlarge the mapped
+footprint or imply entrances, stairs, basements, public access or engineering.
+`Foundation_concrete` is registered with the shared material coverage stage.
+
+The building collider extends down through its foundation while preserving the
+roof height and concave-footprint triangulation. Excessive relief remains an
+actionable feature-specific review failure; do not build arbitrarily tall
+foundation walls to conceal unsupported sites. Existing reviewed architecture
+continues to use protected level support pads, not automatic foundation/entrance
+replacement. `tests/test_terrain_foundations.py` and the foundation-aware native
+terrain smoke test cover the shared geometry, support and collision contract.
+
+## Smoother geometry, not only lighting
+
+`protected_smooth_surface_v1` in `config/terrain.json` now refines the actual
+terrain shape as well. The shared implementation is `tools/terrain_surface.py`;
+DEM source blockouts and constrained inheritance both consume it by default.
+It uses a 4 m aligned support grid, 24 m Gaussian/cubic smoothing and a bounded
+maximum 1.5 m height adjustment. These are inferred surface-processing choices,
+not extra observed elevation samples.
+
+Buildings, roads, supported bridge/water profiles and inherited scenery are
+reserved. Fine cells touching occupied geometry keep the previous surface,
+with a 24 m smooth transition to the adjustable open land. This preserves level
+building pads and foundations instead of creating gaps. Inherited-map refinement
+reserves conservative projections of active visual assets too; broad batches
+must not be mistaken for empty ground.
+
+For an already finished map:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.terrain_refine `
+  --city cities\current\city.json --output cities\refined_ground
+```
+
+This builds a new package without selecting it. The ground render mesh and
+ground collision are rebuilt together from identical exported vertices. Material
+roles, UVs, land/water cutouts and horizontal footprints are retained; original
+assets are archived byte-for-byte. Road collision, buildings, water, bridge
+rails, spawn and visual-layer placements are unchanged. Unsupported transforms,
+non-DEM ground, hidden reviewed ground overrides or exceeded budgets fail with
+review-required errors, not partially conformed geometry.
+
+The new fine support grid and updated terrain-aware expansion choices travel
+with the package. Acquisition still caches the original coarser source DEM;
+expansion resamples onto the inherited fine-grid alignment and freezes the
+overlap before smoothing new areas. Existing maps do not silently receive a
+different terrain shape just because the default refinement profile changed.
+
+`tests/test_terrain_surface.py` covers reduced geometric angularity, protected
+support, bounds, resolution, geometry/collision rebuilding, archived assets and
+coarse-source/fine-support expansion. `tests/godot_terrain_surface_smoke.gd`
+checks native collision heights and driving across the refined open terrain.
+
+Surface-refinement verification: all 459 Python tests passed. Native import,
+389 terrain collision-height probes, a 25 m open-ground drive and the 705.63 m
+river/bridge loop passed. Identical frozen cameras show the smoother shape,
+not merely changed lighting. In the local candidate, terrain triangles increased
+from 11,289 to 81,791 while occupied support, roads, buildings, water and scenery
+placements remained unchanged.
