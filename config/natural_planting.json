@@ -28,6 +28,13 @@
     "maximum_crown_offset_m": 2.5,
     "maximum_street_crown_offset_m": 0.8
   },
+  "tree_structure": {
+    "root_radius_range": [0.50, 0.90],
+    "root_length_range": [0.78, 1.0],
+    "root_fork_fraction": 0.65,
+    "leader_tip_radius_ratio": 0.035,
+    "triangle_budget": 600000
+  },
   "canopy": {
     "width_range": [1.15, 1.32],
     "leaf_count_range": [500, 1900],

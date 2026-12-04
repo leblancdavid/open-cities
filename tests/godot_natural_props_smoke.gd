@@ -84,6 +84,8 @@ func run() -> void:
 		check(tested > 0 and supported, "relocated trees/bushes/rocks have native ground support: %d" % tested)
 	if world.city_manifest.has("natural_bulk"):
 		var roots_key := "natural_tree_scale" if world.city_manifest.has("natural_tree_scale") else "natural_bulk"
+		if world.city_manifest.has("natural_tree_structure"):
+			roots_key = "natural_tree_structure"
 		var bulk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest[roots_key])))
 		var root_count := 0
@@ -101,6 +103,12 @@ func run() -> void:
 				if not hit.is_empty():
 					grounded_roots = grounded_roots and absf(hit.position.y-(point.y+.006)) < .06
 		check(root_count > 0 and grounded_roots, "buttress roots follow native ground support: %d" % root_count)
+	if world.city_manifest.has("natural_tree_structure"):
+		var structure: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tree_structure)))
+		check(structure.objects.all(func(item: Dictionary) -> bool:
+			return item.get("flat_trunk_cap_removed", false) and item.get("foliage_preserved", false)),
+			"continuous upper leaders replace flat trunk caps without reshaping foliage")
 	if world.city_manifest.has("natural_tree_scale"):
 		var scaled: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tree_scale)))

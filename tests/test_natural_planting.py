@@ -225,6 +225,32 @@ class NaturalPlantingTests(unittest.TestCase):
                     self.assertTrue(min(item["measured_width_factors"]) >= 2)
             with self.assertRaises(ValueError):
                 bulk_build(double_folder/"city.json", folder/"double_repeat", scale_trees=True)
+            refined = bulk_build(double_folder/"city.json", folder/"structure", structure_trees=True)
+            refined_city = validate(folder/"structure/city.json")
+            refined_planting = read_json(folder/"structure"/refined_city["natural_planting"])
+            self.assertEqual(refined["review"], [])
+            self.assertTrue(all(o["flat_trunk_cap_removed"] and o["foliage_preserved"] for o in refined["objects"]))
+            for relative, sha in double_city["files"].items():
+                self.assertEqual(digest(folder/"structure"/relative), sha)
+            self.assertEqual([i["position"] for i in refined_planting["trees"]],
+                             [i["position"] for i in double_planting["trees"]])
+            for old_item, new_item in zip(double_planting["trees"], refined_planting["trees"]):
+                self.assertEqual(old_item["canopy_footprint"], new_item["canopy_footprint"])
+            with self.assertRaises(ValueError):
+                bulk_build(folder/"structure/city.json", folder/"structure_repeat", structure_trees=True)
+            from tools.city_pipeline import copy_package
+            reordered_path = copy_package(double_folder/"city.json", folder/"reordered")
+            reordered_city = read_json(reordered_path)
+            reordered_report = read_json(reordered_path.parent/reordered_city["natural_planting"])
+            reordered_report["trees"].reverse()
+            write_json(reordered_path.parent/reordered_city["natural_planting"], reordered_report)
+            reordered_city["files"][reordered_city["natural_planting"]] = digest(
+                reordered_path.parent/reordered_city["natural_planting"])
+            write_json(reordered_path, reordered_city)
+            reordered = bulk_build(reordered_path, folder/"structure_reordered", structure_trees=True)
+            self.assertEqual(refined["objects"], reordered["objects"])
+            for path in refined["scenes"].values():
+                self.assertEqual(digest(folder/"structure"/path), digest(folder/"structure_reordered"/path))
 
 
 if __name__ == "__main__":

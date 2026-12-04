@@ -230,3 +230,37 @@ actual measured width factors, crown offsets/lift, trunk ratio and active root
 paths. All source files remain archived, and the full scenery audit is rerun.
 The explicit `--tree-scale` iteration adapter is supported; automatic default
 pipeline migration and fresh source regeneration remain review-required.
+
+## Branch-like roots and continuous upper trunks
+
+For an approved revision-seven double-crown package:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_iterate build `
+  --output cities\branching_roots --tree-structure
+```
+
+Revision eight preserves every leaf vertex, semantic material, tree anchor and
+cluster. It reads explicit per-object vertex ranges rather than disjoint bounds,
+which are no longer valid ownership tests for overlapping crowns.
+
+Roots become unequal curved, joined-ring forms with progressively finer tips and
+optional side forks. Their lengths and thicknesses vary by stable tree/root key.
+Whole root geometry must fit the inherited ground reservation and supported soil;
+finite shortening attempts are allowed, but no new walking/ground area is claimed.
+Tips follow inherited support, with lower surfaces embedded rather than floating.
+Reports identify main roots, forks, centerlines and actual root vertex counts.
+
+The original upper trunk cap is removed. A curved tapered leader reuses its exact
+14-sided socket ring, continues upward into the existing crown, and adds a small
+fork. Existing trunk sides and branches remain. The inherited socket's projected
+disk is the only headroom exception: extending within that already occupied
+column is allowed, but new outward growth still requires pedestrian/road clearance.
+Buildings, water, bridge and fixture exclusions remain in force. The crown is not
+lifted, widened or made denser to hide a stump.
+
+Run the normal iteration verify/review/promote loop and review dedicated close-up
+captures with frozen clocks. Native root support checks read the latest structure
+report, not historical buttress-root paths. New failures retain the prior tree and
+produce a review record. The triangle budget remains 600,000 across natural props.
+This is an explicit offline adapter, not automatic legacy expansion/regeneration.

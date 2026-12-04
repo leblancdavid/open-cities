@@ -21,12 +21,14 @@
     "street_wear": {"version": 1, "owner": "tools/city_street_life.py", "runtime": null, "placement": "Actual flat asphalt; exclude markings, crossings, buildings, water, ramps and props."}
   },
   "natural_visual_variation": {
-    "version": 7,
+    "version": 8,
     "adapter": "tools/natural_props.py",
     "distribution_extension": "tools/natural_planting.py",
     "bulk_extension": "tools/natural_bulk.py",
     "canopy_extension": "tools/natural_canopy.py",
     "large_tree_extension": "tools/natural_tree_scale.py",
+    "tree_structure_extension": "tools/natural_tree_structure.py",
+    "tree_structure_contract": "Explicit revision-seven retrofit via tools.city_iterate --tree-structure. Exact published vertex ownership, unchanged foliage/anchors/materials/collision, unequal curved roots with bounded fine forks inside inherited ground reservations, exact upper-trunk socket continued into tapered curved leaders instead of flat caps. New overhead geometry retains fixture/exclusion/headroom checks; unchanged socket disk is a narrow inherited exception, not a crown-wide exemption. Active root paths and geometry ranges republished; automatic regeneration remains review-required.",
     "large_tree_iteration": "Explicit tools.city_iterate --tree-scale mode: fresh spatial coverage, exact allowed tree-layer migration, native tree checks and source/candidate/framework-bound reviewed promotion.",
     "large_tree_contract": "Explicit revision-six retrofit only. Minimum measured 2x horizontal canopy widths, area-aware leaf density, gentler trunk taper, prominent grounded roots. Height-aware whole convex crown envelopes may overlap other foliage; physical root/walking/road/building/water/bridge/fixture clearances remain required. Roots/anchors never move. Bounded asymmetric crown growth/headroom lift recorded; unsupported doubling is an explicit review, not a sub-2x approval. Separate ground/canopy envelopes and per-object geometry ranges published. Default legacy adapters remain conservative; automatic pipeline support is review-required.",
     "canopy_contract": "Explicit bulk/roots-package retrofit only; automatic pipeline review-required. Leaf blades in irregular wider sprays replace opaque crown solids, with finer curved bark rings and fissured bark. Tree anchors, all existing root geometry, wind amplitude and non-tree props retained. Authored double-sided leaf rendering is opt-in per wind layer; legacy flower/solid behavior stays unchanged. Enlarged bounds checked and republished; material migration explicit and hashed.",
