@@ -83,8 +83,9 @@ func run() -> void:
 		check(sidewalk_anchors, "all sidewalk planting anchors remain fixed")
 		check(tested > 0 and supported, "relocated trees/bushes/rocks have native ground support: %d" % tested)
 	if world.city_manifest.has("natural_bulk"):
+		var roots_key := "natural_tree_scale" if world.city_manifest.has("natural_tree_scale") else "natural_bulk"
 		var bulk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
-			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_bulk)))
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest[roots_key])))
 		var root_count := 0
 		var grounded_roots := true
 		for item: Dictionary in bulk.objects:
@@ -100,6 +101,19 @@ func run() -> void:
 				if not hit.is_empty():
 					grounded_roots = grounded_roots and absf(hit.position.y-(point.y+.006)) < .06
 		check(root_count > 0 and grounded_roots, "buttress roots follow native ground support: %d" % root_count)
+	if world.city_manifest.has("natural_tree_scale"):
+		var scaled: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tree_scale)))
+		var doubled := 0
+		for item: Dictionary in scaled.objects:
+			if item.get("canopy_doubled", false):
+				doubled += 1
+				check(float(item.measured_width_factors[0]) >= 2 and float(item.measured_width_factors[1]) >= 2,
+					"applied tree crown measures at least double width")
+			if item.has("trunk_top_to_base_ratio"):
+				check(float(item.trunk_top_to_base_ratio) >= .7,
+					"refined trunk retains a substantial upper diameter")
+		check(doubled > 0, "native double-width tree package loaded: %d" % doubled)
 	if world.city_manifest.has("natural_canopy"):
 		var canopy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_canopy)))

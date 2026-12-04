@@ -168,3 +168,65 @@ archived byte-identically. Canopy bounds replay uses a documented 10-micrometre
 float32 import tolerance, not reduced placement clearances. The 300,000-triangle
 budget includes inherited bank props, and all materials are audited again.
 Automatic pipeline use and fresh legacy identity migration remain review-required.
+
+## Double-width crowns, gentler taper and prominent roots
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.natural_tree_scale `
+  --city cities\reviewed_leaf_sprays\city.json --output cities\double_crowns
+```
+
+For selected-map application, use `tools.city_iterate build --tree-scale` followed
+by its verify/review/promote loop; this refreshes spatial coverage and binds native
+approval to the current source/candidate/framework signatures. The standalone
+command is for isolated fixtures/candidates and does not promote a map.
+
+Revision seven requires known revision-six geometry and keeps every tree anchor,
+all non-tree props, inherited material selections, terrain and collision.
+Applied crowns must measure **at least 2× width in both horizontal axes**, compared
+with the actual source foliage bounds. Individual blade dimensions stay unchanged;
+four deterministic spatially keyed blade copies maintain coverage over roughly
+four times the crown area. The explicit stage budget is 600,000 natural triangles,
+including inherited bank props; earlier stages retain their existing budgets.
+
+The main trunk is lofted from its inherited centreline with a smaller basal flare
+and a substantial upper radius (default top/base ratio 0.78). Primary boughs remain
+in place while fine leafy branches extend to the broader crown. Short roots gain
+bounded spread, thickness and above-ground height while their tips still sample
+the inherited surface. Street roots remain within authored planter/well soil.
+No new lights, collision, animation or inferred species are added.
+
+### Height-aware planting contract
+
+Ground contact and overhead foliage are separate placement layers. Complete crown
+convex hulls, including wind displacement, can overlap **other foliage** in natural
+clumps; this does not permit trunk/root overlap or obstruction of walking space.
+Static roots retain the existing 0.3 m separation policy and ground exclusions.
+Convex whole-crown envelopes avoid reserving empty corners of an axis-aligned box
+as though those corners contained a tree.
+
+Mapped parent park/woodland boundaries are recovered by stable source feature ID
+when available; an old flat-ground clearance clip is not mistaken for the mapped
+boundary. Canopies stay inside supported mapped planting areas, away from
+buildings, water and bridge exclusions. Actual graded sidewalk/road geometry and
+its height above the inherited support are used for headroom. Configurable minima
+are 2.8 m above pedestrian paving and 5.2 m above road surfaces—an inferred visual
+safety policy, **not verified legal/engineering clearance or access**. Conservative
+support-cell maxima prevent missing a terrain peak under a large crown.
+
+When needed, bounded asymmetric crown offsets (not trunk relocation) and up to
+3 m of crown/upper-branch lift allow growth away from edges and above walking
+space. New and legacy fixtures keep conservative 3D exclusions. A failed 2× fit
+is reported explicitly; there is no quiet partial-width substitution. An inherited
+boundary exception may be retained without expanding it when refining only its
+trunk/roots.
+
+Current placement reports publish `ground_footprint`, `canopy_footprint`,
+`canopy_min_y_m` and per-mesh `geometry_ranges`, because overlapping crowns cannot
+be assigned by nearest trunk or disjoint bounding boxes. Existing consumers keep
+using conservative full footprints; automatic adaptation of legacy generators
+and fresh expansion identity migration remain review-required. The report records
+actual measured width factors, crown offsets/lift, trunk ratio and active root
+paths. All source files remain archived, and the full scenery audit is rerun.
+The explicit `--tree-scale` iteration adapter is supported; automatic default
+pipeline migration and fresh source regeneration remain review-required.

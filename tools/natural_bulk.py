@@ -11,6 +11,7 @@ import shutil
 
 import numpy as np
 from shapely.geometry import MultiPoint, Point, Polygon, box, shape
+from shapely.ops import unary_union
 
 from tools.city_elevation import accessor, load_scene, node_offsets
 from tools.city_package import asset_path, digest, validate
@@ -90,12 +91,13 @@ def inflate_tubes(points, factor, root_y, flare_height=.45):
     return q, radii[0]
 
 
-def root_geometry(root, radius, identity, height, mask, maximum_spread=1.1, counts=(4, 7)):
+def root_geometry(root, radius, identity, height, mask, maximum_spread=1.1, counts=(4, 7),
+                  prominence=1., spread_factor=1.):
     """Short buttress roots, each sampled onto the actual ground/soil support."""
     root = np.asarray(root, dtype=float)
     choice = values(identity+"/roots")
     count = counts[0]+int(choice[0]*(counts[1]-counts[0]))
-    spread = min(maximum_spread, max(.12, radius*3.7))
+    spread = min(maximum_spread, max(.12, radius*3.7)*spread_factor)
     geometry, records = [], []
     for index in range(count):
         r = values(identity+f"/root/{index}")
@@ -105,15 +107,15 @@ def root_geometry(root, radius, identity, height, mask, maximum_spread=1.1, coun
         # Roots never cross a planter rim or require a new ground reservation.
         for reduction in (1., .75, .5, .3):
             tip_xz = root[[0, 2]]+direction*length*reduction
-            root_radius = min(radius*.44, length*reduction*.16)
+            root_radius = min(radius*.44, length*reduction*.16)*prominence
             if mask.covers(Point(tip_xz).buffer(root_radius+.012)):
                 break
         else:
             continue
         start_xz = root[[0, 2]]+direction*radius*.25
         mid_xz = root[[0, 2]]+(tip_xz-root[[0, 2]])*.48
-        start = np.array([start_xz[0], height(*start_xz)+radius*.43, start_xz[1]])
-        mid = np.array([mid_xz[0], height(*mid_xz)+root_radius*.27, mid_xz[1]])
+        start = np.array([start_xz[0], height(*start_xz)+radius*.43*prominence, start_xz[1]])
+        mid = np.array([mid_xz[0], height(*mid_xz)+root_radius*.27*prominence, mid_xz[1]])
         tip = np.array([tip_xz[0], height(*tip_xz)-.006, tip_xz[1]])
         vertices = np.concatenate([
             tapered_segment(start, mid, root_radius, root_radius*.60, 7),
@@ -203,13 +205,19 @@ def assign_triangles(points, triangles, records):
     return result
 
 
-def build(city_path, output, canopy=False):
+def build(city_path, output, canopy=False, scale_trees=False):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Choose a new separate bulk/roots package")
-    if canopy:
+    tree_mode = canopy or scale_trees
+    if canopy and scale_trees:
+        raise ValueError("Choose one explicit tree visual upgrade")
+    if scale_trees:
+        if not city.get("natural_canopy") or city.get("natural_tree_scale"):
+            raise ValueError("Double crowns require a reviewed leaf-canopy package without a previous scale pass")
+    elif canopy:
         if not city.get("natural_bulk") or city.get("natural_canopy"):
             raise ValueError("Leaf-spray crowns require a reviewed bulk/roots package, without a previous canopy pass")
     elif city.get("natural_bulk") or not city.get("natural_planting"):
@@ -217,8 +225,19 @@ def build(city_path, output, canopy=False):
     old_report = read_json(asset_path(city_path, city["natural_planting"]))
     if old_report.get("kind") != "DETAILED_CLUSTERED_NATURAL_PLANTING" or old_report.get("revision") != 4:
         raise ValueError("Unsupported natural-planting revision")
+    if scale_trees and old_report.get("visual_revision") != 6:
+        raise ValueError("Double-width trees require the known revision-six canopy geometry")
     cfg, data = policy(), read_json(asset_path(city_path, city["map"]))
-    if canopy:
+    if scale_trees:
+        from tools.natural_tree_scale import OverheadPlanting, ground_envelope, scale_policy, scaled_tree
+        settings = scale_policy(cfg)
+        previous_canopy = read_json(asset_path(city_path, city["natural_canopy"]))
+        if previous_canopy.get("kind") != "NATURAL_LEAF_SPRAY_CROWNS" or previous_canopy.get("revision") != 6:
+            raise ValueError("Unsupported leaf-canopy revision")
+        previous_bulk = read_json(asset_path(city_path, city["natural_bulk"]))
+        root_rows = {o["identity"]: o.get("roots", []) for o in previous_bulk["objects"]}
+        root_counts = {key: len(rows) for key, rows in root_rows.items()}
+    elif canopy:
         from tools.natural_canopy import canopy_policy, natural_crown
         settings = canopy_policy(cfg)
         previous_bulk = read_json(asset_path(city_path, city["natural_bulk"]))
@@ -227,7 +246,7 @@ def build(city_path, output, canopy=False):
         root_counts = {o["identity"]: len(o["roots"]) for o in previous_bulk["objects"]}
     else:
         settings = bulk_policy(cfg)
-    folder = "natural_canopy" if canopy else "natural_bulk"
+    folder = "natural_tree_scale" if scale_trees else "natural_canopy" if canopy else "natural_bulk"
     _, support = load_city_state(city_path)
     grid = SupportGrid(support)
     park_allowed = planting_area(city_path, city, data)
@@ -239,6 +258,7 @@ def build(city_path, output, canopy=False):
     if bank:
         bank_allowed = bank_allowed.intersection(shape(bank["allowed_bank_geometry"])).intersection(shape(bank["meadow_geometry"]))
     report = copy.deepcopy(old_report)
+    overhead = OverheadPlanting(city_path, city, data, grid, cfg, report) if scale_trees else None
     items = report["trees"]+report["clusters"]
     reservations = {i["identity"]: Polygon(i["footprint"]) for i in items}
     layers = {e["scene"]: e for e in city["visual_layers"]}
@@ -252,7 +272,7 @@ def build(city_path, output, canopy=False):
         offsets = node_offsets(gltf)
         translation = np.asarray(layers[scene].get("translation", [0, 0, 0]))
         is_bank = any(n.get("name") == "Riverfront_earth" for n in gltf["nodes"])
-        if canopy and is_bank:
+        if tree_mode and is_bank:
             continue  # This iteration is tree-only; reviewed low props stay exact.
         records = report["clusters"] if is_bank else [
             t for t in report["trees"] if old_report["scenes"].get(t["source_scene"]) == scene]
@@ -283,6 +303,11 @@ def build(city_path, output, canopy=False):
                     parts[item_index].append((name, owned))
             meshes.append((node, offsets[index]))
         outputs = {n["name"]: [] for n, _ in meshes}
+        if scale_trees:
+            for index, item in enumerate(records):
+                bark = next(p for n, p in parts[index] if n in TREE_WOOD)
+                root_y = item["position"][1]
+                overhead.ground_reservations[item["identity"]] = ground_envelope(bark, root_y)
         for index in sorted(parts, key=lambda i: records[i]["identity"]):
             item = records[index]
             if item.get("kind") == "grass":
@@ -303,25 +328,40 @@ def build(city_path, output, canopy=False):
                 allowed = bank_allowed if is_bank else park_allowed.intersection(selections[item["source_id"]])
                 root_mask = old_foot.buffer(-.035)
                 height = grid.height
+                if scale_trees:
+                    neighbors = unary_union([f.buffer(cfg["crown_gap_m"]+.08)
+                                             for k, f in overhead.ground_reservations.items() if k != key])
+                    root_mask = allowed.intersection(overhead.parks[item["source_id"]]).difference(neighbors)
             selected = None
-            for strength in (1., .75, .5, .25, 0.):
-                if canopy:
+            blocked_reason = None
+            attempts = (1., 0.) if scale_trees else (1., .75, .5, .25, 0.)
+            for strength in attempts:
+                if scale_trees:
+                    grown, detail = scaled_tree(parts[index], item, settings,
+                        height, root_mask, root_counts[key], overhead, widen=bool(strength))
+                    if grown is None:
+                        blocked_reason = detail["blocked_reason"]
+                        continue
+                    if not detail["roots"]:
+                        detail["roots"] = root_rows[key]
+                elif canopy:
                     grown, detail = natural_crown(parts[index], item, strength, settings, root_counts[key])
                 else:
                     grown, detail = grow_parts(parts[index], item, strength, settings, height, root_mask)
                 p = np.concatenate([p for _, p in grown])
                 lo, hi = p.min(axis=0), p.max(axis=0)
-                candidate = box(lo[0], lo[2], hi[0], hi[2])
-                foot = candidate if street else candidate.buffer(.08)
+                candidate = (MultiPoint(p[:, [0, 2]]).convex_hull if scale_trees
+                             else box(lo[0], lo[2], hi[0], hi[2]))
+                foot = candidate.buffer(.08) if scale_trees else candidate if street else candidate.buffer(.08)
                 neighbors = [v for k, v in reservations.items() if k != key]
                 # Reimported float32 vertices differ by a few micrometres from
                 # pre-export report bounds. This is numeric replay tolerance,
                 # not a reduction of the centimetre/metre placement policy.
-                tolerance = .00001 if canopy else 0.
-                if (not allowed.buffer(tolerance).covers(foot)
+                tolerance = .00001 if tree_mode else 0.
+                if not scale_trees and (not allowed.buffer(tolerance).covers(foot)
                         or any(foot.distance(f)+tolerance < cfg["crown_gap_m"] for f in neighbors)):
                     continue
-                if not street:
+                if not street and not scale_trees:
                     relief = [grid.height(x, z) for x, z in foot.exterior.coords]
                     if max(relief)-min(relief) > cfg["maximum_support_relief_m"]:
                         continue
@@ -329,19 +369,33 @@ def build(city_path, output, canopy=False):
                 break
             if selected is None:
                 # No silent movement/shrinkage. Preserve the exact reviewed body.
-                grown, detail = parts[index], dict(width_factor=1., growth_strength=0., roots=[], collar_radius_m=0.)
+                grown, detail = parts[index], dict(width_factor=1., growth_strength=0.,
+                    roots=root_rows[key] if scale_trees else [], collar_radius_m=0., canopy_doubled=False)
                 p = np.concatenate([p for _, p in grown])
                 foot, lo, hi = old_foot, p.min(axis=0), p.max(axis=0)
-                review.append(dict(identity=key, reason="Bulk growth/roots could not fit; existing visual retained."))
+                review.append(dict(identity=key, reason=blocked_reason or "Bulk growth/roots could not fit; existing visual retained."))
             else:
                 grown, detail, foot, lo, hi = selected
                 if detail["growth_strength"] < 1:
-                    review.append(dict(identity=key, reason="Bulk limited by existing clearance/support.", strength=detail["growth_strength"]))
+                    review.append(dict(identity=key, reason=blocked_reason or "Bulk limited by existing clearance/support.", strength=detail["growth_strength"]))
             for name, p in grown:
+                if scale_trees:
+                    start = sum(len(g) for g in outputs[name])
+                    item.setdefault("geometry_ranges", {})[name] = dict(start_vertex=start, vertex_count=len(p))
                 outputs[name].append(p-translation)
             reservations[key] = foot
             item.update(footprint=list(map(list, foot.exterior.coords)),
-                        bounds=dict(minimum=lo.tolist(), maximum=hi.tolist()), kit_version=6 if canopy else 5)
+                        bounds=dict(minimum=lo.tolist(), maximum=hi.tolist()), kit_version=7 if scale_trees else 6 if canopy else 5)
+            if scale_trees:
+                wood = next(p for n, p in grown if n in TREE_WOOD)
+                ground_foot = ground_envelope(wood, item["position"][1])
+                item["ground_footprint"] = list(map(list, ground_foot.exterior.coords))
+                leaf = np.concatenate([p for n, p in grown if n not in TREE_WOOD])
+                canopy_foot = MultiPoint(leaf[:, [0, 2]]).convex_hull.buffer(.06)
+                item.update(canopy_footprint=list(map(list, canopy_foot.exterior.coords)),
+                            canopy_min_y_m=float(leaf[:, 1].min()),
+                            canopy_overlap_policy=overhead.canopy_overlap_policy)
+                overhead.ground_reservations[key] = ground_foot
             results.append(dict(identity=key, position=item["position"], street=street,
                                 support_surface="authored_soil" if street else "inherited_ground", **detail))
         for node, offset in meshes:
@@ -349,7 +403,7 @@ def build(city_path, output, canopy=False):
             ids = np.arange(len(p))
             smooth = node["name"] not in ("Riverfront_rock", "Riverfront_rock_light", "Riverfront_earth")
             set_mesh(gltf, node["name"], p-offset, normals(p, ids, smooth), ids)
-            if canopy and "leaf" in node["name"]:
+            if tree_mode and "leaf" in node["name"]:
                 material = gltf["meshes"][node["mesh"]]["primitives"][0]["material"]
                 gltf["materials"][material]["doubleSided"] = True
         changes[scene] = gltf
@@ -359,7 +413,7 @@ def build(city_path, output, canopy=False):
         for n in g["nodes"] if n.get("name") in BUDGET_ROLES or
         n.get("name", "").startswith(("Scenery_leaf", "Vegetation_leaf"))
         for p in g["meshes"][n["mesh"]]["primitives"])
-    if canopy:
+    if tree_mode:
         # The pass is tree-only, but its budget includes preserved bank props.
         for scene in set(old_report["scenes"].values())-set(changes):
             inherited, _ = load_scene(asset_path(city_path, scene))
@@ -367,7 +421,7 @@ def build(city_path, output, canopy=False):
                 for node in inherited["nodes"] if node.get("name") in BUDGET_ROLES
                 or node.get("name", "").startswith(("Scenery_leaf", "Vegetation_leaf"))
                 for p in inherited["meshes"][node["mesh"]]["primitives"])
-    if triangles > cfg["triangle_budget"]:
+    if triangles > (settings["triangle_budget"] if scale_trees else cfg["triangle_budget"]):
         raise ValueError("Bulk/roots triangle budget exceeded")
     output.mkdir(parents=True)
     result = copy.deepcopy(city)
@@ -384,15 +438,15 @@ def build(city_path, output, canopy=False):
     for entry in result["visual_layers"]:
         changed = entry["scene"] in paths
         entry["scene"] = paths.get(entry["scene"], entry["scene"])
-        if canopy and changed and entry.get("foliage_wind"):
+        if tree_mode and changed and entry.get("foliage_wind"):
             entry["leaf_sprays"] = True
     for key, value in report["scenes"].items():
         report["scenes"][key] = paths.get(value, value)
-    report["visual_revision"] = 6 if canopy else 5
+    report["visual_revision"] = 7 if scale_trees else 6 if canopy else 5
     report["natural_triangles"] = triangles
-    report["canopy_report" if canopy else "bulk_report"] = folder+"/report.json"
+    report["scale_report" if scale_trees else "canopy_report" if canopy else "bulk_report"] = folder+"/report.json"
     for field, rows in (("occupancy", report["trees"]), ("riverfront", report["clusters"])):
-        if canopy and field == "riverfront":
+        if tree_mode and field == "riverfront":
             continue
         if not city.get(field):
             continue
@@ -400,7 +454,10 @@ def build(city_path, output, canopy=False):
         for old in current["trees" if field == "occupancy" else "clusters"]:
             row = next((r for r in rows if r["identity"] == old.get("stable_id")), None)
             if row:
-                old.update(footprint=row["footprint"], envelope=row["bounds"], kit_version=6 if canopy else 5)
+                old.update(footprint=row["footprint"], envelope=row["bounds"], kit_version=7 if scale_trees else 6 if canopy else 5)
+                if scale_trees:
+                    for name in ("ground_footprint", "canopy_footprint", "canopy_min_y_m", "geometry_ranges"):
+                        old[name] = row[name]
         relative = f"{folder}/{field}.json"
         write_json(output/relative, current)
         result[field] = relative
@@ -415,8 +472,8 @@ def build(city_path, output, canopy=False):
     result["natural_planting"] = folder+"/planting.json"
     result["files"][result["natural_planting"]] = digest(output/result["natural_planting"])
     rebase_scene_paths(output, city, result, folder+"/inherited_finish.json")
-    bulk_report = dict(schema_version=1, kind="NATURAL_LEAF_SPRAY_CROWNS" if canopy else "NATURAL_BULK_AND_ROOTS",
-        revision=6 if canopy else 5,
+    bulk_report = dict(schema_version=1, kind="NATURAL_DOUBLE_CROWNS" if scale_trees else "NATURAL_LEAF_SPRAY_CROWNS" if canopy else "NATURAL_BULK_AND_ROOTS",
+        revision=7 if scale_trees else 6 if canopy else 5,
         source_manifest_sha256=digest(city_path), profile=settings, objects=results,
         review=review, natural_triangles=triangles, anchors_changed=False,
         collision_changed=False, terrain_changed=False, scenes=paths)

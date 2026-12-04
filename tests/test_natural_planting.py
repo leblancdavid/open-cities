@@ -202,6 +202,29 @@ class NaturalPlantingTests(unittest.TestCase):
             self.assertTrue(before_scenes & after_scenes)
             with self.assertRaises(ValueError):
                 bulk_build(folder/"canopy/city.json", folder/"canopy_repeat", canopy=True)
+            double_folder = folder/"double"
+            bulk_build(folder/"canopy/city.json", double_folder, scale_trees=True)
+            double_city = validate(double_folder/"city.json")
+            scaled = read_json(double_folder/double_city["natural_tree_scale"])
+            double_planting = read_json(double_folder/double_city["natural_planting"])
+            self.assertTrue(any(item.get("canopy_doubled") for item in scaled["objects"]))
+            for relative, sha in canopy_city["files"].items():
+                self.assertEqual(digest(double_folder/relative), sha)
+            for field in ("map", "scene", "visual_overrides", "riverfront", "lamp_props"):
+                self.assertEqual(canopy_city.get(field), double_city.get(field))
+            self.assertEqual([i["position"] for i in canopy_planting["trees"]],
+                             [i["position"] for i in double_planting["trees"]])
+            roots = []
+            for item in double_planting["trees"]:
+                self.assertIn("geometry_ranges", item)
+                foot = Polygon(item["ground_footprint"])
+                self.assertTrue(all(foot.distance(old) >= .3-1e-4 for old in roots))
+                roots.append(foot)
+            for item in scaled["objects"]:
+                if item.get("canopy_doubled"):
+                    self.assertTrue(min(item["measured_width_factors"]) >= 2)
+            with self.assertRaises(ValueError):
+                bulk_build(double_folder/"city.json", folder/"double_repeat", scale_trees=True)
 
 
 if __name__ == "__main__":

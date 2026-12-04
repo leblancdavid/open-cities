@@ -13,6 +13,21 @@
   "road_clearance_m": 3.0,
   "water_clearance_m": 1.5,
   "junction_clearance_m": 8.0,
+  "tree_scale": {
+    "canopy_width_multiplier": 2.05,
+    "leaf_density_copies": 4,
+    "triangle_budget": 600000,
+    "trunk_base_scale": 0.85,
+    "trunk_top_to_base_ratio": 0.78,
+    "root_prominence": 2.0,
+    "root_spread_factor": 1.5,
+    "maximum_root_spread_m": 1.65,
+    "pedestrian_headroom_m": 2.8,
+    "road_headroom_m": 5.2,
+    "maximum_crown_raise_m": 3.0,
+    "maximum_crown_offset_m": 2.5,
+    "maximum_street_crown_offset_m": 0.8
+  },
   "canopy": {
     "width_range": [1.15, 1.32],
     "leaf_count_range": [500, 1900],
