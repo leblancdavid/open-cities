@@ -7,6 +7,7 @@ import copy
 import hashlib
 from pathlib import Path
 import shutil
+import tempfile
 
 import numpy as np
 from shapely.geometry import LineString, MultiPoint, Polygon, box
@@ -25,7 +26,7 @@ def wall_label_faces(text, center_u, center_y, depth, height=0.18, maximum_width
             for face in text_faces(text, height, center_y, depth, maximum_width=maximum_width)]
 
 
-def detail_geometry(building, report, obstacles=(), label_maximum_width=None):
+def detail_geometry(building, report, obstacles=(), label_maximum_width=None, window_shades_only=False):
     """Deterministic capped primitives; all upper/roof detail stays below source height."""
     cfg = report["config"]
     ring = np.asarray(building["footprint"], dtype=float)[:, [0, 2]]
@@ -41,7 +42,7 @@ def detail_geometry(building, report, obstacles=(), label_maximum_width=None):
                    vent=[0.18, 0.23, 0.24], lamp=[0.87, 0.79, 0.56],
                    lettering=[0.89, 0.84, 0.69])
 
-    def emit(faces, material, kind, transform=None):
+    def emit(faces, material, kind, transform=None, anchor=None):
         world = []
         for face in faces:
             points = []
@@ -66,6 +67,8 @@ def detail_geometry(building, report, obstacles=(), label_maximum_width=None):
                             bounds_min=points.min(axis=0).tolist(),
                             bounds_max=points.max(axis=0).tolist(),
                             footprint=list(area.exterior.coords)))
+        if anchor is not None:
+            records[-1].update(anchor_id=anchor, kit_version=1, basis="artist_inferred")
         return True
 
     shade_count = 0
@@ -94,12 +97,16 @@ def detail_geometry(building, report, obstacles=(), label_maximum_width=None):
                 continue
             depth = -cfg["window_inset_m"]+0.016
             role = "shade" if seed[2] % 3 else "shade_cool"
+            anchor = f"{building['id']}/window-shade/{side}/{index}"
             if emit(box_faces([(left+right)/2, top-drop/2, depth], [width, drop, 0.012]),
-                    role, "window_shade", basis):
+                    role, "window_shade", basis, anchor):
                 shade_count += 1
                 side_shades += 1
                 emit(box_faces([(left+right)/2, top-drop+0.018, depth+0.009],
-                               [width, 0.025, 0.014]), "metal", "shade_bottom_rail", basis)
+                               [width, 0.025, 0.014]), "metal", "shade_bottom_rail", basis, anchor+"/rail")
+
+    if window_shades_only:
+        return surfaces, records
 
     # Use only an existing depressed roof: equipment never increases source height.
     parapet = cfg.get("parapet_height_m", 0)
@@ -246,14 +253,159 @@ def run(manifest_path, output, acknowledge=False):
     return summary
 
 
+def extend_window_shades(manifest_path, output):
+    """Append the existing shade kit on verified, previously undecorated rigid shells."""
+    from tools.city_facade_relief import scene_geometry
+    from tools.city_surface_materials import eligible
+    from tools.regularized_building import build as shell_build, export as shell_export
+    from tools.scenery_materials import audit, gltf_data
+
+    manifest_path, output = Path(manifest_path), Path(output)
+    city = validate(manifest_path)
+    source = manifest_path.resolve().parent
+    if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
+        raise ValueError("Window-shade output must be new and separate.")
+    excluded = set()
+    previous_triangles = 0
+    for field in ("building_details", "window_shades"):
+        if city.get(field):
+            previous = read_json(asset_path(manifest_path, city[field]))
+            excluded.update(r["building_id"] for r in previous.get("buildings", []))
+            if field == "window_shades":
+                previous_triangles = previous.get("triangles", previous["added_triangles"])
+    data = read_json(asset_path(manifest_path, city["map"]))
+    buildings = {b["id"]: b for b in data["buildings"]}
+    jobs, skipped = [], []
+    triangles = 0
+    for entry in sorted(city["visual_overrides"], key=lambda e: e.get("building_id", "")):
+        identity = entry.get("building_id")
+        relative = (Path(entry["scene"]).parent / "design.json").as_posix()
+        reason = None
+        if identity in excluded:
+            reason = "Existing building-life/shade placements protected."
+        elif identity not in buildings or relative not in city["files"]:
+            reason = "No inspectable shared design and source building."
+        if reason:
+            skipped.append(dict(building_id=identity, reason=reason))
+            continue
+        report = read_json(asset_path(manifest_path, relative))
+        if "config" not in report:
+            skipped.append(dict(building_id=identity, reason="Not a shared regularized shell."))
+            continue
+        building = copy.deepcopy(buildings[identity])
+        points = np.asarray(building["footprint"], dtype=float)
+        if not np.allclose(points[:, 1], points[0, 1]):
+            skipped.append(dict(building_id=identity, reason="Non-rigid support requires review."))
+            continue
+        for p in building["footprint"]:
+            p[1] = 0
+        building["properties"]["building:levels"] = str(report["levels"])
+        try:
+            inherited = gltf_data(asset_path(manifest_path, entry["scene"]))
+            if inherited.get("asset", {}).get("generator") != "Open Corners regularized architectural approximation":
+                raise ValueError("Unrecognized shell owner; preserve it for review.")
+            for mesh in inherited["meshes"]:
+                for primitive in mesh["primitives"]:
+                    material = inherited["materials"][primitive["material"]]
+                    if material.get("name") == "window" and (
+                            not eligible(material) or "COLOR_0" in primitive["attributes"]):
+                        raise ValueError("Authored window textures/materials require manual review.")
+            vertices, faces, materials, generated = shell_build(building, report["config"])
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "shell.gltf"
+                shell_export(vertices, faces, materials, report["config"], path)
+                expected = scene_geometry(path)
+                actual = scene_geometry(asset_path(manifest_path, entry["scene"]))
+                if (actual.keys() != expected.keys() or any(
+                        actual[k].shape != expected[k].shape or
+                        not np.allclose(actual[k], expected[k], atol=.001, rtol=0) for k in actual)):
+                    raise ValueError("Existing shell differs from the shared recipe; review required.")
+            geometry, records = detail_geometry(building, report, window_shades_only=True)
+        except ValueError as error:
+            skipped.append(dict(building_id=identity, reason=str(error)))
+            continue
+        if not geometry:
+            skipped.append(dict(building_id=identity, reason="No eligible upper panes in the bounded shade kit."))
+            continue
+        added = sum(len(face)-2 for _, face, _, _ in geometry)
+        if previous_triangles+triangles+added > 10000:
+            skipped.append(dict(building_id=identity, reason="Cumulative 10,000-triangle shade budget exhausted."))
+            continue
+        triangles += added
+        center = np.asarray([generated["source_center_xz"][0], 0, generated["source_center_xz"][1]])
+        geometry = [(name, (np.asarray(face)-center).tolist(), color, inferred)
+                    for name, face, color, inferred in geometry]
+        translation = entry.get("translation", [0, 0, 0])
+        delta = np.asarray(translation)-center
+        for r in records:
+            r["bounds_min"] = (np.asarray(r["bounds_min"])+delta-.002).tolist()
+            r["bounds_max"] = (np.asarray(r["bounds_max"])+delta+.002).tolist()
+            r["footprint"] = (np.asarray(r["footprint"])+delta[[0, 2]]).tolist()
+            r["support"] = dict(basis="verified rigid shared shell", translation=translation)
+        jobs.append(dict(building_id=identity, geometry=geometry, details=records,
+                         translation=translation, source_report_sha256=digest(source / relative)))
+    if not jobs:
+        raise ValueError("No eligible undecorated verified shells; existing placements preserved.")
+    output.mkdir(parents=True)
+    for relative in city["files"]:
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(asset_path(manifest_path, relative), target)
+    folder = "building_details/shades/"+digest(manifest_path)[:16]
+    (output / folder).mkdir(parents=True)
+    attribution = folder+"/ATTRIBUTION.md"
+    (output / attribution).write_text(
+        "Original shared window-shade kit: inferred opaque canvas panels and metal rails, "
+        "not observed interiors or occupancy. No collision, lights, animation or access "
+        "changes. Existing assets and terrain retained.\n", encoding="utf-8")
+    rows = []
+    for job in jobs:
+        name = hashlib.sha256(job["building_id"].encode()).hexdigest()[:20]
+        scene = folder+"/"+name+".gltf"
+        export_gltf(job["geometry"], output / scene,
+                    batch_prefixes={role+"_": role for role in ("shade_cool", "shade", "metal")},
+                    material_roles={"shade": {"shade"}, "shade_cool": {"shade_cool"}, "metal": {"metal"}})
+        city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=attribution,
+                                                        translation=job["translation"]))
+        rows.append({k: v for k, v in job.items() if k != "geometry"} | dict(scene=scene))
+    summary = dict(schema_version=1, kind="ADDITIVE_SHARED_WINDOW_SHADES",
+                   source_manifest_sha256=digest(manifest_path), buildings=rows, skipped=skipped,
+                   added_triangles=triangles, triangles=previous_triangles+triangles,
+                   collision_changed=False, map_changed=False,
+                   inherited_assets_preserved=True, network_used=False,
+                   automatic_pipeline_adapter="review_required_explicit_existing_shells_only")
+    if city.get("window_shades"):
+        previous = read_json(asset_path(manifest_path, city["window_shades"]))
+        summary["buildings"] = previous["buildings"]+rows
+        summary["previous_report"] = city["window_shades"]
+    write_json(output / folder / "report.json", summary)
+    for path in (output / folder).iterdir():
+        city["files"][folder+"/"+path.name] = digest(path)
+    city["window_shades"] = folder+"/report.json"
+    write_json(output / "city.json", city)
+    coverage = audit(output / "city.json", inherited_scenes=set(city["files"]))
+    path = folder+"/scenery_finish.json"
+    write_json(output / path, coverage)
+    city["files"][path] = digest(output / path)
+    city["scenery_finish"] = path
+    write_json(output / "city.json", city)
+    validate(output / "city.json")
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--city", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--allow-private-design", action="store_true")
+    parser.add_argument("--extend-window-shades", action="store_true",
+                        help="Append only upper-window shades to verified undecorated shared shells.")
     args = parser.parse_args()
     try:
-        report = run(args.city, args.output, args.allow_private_design)
+        if args.extend_window_shades and not args.allow_private_design:
+            raise ValueError("--allow-private-design is required for inferred window shades.")
+        report = (extend_window_shades(args.city, args.output) if args.extend_window_shades else
+                  run(args.city, args.output, args.allow_private_design))
         print(f"Building details: {len(report['buildings'])} buildings, {report['added_triangles']} triangles.")
     except (ValueError, OSError, KeyError) as error:
         raise SystemExit(str(error)) from None

@@ -51,7 +51,43 @@ Import packages in Godot before running. N cycles existing building inspection
 views; F9 hides additive finish/details while retaining the designed shells.
 F6 compares all replacements to the original blockout, not the previous package.
 
-## Verification
+## Additive window-shade extension
+
+The existing kit also supports an explicit **shade-only** extension:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_building_details `
+  --city cities\current\city.json --output cities\shade_candidate `
+  --extend-window-shades --allow-private-design
+```
+
+This is not a replay of the original building-life pass. It verifies the actual
+shared shell's indexed triangles against its archived design recipe and emits
+only shades and their bottom rails. Original files, overrides, ground-floor
+panes, doors, terrain, collision and previous details remain unchanged. Previously
+detailed buildings are conservatively excluded; changed shells, unsupported
+programmes and low-rise templates receive explicit skip reasons.
+
+New layers reuse each verified shell's existing rigid support transform. Each
+shade/rail records a stable source-and-opening anchor, inferred basis, kit version,
+support translation and conservative bounds. Selection is independent of feature
+processing order; unchanged inherited placements are protected during expansion.
+The six-per-wall / 24-per-building limits remain, with a **cumulative
+10,000-triangle** extension budget. There is no inferred occupancy, modeled room,
+additional light, animation or gameplay collision.
+
+`config/prop_kits.json` registers the existing `building_life` owner. Materials
+retain the shared canvas/painted-metal semantic roles, and the default whole-scene
+scenery-material audit finishes new surfaces while retaining inherited selections.
+This is an explicit offline adapter; automatic pipeline placement is still
+review-required. Import, review and drive-test a new candidate before selecting it.
+
+Synthetic regression coverage is in `tests/test_window_shade_extension.py`:
+deterministic anchors, rotated geometry, upper-pane bounds, shifted rigid support,
+feature reordering, expansion, material coverage, preservation and custom-shell
+rejection.
+
+## Original pass verification
 
 * 306 Python tests pass, including nine detail-layer tests covering deterministic
   placement, bounds, obstacles, lettering orientation/depth, closed outward box
