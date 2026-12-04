@@ -2,6 +2,7 @@ extends RefCounted
 ## Shared, opt-in material detail. Never classify, generate or use the network.
 
 const DetailShader = preload("res://game/shaders/surface_detail.gdshader")
+const GroundShader = preload("res://game/shaders/ground_surface.gdshader")
 static var _catalog: Dictionary = {}
 static var _shaders: Dictionary = {}
 
@@ -43,15 +44,22 @@ static func create(source: StandardMaterial3D, selection: Dictionary) -> ShaderM
 	var spec: Dictionary = catalog()[selection.material]
 	var material := ShaderMaterial.new()
 	# Preserve glTF's single/double-sided contract, including reviewed backfaces.
-	if not _shaders.has(source.cull_mode):
+	var shader_key := str(spec.get("shader", "surface")) + ":" + str(source.cull_mode)
+	if not _shaders.has(shader_key):
 		var shader := Shader.new()
 		var mode: String = {BaseMaterial3D.CULL_BACK: "", BaseMaterial3D.CULL_FRONT: ", cull_front",
 			BaseMaterial3D.CULL_DISABLED: ", cull_disabled"}[source.cull_mode]
-		shader.code = DetailShader.code.replace("specular_schlick_ggx;", "specular_schlick_ggx" + mode + ";")
-		_shaders[source.cull_mode] = shader
-	material.shader = _shaders[source.cull_mode]
+		var template: Shader = GroundShader if spec.get("shader") == "ground" else DetailShader
+		shader.code = template.code.replace("specular_schlick_ggx;", "specular_schlick_ggx" + mode + ";")
+		_shaders[shader_key] = shader
+	material.shader = _shaders[shader_key]
+	if spec.get("shader") == "ground":
+		material.set_shader_parameter("grass_variation", spec.get("pattern") == "meadow")
 	material.set_shader_parameter("detail_map", load("res://assets/materials/surfaces/%s.png" % selection.material))
 	material.set_shader_parameter("base_color", source.albedo_color)
+	if spec.has("base_color"):
+		var color: Array = spec.base_color
+		material.set_shader_parameter("base_color", Color(color[0], color[1], color[2]))
 	material.set_shader_parameter("source_roughness", source.roughness)
 	material.set_shader_parameter("source_metallic", source.metallic)
 	material.set_shader_parameter("source_specular", source.metallic_specular)

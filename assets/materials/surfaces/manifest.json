@@ -53,6 +53,10 @@
     "lamp_prismatic.png": "9405195f17e435f4d963ab0c291441eec31873ecbeada5587c6bcc58ffd48bd4",
     "lamp_prismatic_color.png": "decd225436f0b6e28915229b6bcc6b8c7a83edde53a209206b86432d5795508f",
     "lamp_prismatic_normal.png": "3b317b108aa3fdec3a43ee468af32076f8a9c2b8c49db84e0c24e19cb7769be5",
-    "ceramic_glaze.png": "fd38af0b6bc2f4d904616eb09bb2a2bd5aea89c5f40ce71e412be4c44f27e7fe"
+    "ceramic_glaze.png": "fd38af0b6bc2f4d904616eb09bb2a2bd5aea89c5f40ce71e412be4c44f27e7fe",
+    "grass_meadow_v2.png": "f5d483dd52b532b361f4e51a21531b4308eabe00b1bc5af00c214ef8d5090dfd",
+    "soil_ground_v2.png": "4642bead867bede2a431193424db208a76fd4fdb9fda7413c298cabb13962b99",
+    "concrete_paving_v2.png": "6dcb91b9bce65939a713627ddec9f5e0b5a8a62bc3af4b83d5ee92fa91611723",
+    "asphalt_dense_v2.png": "920c04c5b6e238e3ca8c0b0f47b448524040d403fdafe1a6baadb3d90033bd2f"
   }
 }

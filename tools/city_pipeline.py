@@ -460,6 +460,21 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
                 folder = current.parent / "pipeline" / run_id
             except ValueError as error:
                 stages.append(dict(stage="scenery_materials", status="review_required", reason=str(error)))
+        if cfg["stages"]["ground_finish"] and city.get("scenery_finish"):
+            from tools.ground_finish import build as finish_ground
+            destination = work / "ground_finish_final"
+            try:
+                inherited = set(original["files"]) if original.get("scenery_finish") else set()
+                ground_report = finish_ground(current, destination, inherited_scenes=inherited)
+                protect_original(city_path, destination / "city.json", "ground_finish")
+                current = destination / "city.json"
+                city = validate(current)
+                folder = current.parent / "pipeline" / run_id
+                stages.append(dict(stage="ground_finish",
+                                   status="applied" if ground_report["changed_surfaces"] or ground_report["paving"] else "preserved",
+                                   reason="Quiet ground finishes and surface-preserving, junction-aligned paving."))
+            except ValueError as error:
+                stages.append(dict(stage="ground_finish", status="review_required", reason=str(error)))
         represented = {s["stage"] for s in stages}
         fields = dict(finish="presentation", vegetation="vegetation", mapped_scenery="scenery",
                        occupancy="occupancy", street_life="street_life")

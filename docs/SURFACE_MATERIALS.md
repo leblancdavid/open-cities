@@ -1,6 +1,6 @@
 # Shared scenery materials
 
-The library has **38 original, stylized procedural materials**: plaster,
+The library has **42 original, stylized procedural materials**: plaster,
 stucco, concrete, brick/block/stone, wood, painted/corrugated/panel metal,
 shingles/membrane, asphalt, gravel, soil, short grass, bark, leaves, petals,
 canvas, paper, rubber, molded plastic, brushed metal, paint, optical glass and
@@ -45,11 +45,44 @@ UVs or tangents. Derivative bump mapping adds lighting response, not geometry.
 Broad low-amplitude world-space variation reduces obvious repetition.
 Colors, metallic response and sidedness come from the original material.
 Textures are shared; shader materials are cached per source material/selection.
-All 38 packed maps together require about 51 MiB uncompressed with mipmaps,
+All 42 packed maps together require about 56 MiB uncompressed with mipmaps,
 excluding driver overhead; individual packages load only selected maps. Six
 controller-owned standard material families additionally have baked color/normal
 maps (up to about 16 MiB). These keep signal/brake/emission controllers on the
-same StandardMaterial3D objects. There are 50 PNG maps in total.
+same StandardMaterial3D objects. There are 54 PNG maps in total.
+
+### Ground alignment and texture aliasing
+
+The default `ground_finish` stage follows scenery coverage. It uses
+`config/ground_finish.json` for a restrained, **inferred art palette**, not a
+regional/climate or land-use classifier. Existing reviewed assignments are
+preserved; new eligible scenes receive the revised meadow, earth, asphalt and
+concrete recipes. No parks, access routes or terrain are invented.
+
+Sidewalk UVs are clipped into road strips and explicit affine junction aprons.
+Each output triangle retains the source triangle's height field and interpolated
+normal, including graded sidewalks; collision and other street primitives stay
+unchanged. Unsupported inputs or exceeded budgets require review.
+
+For an explicitly requested retrofit, build a separate unselected candidate:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.ground_finish `
+  --city cities\source\city.json --output cities\ground_candidate --retrofit
+```
+
+Packed maps have mipmaps and anisotropic sampling; project filtering is 16×.
+Derivative bump fades as its texels become subpixel, and procedural sidewalk
+joints use derivative-based smoothing and reduced subpixel contrast. This targets
+texture shimmer; screen-space/MSAA alone does not fix shader-detail aliasing.
+Meadow ground additionally uses deterministic world-space clumps and fine
+mottling, with restrained warm/dry color variation. These cross mesh boundaries
+without seams and fade by pixel footprint to avoid procedural-detail shimmer;
+soil keeps its separate, quieter treatment. This is visual variation only,
+not an inference of vegetation condition or added grass geometry.
+The native `tests/godot_ground_aliasing_smoke.gd` checks a small camera translation
+over isolated grazing-angle surfaces. It is a regression check, not a guarantee
+against every distance, GPU or scene artifact.
 
 Regenerate maps and pinned linear-data/mipmap import settings:
 

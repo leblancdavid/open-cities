@@ -31,5 +31,10 @@ vec3 finish_normal(vec3 n, vec3 view_position, float h) {
 	if (abs(determinant) < 0.0000000001) {
 		return n;
 	}
-	return normalize(abs(determinant) * n - gradient);
+	// Mipmaps filter color/height, but derivative bump can still sparkle. Fade
+	// subpixel relief instead of trying to repair it with screen-space AA.
+	float footprint = max(length(dx), length(dy)) / finish_tile_m
+		* float(textureSize(finish_map, 0).x);
+	float relief_visibility = 1.0 - smoothstep(1.5, 6.0, footprint);
+	return normalize(abs(determinant) * n - gradient * relief_visibility);
 }

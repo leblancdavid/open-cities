@@ -51,6 +51,10 @@
     "vehicle_paint": {"family": "metal", "pattern": "grain", "seed": 89, "tile_m": 0.5, "grain": 0.1, "relief_m": 0.00012, "roughness": 0.48, "chroma": 0.01},
     "glass_clean": {"family": "glass", "pattern": "grain", "seed": 90, "tile_m": 1, "grain": 0.03, "relief_m": 0.00003, "roughness": 0.32, "chroma": 0.003},
     "lamp_prismatic": {"family": "glass", "pattern": "prism", "seed": 91, "tile_m": 0.25, "grain": 0.1, "relief_m": 0.0003, "roughness": 0.35, "chroma": 0.004},
-    "ceramic_glaze": {"family": "ceramic", "pattern": "grain", "seed": 92, "tile_m": 0.5, "grain": 0.12, "relief_m": 0.0002, "roughness": 0.4, "chroma": 0.015}
+    "ceramic_glaze": {"family": "ceramic", "pattern": "grain", "seed": 92, "tile_m": 0.5, "grain": 0.12, "relief_m": 0.0002, "roughness": 0.4, "chroma": 0.015},
+    "grass_meadow_v2": {"family": "ground", "pattern": "meadow", "seed": 101, "tile_m": 2, "grain": 0.35, "relief_m": 0.0012, "roughness": 0.96, "chroma": 0.012, "shader": "ground", "base_color": [0.28, 0.36, 0.20]},
+    "soil_ground_v2": {"family": "ground", "pattern": "earth", "seed": 102, "tile_m": 2, "grain": 0.32, "relief_m": 0.0015, "roughness": 0.97, "chroma": 0.012, "shader": "ground", "base_color": [0.29, 0.32, 0.25]},
+    "concrete_paving_v2": {"family": "concrete", "pattern": "grain", "seed": 103, "tile_m": 1, "grain": 0.26, "relief_m": 0.0008, "roughness": 0.91, "chroma": 0.008},
+    "asphalt_dense_v2": {"family": "ground", "pattern": "aggregate", "seed": 104, "tile_m": 0.5, "grain": 0.38, "relief_m": 0.001, "roughness": 0.97, "chroma": 0.006}
   }
 }

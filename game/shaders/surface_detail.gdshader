@@ -47,6 +47,9 @@ void fragment() {
 	float height = detail.b * relief_m * strength;
 	vec3 gradient = sign(determinant) * (dFdx(height) * r1 + dFdy(height) * r2);
 	if (abs(determinant) > 0.0000000001) {
-		NORMAL = normalize(abs(determinant) * NORMAL - gradient);
+		float footprint = max(length(dx), length(dy)) / tile_m
+			* float(textureSize(detail_map, 0).x);
+		float relief_visibility = 1.0 - smoothstep(1.5, 6.0, footprint);
+		NORMAL = normalize(abs(determinant) * NORMAL - gradient * relief_visibility);
 	}
 }

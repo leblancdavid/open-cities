@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "version": 1,
+  "description": "Inferred art finish only on already classified ground. No new grass, parks, access, geometry or terrain. New IDs preserve the original texture recipes.",
+  "materials": {
+    "Scenery_park": "grass_meadow_v2",
+    "Scenery_grass": "grass_meadow_v2",
+    "Scenery_woodland": "grass_meadow_v2",
+    "Riverfront_meadow": "grass_meadow_v2",
+    "Riverfront_grass": "grass_meadow_v2",
+    "Riverfront_gold": "grass_meadow_v2",
+    "inferred_land": "soil_ground_v2",
+    "inferred_flat_ground": "soil_ground_v2",
+    "inferred_banks": "soil_ground_v2",
+    "asphalt": "asphalt_dense_v2",
+    "driveway": "asphalt_dense_v2",
+    "mapped_roads": "asphalt_dense_v2",
+    "Scenery_parking": "asphalt_dense_v2",
+    "sidewalk": "concrete_paving_v2",
+    "curb": "concrete_paving_v2",
+    "Scenery_plaza": "concrete_paving_v2"
+  },
+  "paving_colors": {
+    "asphalt": [0.25, 0.26, 0.27],
+    "sidewalk": [0.52, 0.53, 0.50],
+    "curb": [0.61, 0.61, 0.57],
+    "driveway": [0.25, 0.26, 0.27]
+  },
+  "paving_variation": 0.018,
+  "strength": 0.65,
+  "junction_margin_m": 4.0,
+  "maximum_edge_m": 1.5,
+  "triangle_budget": 140000
+}

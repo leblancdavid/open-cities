@@ -13,7 +13,7 @@ CATALOG = ROOT / "config/surface_materials.json"
 ASSETS = ROOT / "assets/materials/surfaces"
 PATTERNS = {"grain", "aggregate", "brushed", "boards", "mottled", "brick",
             "brick_long", "block", "stone", "woodgrain", "corrugated", "panels", "shingles", "grass",
-            "bark", "leaf", "weave", "paper", "rubber", "prism"}
+            "bark", "leaf", "weave", "paper", "rubber", "prism", "meadow", "earth"}
 STANDARD_TEXTURES = ("vehicle_paint", "glass_clean", "plastic_molded", "rubber_fine",
                      "metal_brushed", "lamp_prismatic")
 
@@ -30,6 +30,12 @@ def catalog():
             value = spec[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
                 raise ValueError("Invalid material parameter: "+key)
+        if spec.get("shader", "surface") not in ("surface", "ground"):
+            raise ValueError("Unknown shared material shader.")
+        if "base_color" in spec and (not isinstance(spec["base_color"], list) or len(spec["base_color"]) != 3
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1
+                       for v in spec["base_color"])):
+            raise ValueError("Invalid material art-profile color.")
     return data
 
 
@@ -136,6 +142,16 @@ def bake(spec, size=512):
         ridge = np.cos(x*2*np.pi*24)*np.cos(y*2*np.pi*24)
         height = .5+ridge*.25
         tone += ridge*.04
+    elif pattern in ("meadow", "earth"):
+        # Small irregular clusters, not repeating sinusoidal rows or large blobs.
+        micro = periodic_noise(rng, size, 192)
+        tone = broad*.018+medium*.035+fine*.09+micro*.035
+        chroma = medium*.15+fine*.12
+        height = .5+fine*.14+micro*.10
+        if pattern == "meadow":
+            blades = np.sin(x*2*np.pi*181+y*2*np.pi*67)*micro
+            height += blades*.06
+            tone += blades*.015
     grain = spec["grain"]
     channels = [.5+tone*grain, .5+chroma, height,
                 np.full_like(x, spec["roughness"])+medium*.06+fine*.025]

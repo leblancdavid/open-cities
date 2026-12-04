@@ -16,7 +16,7 @@ func image() -> Image:
 
 
 func run() -> void:
-	assert(Surfaces.catalog().size() == 38)
+	assert(Surfaces.catalog().size() == 42)
 	assert(Surfaces.valid_selection({"wall": {"material": "stucco_fine", "strength": 0.75}}))
 	for value: Variant in [null, {}, {"wall": {"material": "../bad", "strength": 1}},
 			{"wall": {"material": "stucco_fine", "strength": true}},
@@ -31,13 +31,20 @@ func run() -> void:
 	for id: String in Surfaces.catalog():
 		var material := Surfaces.create(source, {"material": id, "strength": 0.75})
 		assert(material.get_shader_parameter("detail_map") is Texture2D)
-		assert(material.get_shader_parameter("base_color") == source.albedo_color)
+		var spec: Dictionary = Surfaces.catalog()[id]
+		if spec.get("shader") == "ground":
+			assert(material.get_shader_parameter("grass_variation") == (spec.get("pattern") == "meadow"))
+		var expected: Color = source.albedo_color
+		if spec.has("base_color"):
+			var color: Array = spec.base_color
+			expected = Color(color[0], color[1], color[2])
+		assert(material.get_shader_parameter("base_color") == expected)
 	var capture := ""
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture-output="):
 			capture = arg.trim_prefix("--capture-output=")
 	if capture.is_empty():
-		print("Surface materials: 38 native resources and selection validation passed.")
+		print("Surface materials: 42 native resources and selection validation passed.")
 		quit()
 		return
 	DirAccess.make_dir_recursive_absolute(capture)

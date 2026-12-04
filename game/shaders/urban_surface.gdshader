@@ -41,7 +41,9 @@ void fragment() {
 		vec2 cell_edge = abs(mod(p + joint_spacing * 0.5, joint_spacing) - joint_spacing * 0.5);
 		float edge = min(cell_edge.x, cell_edge.y);
 		float aa = max(length(fwidth(p)), 0.001);
-		float joint = 1.0 - smoothstep(joint_width * 0.5, joint_width * 0.5 + aa, edge);
+		float joint = 1.0 - smoothstep(max(0.0, joint_width * 0.5 - aa * 0.5),
+			joint_width * 0.5 + aa * 0.5, edge);
+		joint *= min(1.0, joint_width / aa);
 		// Fade subpixel joints rather than drawing a noisy distant grid.
 		joint *= 1.0 - smoothstep(0.08, 0.4, aa);
 		color *= 1.0 - joint * 0.22;
@@ -50,7 +52,11 @@ void fragment() {
 	ROUGHNESS = surface_kind == 0 ? 0.96 : 0.9;
 	SPECULAR = 0.18;
 	if (finish_enabled) {
-		vec4 detail = finish_sample(world_position, vec3(0.0, 1.0, 0.0));
+		vec3 detail_position = world_position;
+		if (surface_kind == 1 && use_paving_uv) {
+			detail_position = vec3(UV.x, 0.0, UV.y);
+		}
+		vec4 detail = finish_sample(detail_position, vec3(0.0, 1.0, 0.0));
 		ALBEDO = finish_color(ALBEDO, detail);
 		ROUGHNESS = mix(ROUGHNESS, detail.a, finish_strength * 0.5);
 		NORMAL = finish_normal(NORMAL, VERTEX, detail.b * finish_relief_m * finish_strength);

@@ -38,6 +38,7 @@ theme/custom="res://game/ui_theme.tres"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/anisotropic_filtering_level=4
 lights_and_shadows/directional_shadow/size=8192
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
 environment/defaults/default_clear_color=Color(0.54, 0.65, 0.72, 1)

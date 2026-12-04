@@ -9,6 +9,7 @@
     "glazing": true,
     "surface_materials": true,
     "scenery_materials": true,
+    "ground_finish": true,
     "vegetation": true,
     "mapped_scenery": true,
     "occupancy": true,
