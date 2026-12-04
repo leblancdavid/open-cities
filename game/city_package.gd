@@ -45,6 +45,30 @@ static func valid_color(value: Variant) -> bool:
 	return finite_vector(value) and value.all(func(c: Variant) -> bool: return 0 <= c and c <= 1)
 
 
+static func valid_glazing(value: Variant) -> bool:
+	if not value is Dictionary or value.get("schema_version") != 1 or value.size() != 9:
+		return false
+	for spec: Array in [["reflection_strength", 0, 0.45], ["roughness", 0.18, 0.65],
+			["specular", 0.1, 0.65], ["interior_band_strength", 0, 0.08], ["band_spacing_m", 0.25, 0.75]]:
+		if not bounded_number(value.get(spec[0]), spec[1], spec[2]):
+			return false
+	for name: String in ["sky_color", "horizon_color", "ground_color"]:
+		if not valid_color(value.get(name)):
+			return false
+	return true
+
+
+static func valid_material_names(value: Variant) -> bool:
+	if not value is Array or value.is_empty() or value.size() > 8:
+		return false
+	var seen := {}
+	for name: Variant in value:
+		if not name is String or name.is_empty() or name.length() > 64 or seen.has(name):
+			return false
+		seen[name] = true
+	return true
+
+
 static func valid_presentation(profile: Variant) -> bool:
 	if not profile is Dictionary or profile.get("schema_version") != 1:
 		return false
@@ -72,6 +96,8 @@ static func valid_presentation(profile: Variant) -> bool:
 			return false
 		if Vector2(axis[0], axis[1]).length() < 0.1:
 			return false
+	if profile.has("architectural_glazing") and not valid_glazing(profile.architectural_glazing):
+		return false
 	return true
 
 
@@ -115,6 +141,8 @@ static func read_package(path: String) -> Dictionary:
 				return {"error": "Invalid override mesh name."}
 		if not finite_vector(override.get("translation")):
 			return {"error": "Visual override requires a three-component translation."}
+		if override.has("glazing_materials") and not valid_material_names(override.glazing_materials):
+			return {"error": "Invalid glazing material selection."}
 		if override.has("inspection_camera"):
 			var view: Variant = override.inspection_camera
 			if not view is Dictionary or not finite_vector(view.get("position")) or not finite_vector(view.get("target")):

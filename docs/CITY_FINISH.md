@@ -1,6 +1,7 @@
 # Surface, daylight and street-furniture finish
 
-Current local package: `cities/reno_pedestrian_v2/`, adding
+Current local package: `cities/reno_glazing_v2/`, adding
+[architectural glazing](ARCHITECTURAL_GLAZING.md),
 [pedestrian continuity](PEDESTRIAN_CONTINUITY.md),
 [civic and parking contrast](CIVIC_PARKING.md),
 [building identity](CITY_IDENTITY.md) and

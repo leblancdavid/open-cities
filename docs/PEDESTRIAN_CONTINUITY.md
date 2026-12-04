@@ -1,6 +1,7 @@
 # Reusable pedestrian connections
 
-Selected local package: `cities/reno_pedestrian_v2/`.
+This pass is preserved in `cities/reno_pedestrian_v2/`; the selected package now
+adds [architectural glazing](ARCHITECTURAL_GLAZING.md) in `cities/reno_glazing_v2/`.
 The approved `cities/reno_civic_parking_v2/` remains untouched as the fallback.
 
 ## Visible changes

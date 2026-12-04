@@ -18,6 +18,7 @@ var presentation_sun: DirectionalLight3D
 var presentation_environment: Environment
 var baseline_lighting: Dictionary = {}
 const UrbanSurface = preload("res://game/shaders/urban_surface.gdshader")
+const ArchitecturalGlazing = preload("res://game/shaders/architectural_glazing.gdshader")
 
 
 func _ready() -> void:
@@ -188,7 +189,49 @@ func prepare_presentation() -> bool:
 						get_tree().quit(1)
 						return false
 				material_edits.append({"mesh": mesh, "surface": surface,
-					"original": mesh.get_surface_override_material(surface), "styled": cached_materials[role]})
+					"original": mesh.get_surface_override_material(surface), "styled": cached_materials[role], "category": "surface"})
+	return prepare_glazing()
+
+
+func prepare_glazing() -> bool:
+	if not presentation_data.has("architectural_glazing"):
+		return true
+	var settings: Dictionary = presentation_data.architectural_glazing
+	var cached := {}
+	for index in range(replacements.size()):
+		var names: Array = city_manifest.visual_overrides[index].get("glazing_materials", [])
+		if names.is_empty():
+			continue
+		var found := {}
+		for mesh: MeshInstance3D in replacements[index].find_children("*", "MeshInstance3D", true, false):
+			for surface in range(mesh.mesh.get_surface_count()):
+				var source: Material = mesh.mesh.surface_get_material(surface)
+				if source == null or not source.resource_name in names:
+					continue
+				if not source is StandardMaterial3D:
+					push_error("Architectural glazing requires a standard glTF material.")
+					get_tree().quit(1)
+					return false
+				found[source.resource_name] = true
+				var color: Color = source.albedo_color
+				if not cached.has(color):
+					var styled := ShaderMaterial.new()
+					styled.shader = ArchitecturalGlazing
+					styled.set_shader_parameter("base_color", color)
+					for key: String in ["sky_color", "horizon_color", "ground_color"]:
+						styled.set_shader_parameter(key, color_from_array(settings[key]))
+					for key: String in ["reflection_strength", "interior_band_strength", "band_spacing_m"]:
+						styled.set_shader_parameter(key, float(settings[key]))
+					styled.set_shader_parameter("glass_roughness", float(settings.roughness))
+					styled.set_shader_parameter("glass_specular", float(settings.specular))
+					cached[color] = styled
+				material_edits.append({"mesh": mesh, "surface": surface, "original": mesh.get_surface_override_material(surface),
+					"styled": cached[color], "category": "glazing", "source_material": source})
+		for name: String in names:
+			if not found.has(name):
+				push_error("Named glazing material missing from imported building: " + name)
+				get_tree().quit(1)
+				return false
 	return true
 
 

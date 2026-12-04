@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "Reusable opaque architectural glazing. Analytic sky tint, not scene reflections, surveyed interiors or new geometry.",
+  "material_names": ["window", "door"],
+  "excluded_facade_programs": ["parking"],
+  "render": {
+    "schema_version": 1,
+    "reflection_strength": 0.32,
+    "roughness": 0.32,
+    "specular": 0.42,
+    "interior_band_strength": 0.0,
+    "band_spacing_m": 0.4,
+    "sky_color": [0.46, 0.61, 0.68],
+    "horizon_color": [0.65, 0.69, 0.67],
+    "ground_color": [0.25, 0.29, 0.28]
+  }
+}

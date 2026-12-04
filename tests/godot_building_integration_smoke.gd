@@ -53,10 +53,43 @@ func run() -> void:
 			world.presentation_sun.directional_shadow_max_distance >= world.minimum_shadow_distance and
 			world.presentation_sun.directional_shadow_blend_splits,
 			"art profile preserves city-fitted shadow coverage")
+	var glazing_edits: Array = world.material_edits.filter(
+		func(edit: Dictionary) -> bool: return edit.get("category") == "glazing")
+	if world.presentation_data.has("architectural_glazing"):
+		var expected_glazing := 0
+		for i in range(world.replacements.size()):
+			var allowed: Array = manifest.visual_overrides[i].get("glazing_materials", [])
+			var actual := 0
+			for mesh: MeshInstance3D in world.replacements[i].find_children("*", "MeshInstance3D", true, false):
+				for surface in range(mesh.mesh.get_surface_count()):
+					var source: Material = mesh.mesh.surface_get_material(surface)
+					var matches: Array = glazing_edits.filter(
+						func(edit: Dictionary) -> bool: return edit.mesh == mesh and edit.surface == surface)
+					if source and source.resource_name in allowed:
+						expected_glazing += 1
+						actual += 1
+						check(matches.size() == 1, "only explicitly selected glazing receives a shader")
+						if matches.size() == 1:
+							check(matches[0].styled.get_shader_parameter("base_color").is_equal_approx(source.albedo_color),
+								"architectural glazing retains the imported building colour")
+					else:
+						check(matches.is_empty(), "non-glazed materials and parking recesses remain untouched")
+			if not allowed.is_empty():
+				check(actual > 0, "annotated building has real imported glazing surfaces")
+		check(glazing_edits.size() == expected_glazing and expected_glazing > 0, "glazing surface count matches package selections")
+		check(not world.CityPackage.valid_glazing({}), "runtime rejects incomplete glazing settings")
+		var invalid: Dictionary = world.presentation_data.architectural_glazing.duplicate(true)
+		invalid.roughness = -1
+		check(not world.CityPackage.valid_glazing(invalid), "runtime rejects unbounded glazing settings")
+		check(not world.CityPackage.valid_material_names(["window", "window"]), "runtime rejects duplicate glazing selections")
+	else:
+		check(glazing_edits.is_empty(), "legacy city has no implicit glazing changes")
 	if manifest.has("rendering_repairs"):
 		var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, manifest.rendering_repairs.paving_uv)
 		var uv_report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
 		for edit: Dictionary in world.material_edits:
+			if edit.get("category") == "glazing":
+				continue
 			if not edit.styled.get_shader_parameter("use_paving_uv"):
 				continue
 			var arrays: Array = edit.mesh.mesh.surface_get_arrays(edit.surface)
@@ -134,6 +167,9 @@ func run() -> void:
 		check(world.detail_layers.all(func(model: Node3D) -> bool: return not model.visible), "F9 hides only additive furniture")
 		check(is_equal_approx(world.presentation_sun.light_energy, float(world.baseline_lighting.sun_energy)),
 			"F9 restores previous-pass lighting")
+		check(world.material_edits.all(func(edit: Dictionary) -> bool:
+			return edit.mesh.get_surface_override_material(edit.surface) == edit.original),
+			"F9 restores previous-pass surface and glazing materials")
 		await process_frame
 		Input.action_press("city_finish_compare")
 		await process_frame
@@ -150,6 +186,7 @@ func run() -> void:
 	result["inspection_views"] = expected_views
 	result["additive_layer_triangles"] = layer_triangles
 	result["presentation_material_surfaces"] = world.material_edits.size()
+	result["glazing_material_surfaces"] = glazing_edits.size()
 	# Do not dirty the tracked demo package when running its smoke test.
 	var folder: String = "user://verification/" + str(manifest.id)
 	if world.city_manifest_path.begins_with("res://cities/"):

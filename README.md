@@ -63,6 +63,7 @@ the latest surface/furniture finish with the previous architecture pass.
 [Building identity and roof details](docs/CITY_IDENTITY.md).
 [Civic and parking-building contrast](docs/CIVIC_PARKING.md).
 [Reusable sidewalks and entrance connections](docs/PEDESTRIAN_CONTINUITY.md).
+[Shared architectural glazing](docs/ARCHITECTURAL_GLAZING.md).
 
 ## Use a real map area
 

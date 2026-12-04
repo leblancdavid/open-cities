@@ -34,7 +34,29 @@ def asset_path(manifest, relative):
 
 def vector(value):
     return (isinstance(value, list) and len(value) == 3 and
-            all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value))
+             all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value))
+
+
+def validate_glazing(data):
+    bounds = dict(reflection_strength=(0, 0.45), roughness=(0.18, 0.65), specular=(0.1, 0.65),
+                  interior_band_strength=(0, 0.08), band_spacing_m=(0.25, 0.75))
+    colors = ("sky_color", "horizon_color", "ground_color")
+    if (not isinstance(data, dict) or data.get("schema_version") != 1 or
+            set(data) != {"schema_version", *bounds, *colors}):
+        raise ValueError("Invalid architectural glazing profile.")
+    for key, (low, high) in bounds.items():
+        value = data[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
+            raise ValueError("Architectural glazing out of bounds: "+key)
+    for key in colors:
+        if not vector(data[key]) or any(not 0 <= c <= 1 for c in data[key]):
+            raise ValueError("Invalid architectural glazing color.")
+    return data
+
+
+def material_names(value):
+    return (isinstance(value, list) and 0 < len(value) <= 8 and
+            all(isinstance(n, str) and 0 < len(n) <= 64 for n in value) and len(set(value)) == len(value))
 
 
 def validate_presentation(data):
@@ -68,6 +90,8 @@ def validate_presentation(data):
                 any(isinstance(c, bool) or not isinstance(c, (int, float)) or not -1 <= c <= 1 for c in axis) or
                 math.hypot(*axis) < 0.1):
             raise ValueError("Invalid paving axis.")
+    if "architectural_glazing" in data:
+        validate_glazing(data["architectural_glazing"])
     return data
 
 
@@ -104,6 +128,8 @@ def validate(manifest):
         if claimed.intersection(names) or len(set(names)) != len(names):
             raise ValueError("Duplicate override mesh selection.")
         claimed.update(names)
+        if "glazing_materials" in entry and not material_names(entry["glazing_materials"]):
+            raise ValueError("Invalid glazing material selection.")
         for key in ("scene", "attribution"):
             if not isinstance(entry.get(key), str) or entry[key] not in data["files"]:
                 raise ValueError("Visual override requires hashed " + key)
