@@ -1,0 +1,403 @@
+"""Offline map-generator CLI: cached request -> resumable job -> portable package.
+
+No downloads, AI, detailed finish stages, expansion or local-selection changes.
+"""
+import argparse
+from contextlib import contextmanager
+import hashlib
+from importlib.metadata import version
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import tempfile
+
+from tools.city_package import asset_path, build as package_build, digest, validate
+from tools.map_layout import run as layout_run
+from tools.reconstruct import ROOT, read_json
+
+STAGES = ("layout", "package", "validate")
+MAX_SOURCE_BYTES = 128 * 1024 * 1024
+
+
+def canonical(value):
+    return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
+
+
+def signature(value):
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def atomic_json(path, value):
+    path = Path(path)
+    # A same-directory replacement cannot leave a half-written journal.
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        stream.write(canonical(value))
+    try:
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+@contextmanager
+def exclusive(job):
+    """OS-owned lock: concurrent writers fail; process death releases ownership."""
+    with (Path(job) / ".lock").open("a+b") as stream:
+        stream.seek(0, os.SEEK_END)
+        if not stream.tell():
+            stream.write(b"0")
+            stream.flush()
+        stream.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError("Generator job is already in use.") from None
+        try:
+            yield
+        finally:
+            stream.seek(0)
+            if os.name == "nt":
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def toolchain():
+    # Conservative invalidation, including implicit config reads in existing adapters.
+    files = {}
+    for folder, suffix in (("tools", ".py"), ("config", ".json")):
+        for path in sorted((ROOT / folder).rglob("*" + suffix)):
+            files[path.relative_to(ROOT).as_posix()] = digest(path)
+    return dict(python=platform.python_version(), platform=platform.system(),
+                dependencies={name: version(name) for name in ("numpy", "Pillow", "shapely")},
+                files=files)
+
+
+def tree_hashes(folder):
+    result = {}
+    for path in sorted(Path(folder).rglob("*")):
+        if path.is_symlink():
+            raise ValueError("Symlinks are not supported in generator artifacts.")
+        if path.is_file():
+            result[path.relative_to(folder).as_posix()] = digest(path)
+    return result
+
+
+def snapshot(request_path, job):
+    """Freeze only declared inputs and known elevation dependencies, never a folder."""
+    request_path, job = Path(request_path).resolve(), Path(job)
+    request = read_json(request_path)
+    required = {"schema_version", "id", "name", "input", "manifest"}
+    allowed = required | {"config", "seed", "quality"}
+    if (not isinstance(request, dict) or not required <= request.keys() or
+            request.keys() - allowed or request["schema_version"] != 1):
+        raise ValueError("Unsupported generator request schema/fields.")
+    if (not isinstance(request["id"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", request["id"]) or
+            not isinstance(request["name"], str) or not request["name"].strip()):
+        raise ValueError("Request requires a lowercase id and nonempty name.")
+    if request.get("quality", "blockout") != "blockout":
+        raise ValueError("Only blockout quality is supported in this slice.")
+    seed = request.get("seed", "open-corners-v1")
+    if not isinstance(seed, str) or not seed:
+        raise ValueError("Seed must be a nonempty string.")
+
+    def input_path(key):
+        value = request[key]
+        if not isinstance(value, str) or not value:
+            raise ValueError("Request requires a file path: " + key)
+        path = (request_path.parent / value).resolve()
+        if not path.is_file() or path.stat().st_size > MAX_SOURCE_BYTES:
+            raise ValueError("Missing or oversized cached input: " + key)
+        return path
+
+    layout = input_path("input")
+    manifest = input_path("manifest")
+    source = read_json(manifest)
+    if source.get("source_type") not in ("openstreetmap", "synthetic_map_fixture"):
+        raise ValueError("Cached licensed OSM or synthetic source required.")
+    if source.get("source_type") != "synthetic_map_fixture" and not source.get("elevation"):
+        raise ValueError("Real-area requests require cached elevation; no silent flat fallback.")
+    if source.get("terrain_state"):
+        raise ValueError("Expansion is not supported by this coordinator yet; use terrain-state tools.")
+    for key in ("license", "attribution", "source_url", "origin_lon_lat"):
+        if not source.get(key):
+            raise ValueError("Cached source manifest requires " + key)
+    copies = {"inputs/layout.geojson": layout, "source/manifest.json": manifest}
+    if source.get("elevation"):
+        elevation_path = asset_path(manifest, source["elevation"])
+        copies["source/" + source["elevation"]] = elevation_path
+        elevation = read_json(elevation_path)
+        for tile in elevation["provenance"].get("source_tiles", []):
+            path = asset_path(elevation_path, tile["path"])
+            if digest(path) != tile["sha256"]:
+                raise ValueError("Cached elevation tile hash mismatch.")
+            relative = "source/" + (Path(source["elevation"]).parent / tile["path"]).as_posix()
+            if relative in copies:
+                raise ValueError("Conflicting cached source paths.")
+            copies[relative] = path
+    config = input_path("config") if "config" in request else ROOT / "config/map.json"
+    copies["inputs/map_config.json"] = config
+    if sum(path.stat().st_size for path in copies.values()) > MAX_SOURCE_BYTES:
+        raise ValueError("Cached source snapshot exceeds the 128 MiB slice limit.")
+    data = read_json(layout)
+    features = data.get("features", [])
+    ids = [feature.get("id") for feature in features]
+    if (not features or any(not isinstance(key, str) or not key for key in ids) or
+            len(set(ids)) != len(ids)):
+        raise ValueError("Every source feature requires a unique stable string id.")
+    # Keep original bytes for provenance, but feed adapters canonical feature order.
+    normalized = dict(data, features=sorted(features, key=lambda feature: feature["id"]))
+    for relative, path in copies.items():
+        target = job / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+    atomic_json(job / "inputs/normalized.geojson", normalized)
+    files = {relative: digest(job / relative) for relative in copies}
+    files["inputs/normalized.geojson"] = digest(job / "inputs/normalized.geojson")
+    lock = dict(schema_version=1, kind="MAP_GENERATOR_SOURCE_LOCK", files=files,
+                recipe=dict(id=request["id"], name=request["name"], seed=seed, quality="blockout"),
+                toolchain=toolchain(), network_used=False)
+    atomic_json(job / "source-lock.json", lock)
+    journal = dict(schema_version=1, kind="MAP_GENERATOR_JOB", source_lock_sha256=signature(lock),
+                   status="pending", stages={name: dict(status="pending", attempts=0) for name in STAGES})
+    atomic_json(job / "job.json", journal)
+
+
+def load_job(job):
+    job = Path(job)
+    state = read_json(job / "job.json")
+    lock = read_json(job / "source-lock.json")
+    if (state.get("schema_version") != 1 or state.get("kind") != "MAP_GENERATOR_JOB" or
+            lock.get("kind") != "MAP_GENERATOR_SOURCE_LOCK" or
+            state.get("source_lock_sha256") != signature(lock)):
+        raise ValueError("Invalid or changed generator source lock.")
+    for relative, expected in lock["files"].items():
+        if digest(asset_path(job / "source-lock.json", relative)) != expected:
+            raise ValueError("Locked input changed: " + relative)
+    if lock["toolchain"] != toolchain():
+        raise ValueError("Generator toolchain changed; start a new job revision.")
+    return state, lock
+
+
+def stage_folder(job, state, name):
+    entry = state["stages"][name]
+    if entry["status"] != "succeeded":
+        raise ValueError("Generator stage is not complete: " + name)
+    # Validate paths and hashes before using a checkpoint.
+    for relative, expected in entry["files"].items():
+        if digest(asset_path(Path(job) / "job.json", relative)) != expected:
+            raise ValueError("Completed stage artifact changed: " + relative)
+    folder = (Path(job) / entry["folder"]).resolve()
+    if not folder.is_relative_to(Path(job).resolve()) or tree_hashes(folder) != {
+            Path(key).relative_to(entry["folder"]).as_posix(): value
+            for key, value in entry["files"].items()}:
+        raise ValueError("Completed stage inventory changed: " + name)
+    return folder
+
+
+def validation_report(city_path):
+    city = validate(city_path)
+    data = read_json(asset_path(city_path, city["map"]))
+    return dict(schema_version=1, kind="MAP_GENERATOR_VALIDATION", package_schema=city["schema_version"],
+                python_validation="passed", native_validation="not_run",
+                visual_review="pending", network_used=False,
+                review_required=True, quality="blockout",
+                counts=dict(buildings=len(data["buildings"]), roads=len(data["roads"])),
+                skipped=data.get("skipped", []), source_warnings=data.get("source_warnings", []),
+                terrain=data.get("terrain", {}).get("status", "unavailable"),
+                limitations=["Blockout only; heights and road widths may be inferred.",
+                             "No imagery, AI, sidewalks, props or detailed finish stages.",
+                             "Python validation does not establish native driving or visual quality.",
+                             "No automatic expansion, local selection or redistribution approval."])
+
+
+def execute_stage(name, job, state, lock, output):
+    if name == "layout":
+        layout_run(job / "inputs/normalized.geojson", job / "source/manifest.json", output,
+                   read_json(job / "inputs/map_config.json"))
+    elif name == "package":
+        source = stage_folder(job, state, "layout")
+        recipe = lock["recipe"]
+        package_build(source, output, recipe["id"], recipe["name"])
+        # Preserve raw source bytes as well as the normalized generation input.
+        shutil.copyfile(job / "inputs/layout.geojson", output / "sources/original_layout.geojson")
+        city_path = output / "city.json"
+        city = read_json(city_path)
+        atomic_json(output / "generator.json", dict(
+            schema_version=1, kind="MAP_GENERATOR_BUILD", recipe=recipe,
+            source_lock_sha256=signature(lock), source_files=lock["files"],
+            toolchain=lock["toolchain"], network_used=False,
+            seed_usage="Reserved for future scenery; blockout geometry is not randomized."))
+        for relative in ("generator.json", "sources/original_layout.geojson"):
+            city["files"][relative] = digest(output / relative)
+        atomic_json(city_path, city)
+        from tools.city_coverage import publish
+        publish(city_path)
+        validate(city_path)
+    else:
+        source = stage_folder(job, state, "package")
+        atomic_json(output / "validation.json", validation_report(source / "city.json"))
+
+
+def resume(job):
+    job = Path(job).resolve()
+    with exclusive(job):
+        state, lock = load_job(job)
+        for name in STAGES:
+            if state["stages"][name]["status"] == "succeeded":
+                stage_folder(job, state, name)
+                continue
+            (job / "attempts").mkdir(exist_ok=True)
+            output = Path(tempfile.mkdtemp(prefix=name + "-", dir=job / "attempts"))
+            entry = state["stages"][name]
+            entry.update(status="running", attempts=entry["attempts"] + 1)
+            entry.pop("error", None)
+            state["status"] = "running"
+            atomic_json(job / "job.json", state)
+            try:
+                execute_stage(name, job, state, lock, output)
+                files = tree_hashes(output)
+                entry.update(status="succeeded", folder=output.relative_to(job).as_posix(),
+                             files={(output.relative_to(job) / key).as_posix(): value
+                                    for key, value in files.items()})
+            except (Exception, KeyboardInterrupt) as error:
+                entry.update(status="failed", error=type(error).__name__)
+                state["status"] = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
+                atomic_json(job / "job.json", state)
+                raise
+            atomic_json(job / "job.json", state)
+        state["status"] = "completed_with_review"
+        atomic_json(job / "job.json", state)
+        return state
+
+
+def run(request, job):
+    job = Path(job).resolve()
+    job.mkdir(parents=True, exist_ok=False)
+    # Failed initialization remains available for inspection, never overwritten.
+    with exclusive(job):
+        snapshot(request, job)
+    return resume(job)
+
+
+def copy_package(manifest, output, receipt=None):
+    """Atomic directory handoff for this slice's strict, embedded-glTF profile."""
+    manifest, output = Path(manifest).resolve(), Path(output).resolve()
+    city = validate(manifest)
+    if (output.exists() or output == manifest.parent or
+            output.is_relative_to(manifest.parent) or manifest.parent.is_relative_to(output)):
+        raise ValueError("Package destination must be new and separate from its source.")
+    allowed = {".json", ".geojson", ".gltf", ".md", ".png", ".svg"}
+    for relative in city["files"]:
+        path = asset_path(manifest, relative)
+        if path.suffix.lower() not in allowed:
+            raise ValueError("Unsupported import resource type: " + relative)
+        if path.suffix == ".gltf":
+            gltf = read_json(path)
+            if gltf.get("asset", {}).get("version") != "2.0":
+                raise ValueError("Import requires glTF 2.0.")
+            # This first importer accepts generated embedded scenes only.
+            def restricted(value):
+                if isinstance(value, dict):
+                    extras = value.get("extras", {})
+                    known_extras = (isinstance(extras, dict) and
+                                    set(extras) <= {"inferred", "surface_roles"} and
+                                    ("inferred" not in extras or type(extras["inferred"]) is bool) and
+                                    ("surface_roles" not in extras or
+                                     isinstance(extras["surface_roles"], list) and all(
+                                         isinstance(role, str) for role in extras["surface_roles"])))
+                    return (not known_extras or
+                            any(key in value for key in ("extensions", "extensionsUsed",
+                                                         "extensionsRequired")) or
+                            any(restricted(item) for item in value.values()))
+                return isinstance(value, list) and any(restricted(item) for item in value)
+            if restricted(gltf) or any(
+                    entry.get("uri") and not entry["uri"].startswith("data:")
+                    for entry in gltf.get("buffers", []) + gltf.get("images", [])):
+                raise ValueError("Import requires embedded glTF with only known extras/extensions policy.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=".map-transfer-", dir=output.parent))
+    try:
+        for relative in ("city.json", *city["files"]):
+            target = temporary / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(manifest if relative == "city.json" else asset_path(manifest, relative), target)
+        if receipt is not None:
+            if "generator_validation.json" in city["files"] or (temporary / "generator_validation.json").exists():
+                raise ValueError("Reserved generator validation path.")
+            atomic_json(temporary / "generator_validation.json", receipt)
+            copied = read_json(temporary / "city.json")
+            copied["files"]["generator_validation.json"] = digest(temporary / "generator_validation.json")
+            atomic_json(temporary / "city.json", copied)
+        validate(temporary / "city.json")
+        if output.exists():
+            raise ValueError("Package destination appeared during transfer.")
+        temporary.rename(output)
+    finally:
+        if temporary.exists():
+            shutil.rmtree(temporary)  # Only this call's private staging directory.
+    return output / "city.json"
+
+
+def export(job, output):
+    job = Path(job).resolve()
+    with exclusive(job):
+        state, _ = load_job(job)
+        source = stage_folder(job, state, "package")
+        checked = stage_folder(job, state, "validate")
+        return copy_package(source / "city.json", output, read_json(checked / "validation.json"))
+
+
+def install(manifest, output, root=ROOT):
+    output, root = Path(output).resolve(), Path(root).resolve()
+    if not output.is_relative_to(root / "cities") or output == root / "cities":
+        raise ValueError("Install into a new revision folder under the game's cities/.")
+    return copy_package(manifest, output)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    start = commands.add_parser("run")
+    start.add_argument("--request", type=Path, required=True)
+    start.add_argument("--job", type=Path, required=True)
+    start.add_argument("--output", type=Path, required=True)
+    again = commands.add_parser("resume")
+    again.add_argument("--job", type=Path, required=True)
+    again.add_argument("--output", type=Path, required=True)
+    status = commands.add_parser("status")
+    status.add_argument("--job", type=Path, required=True)
+    transfer = commands.add_parser("install")
+    transfer.add_argument("--package", type=Path, required=True)
+    transfer.add_argument("--output", type=Path, required=True)
+    transfer.add_argument("--game-root", type=Path, default=ROOT)
+    args = parser.parse_args()
+    try:
+        if args.command == "install":
+            print("Installed without changing selection:", install(args.package, args.output, args.game_root))
+        elif args.command == "status":
+            with exclusive(args.job):
+                state, _ = load_job(args.job)
+                print(json.dumps(state, indent=2))
+        else:
+            if Path(args.output).exists():
+                raise ValueError("Export output already exists; use a new destination.")
+            if args.command == "run":
+                run(args.request, args.job)
+            else:
+                resume(args.job)
+            print("Exported blockout; native/visual review pending:", export(args.job, args.output))
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        raise SystemExit(str(error)) from None
+
+
+if __name__ == "__main__":
+    main()

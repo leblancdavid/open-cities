@@ -6,6 +6,11 @@ records unsupported cases; it is not yet worldwide one-click reconstruction.
 Read [FRAMEWORK_ARCHITECTURE.md](FRAMEWORK_ARCHITECTURE.md) for the long-term
 goal and the rules for adding common templates/props.
 
+For the proposed location-to-package coordinator, deterministic replay and
+expansion contracts, and phased automation roadmap, see
+[AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERATION.md).
+That roadmap does not change the current commands or review requirements.
+
 ## Plan and build
 
 ```powershell
@@ -20,6 +25,30 @@ An optional `--godot <console executable>` enables offline export of shared
 parked-car visuals when mapped parking and safe stalls exist. Without it, that
 adapter reports the missing requirement. No runtime generation/network is added.
 The build never changes `city.local.json`.
+
+Every new pipeline build also publishes `detail_coverage` in its manifest:
+a hashed JSON inventory and adjacent `map.svg` with a north-up, 50 m grid.
+`detailed` means a recorded visual override or prop exists, **not complete**;
+`partial` contains details and remaining building blockouts; `blockout` has
+unfinished buildings only; `unassessed` has no supported detail records.
+Mapped open roofs are separately recorded as `source_preserved`, never counted
+as missing enclosed buildings.
+Unassessed includes acquisition buffers and unmapped space, not approved lots.
+Feature IDs, blockout reasons and active report hashes accompany the grid.
+Cells use a fixed local origin, so expansion retains identities when the
+georeference and cell size remain unchanged. Recompute after changing assets:
+this is an inventory, not a manual approval or prop regeneration state.
+Legacy prop schemas are only partially inventoried; absence is not proof of
+missing geometry, and a protected override is not proof of reconstruction.
+
+To inventory an existing package without regenerating any geometry:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_coverage `
+  --city cities\current\city.json --output cities\coverage_candidate
+```
+
+This creates a new data-only candidate and never changes the local selection.
 
 Configuration:
 

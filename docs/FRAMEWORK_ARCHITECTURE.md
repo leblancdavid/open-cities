@@ -8,6 +8,12 @@ three kinds of evidence must remain distinguishable.
 This is a direction and engineering contract, **not a claim that worldwide
 one-click reconstruction is already implemented**.
 
+The [deterministic unattended-generation plan](AUTOMATED_MAP_GENERATION.md)
+defines the target location-to-package workflow, current capability gaps,
+AI/evidence boundaries, reproducibility contracts and phased acceptance gates.
+The target is a separate offline generator exporting portable data-only map
+packages for game import, not a generation workflow inside gameplay.
+
 ## Separation of responsibilities
 
 | Layer | Owns | Does not own |

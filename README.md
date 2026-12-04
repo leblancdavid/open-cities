@@ -17,6 +17,15 @@ types and props belong in shared registries, generators and placement rules,
 not city-specific code. See [agent rules](AGENTS.md) and the
 [framework architecture and roadmap](docs/FRAMEWORK_ARCHITECTURE.md).
 
+[Deterministic unattended-generation plan](docs/AUTOMATED_MAP_GENERATION.md):
+target workflow, current gaps, optional AI assistance and milestones toward
+one-job generation and stable map expansion.
+
+The first [separate generator CLI](docs/MAP_GENERATOR.md) now supports cached
+inputs, resumable blockout jobs, deterministic exports and package installation
+without changing the selected map. Live acquisition and detailed generation
+are not yet connected to this entry point.
+
 The [generic offline pipeline](docs/CITY_PIPELINE.md) now classifies buildings,
 selects bounded templates, preserves previous feature choices/reviewed overrides,
 and runs eligible shared finish stages. It includes simple house/store shells
