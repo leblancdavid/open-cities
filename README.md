@@ -74,6 +74,7 @@ the latest surface/furniture finish with the previous architecture pass.
 [Reusable sidewalks and entrance connections](docs/PEDESTRIAN_CONTINUITY.md).
 [Shared architectural glazing](docs/ARCHITECTURAL_GLAZING.md).
 [Reusable street-name signs and markers](docs/STREET_WAYFINDING.md).
+[Mapped parks/parking, aerial-assisted gap review and scenery previews](docs/CITY_SCENERY.md).
 
 ## Use a real map area
 

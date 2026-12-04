@@ -11,6 +11,7 @@ from shapely.geometry import box, mapping, shape
 
 from tools.reconstruct import read_json, write_json
 from tools.road_metadata import is_control
+from tools.scenery_data import scenery_kind
 
 
 def join_rings(parts):
@@ -79,8 +80,9 @@ def normalize(raw, bbox=None):
     # Relation member ways must not also become filled standalone buildings.
     member_ways = {member["ref"] for element in elements if element["type"] == "relation"
                    and (element.get("tags", {}).get("building")
-                        or element.get("tags", {}).get("natural") == "water"
-                        or element.get("tags", {}).get("waterway") == "riverbank")
+                         or element.get("tags", {}).get("natural") == "water"
+                         or element.get("tags", {}).get("waterway") == "riverbank"
+                         or scenery_kind(element.get("tags", {})))
                    for member in element.get("members", []) if member["type"] == "way"}
     def coords(geometry):
         return [[p["lon"], p["lat"]] for p in geometry]
@@ -92,13 +94,14 @@ def normalize(raw, bbox=None):
                       "osm_version": element.get("version"),
                       "osm_timestamp": element.get("timestamp")}
         water = tags.get("natural") == "water" or tags.get("waterway") == "riverbank"
+        scenery = scenery_kind(tags)
         if kind == "node" and is_control(tags) and "lon" in element and "lat" in element:
             lon, lat = element["lon"], element["lat"]
             if bbox and not (bbox[0] <= lon <= bbox[2] and bbox[1] <= lat <= bbox[3]):
                 continue
             geometry = dict(type="Point", coordinates=[lon, lat])
             properties["source_way_ids"] = sorted(set(memberships.get(element["id"], [])))
-        elif kind == "relation" and (tags.get("building") or water):
+        elif kind == "relation" and (tags.get("building") or water or scenery):
             members = element.get("members", [])
             if any(m["type"] == "way" and not m.get("geometry") for m in members):
                 warnings.append(dict(id=ident, reason="Incomplete multipolygon member geometry; not filled"))
@@ -123,12 +126,12 @@ def normalize(raw, bbox=None):
                 continue
         elif kind == "way" and element.get("geometry"):
             line = coords(element["geometry"])
-            if (tags.get("building") or water) and element["id"] not in member_ways:
+            if (tags.get("building") or water or scenery) and element["id"] not in member_ways:
                 if line[0] != line[-1]:
                     warnings.append(dict(id=ident, reason="Unclosed polygon way"))
                     continue
                 geometry = dict(type="Polygon", coordinates=[line])
-            elif tags.get("highway"):
+            elif tags.get("highway") and not scenery:
                 properties["source_node_ids"] = element.get("nodes", [])
                 if bbox:
                     lines = clip_line(line, bbox)
@@ -145,16 +148,16 @@ def normalize(raw, bbox=None):
                 continue
         else:
             continue
-        if water and bbox:
+        if (water or scenery) and bbox:
             polygon = shape(geometry)
             if not polygon.is_valid:
-                warnings.append(dict(id=ident, reason="Invalid water boundary; not repaired"))
+                warnings.append(dict(id=ident, reason="Invalid area boundary; not repaired"))
                 continue
             clipped = polygon.intersection(box(*bbox))
             if clipped.is_empty or clipped.geom_type not in ("Polygon", "MultiPolygon"):
                 continue
             geometry = mapping(clipped)
-            properties["geometry_note"] = "Water boundary clipped at requested bbox"
+            properties["geometry_note"] = "Area boundary clipped at requested bbox"
         features.append(dict(type="Feature", id=ident, properties=properties, geometry=geometry))
     return dict(type="FeatureCollection", features=features), warnings
 
@@ -176,7 +179,12 @@ def bbox_query(bbox):
             f'node["crossing"]({bounds});node["traffic_sign"]({bounds});'
             f'way["natural"="water"]({bounds});relation["natural"="water"]({bounds});'
             f'way["waterway"="riverbank"]({bounds});'
-            f'relation["waterway"="riverbank"]({bounds}););out meta geom;')
+            f'relation["waterway"="riverbank"]({bounds});'
+            f'nwr["amenity"="parking"]({bounds});'
+            f'nwr["leisure"~"^(park|garden)$"]({bounds});'
+            f'nwr["landuse"~"^(grass|meadow|village_green|forest)$"]({bounds});'
+            f'nwr["natural"~"^(wood|scrub)$"]({bounds});'
+            f'nwr["highway"="pedestrian"]["area"="yes"]({bounds}););out meta geom;')
 
 
 def main():
