@@ -43,7 +43,7 @@ class CityPipelineTests(unittest.TestCase):
         rows = {r["id"]: r for r in self.first["buildings"]}
         for key in ("house", "shop", "apartments", "condos"):
             self.assertEqual(rows["fixture/"+key]["status"], "ready")
-        self.assertEqual(rows["fixture/house"]["variant"], "house_gable")
+        self.assertEqual(rows["fixture/house"]["template"]["roof"], "gable")
         self.assertEqual(rows["fixture/shop"]["template"]["generator"], "lowrise")
         for key in ("fuel", "mall"):
             self.assertEqual(rows["fixture/"+key]["status"], "review_required")
@@ -59,7 +59,7 @@ class CityPipelineTests(unittest.TestCase):
             choices = plan(source, self.arch_profile)
         house = next(r for r in choices["buildings"] if r["id"] == "fixture/house")
         self.assertEqual(house["status"], "ready")
-        self.assertEqual(house["variant"], "house_hip")
+        self.assertEqual(house["template"]["roof"], "hip")
         self.assertEqual(house["observed_roof_shape"], "hipped")
 
     def test_expansion_and_feature_order_preserve_cached_choices(self):
@@ -139,8 +139,9 @@ class CityPipelineTests(unittest.TestCase):
         state = self.folder / "definition_state.json"
         write_json(state, self.first)
         catalog = copy.deepcopy(self.first["registry"])
+        selected = next(r["variant"] for r in self.first["buildings"] if r["id"] == "fixture/house")
         for variant in catalog["archetypes"]["house"]["variants"]:
-            if variant["id"] == "house_gable":
+            if variant["id"] == selected:
                 variant["palette"] = "neutral"
         path = self.folder / "changed_definition.json"
         write_json(path, catalog)
@@ -231,8 +232,9 @@ class CityPipelineTests(unittest.TestCase):
         self.assertEqual(condo["classification_basis"], "previous_manual_override")
         self.assertEqual(condo["variant"], "olive_residential")
         catalog = copy.deepcopy(first["registry"])
+        selected = next(r["variant"] for r in first["buildings"] if r["id"] == "fixture/house")
         catalog["archetypes"]["house"]["variants"] = [
-            v for v in catalog["archetypes"]["house"]["variants"] if v["id"] != "house_gable"]
+            v for v in catalog["archetypes"]["house"]["variants"] if v["id"] != selected]
         registry_path = self.folder / "removed_variant.json"
         write_json(registry_path, catalog)
         unsupported = plan(self.source, self.arch_profile, registry_path, state)

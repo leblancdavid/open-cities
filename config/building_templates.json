@@ -1,13 +1,24 @@
 {
   "schema_version": 1,
   "description": "Generic inferred designs. Classification evidence is separate from template choice; variants are not reconstructions.",
+  "support_capabilities": {
+    "additive_lowrise_facade_relief": {
+      "id": "verified_lowrise_relief_v1",
+      "owner": "tools/city_facade_relief.py",
+      "status": "explicit_offline_adapter",
+      "automatic_pipeline_adapter": "review_required",
+      "limits": ["verified shared low-rise geometry and opening catalog only", "rigid inherited support", "20,000 triangles", "no replacement of existing assets or collision"]
+    }
+  },
   "archetypes": {
     "house": {
       "status": "available",
       "variants": [
         {"id": "house_gable", "generator": "lowrise", "roof": "gable", "layout": "residential"},
         {"id": "house_hip", "generator": "lowrise", "roof": "hip", "layout": "residential"},
-        {"id": "house_flat", "generator": "lowrise", "roof": "flat", "layout": "residential"}
+        {"id": "house_flat", "generator": "lowrise", "roof": "flat", "layout": "residential"},
+        {"id": "house_gable_framed", "generator": "lowrise", "roof": "gable", "layout": "residential", "facade_detail": "framed"},
+        {"id": "house_hip_framed", "generator": "lowrise", "roof": "hip", "layout": "residential", "facade_detail": "framed"}
       ]
     },
     "convenience_store": {
@@ -15,6 +26,7 @@
       "variants": [
         {"id": "compact_shop", "generator": "lowrise", "roof": "flat", "layout": "shop"},
         {"id": "compact_shop_gable", "generator": "lowrise", "roof": "gable", "layout": "shop"},
+        {"id": "compact_shop_framed", "generator": "lowrise", "roof": "flat", "layout": "shop", "facade_detail": "framed"},
         {"id": "heritage_shopfront", "generator": "regularized", "style": "heritage_shopfront"}
       ]
     },
@@ -38,6 +50,7 @@
       "variants": [
         {"id": "compact_shop", "generator": "lowrise", "roof": "flat", "layout": "shop"},
         {"id": "compact_shop_gable", "generator": "lowrise", "roof": "gable", "layout": "shop"},
+        {"id": "compact_shop_framed", "generator": "lowrise", "roof": "flat", "layout": "shop", "facade_detail": "framed"},
         {"id": "heritage_shopfront", "generator": "regularized", "style": "heritage_shopfront"}
       ]
     },

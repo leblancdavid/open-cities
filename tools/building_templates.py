@@ -37,7 +37,8 @@ def lowrise_profiles():
 
 def template_signature(variant):
     """Fingerprint resolved design inputs; bump revision when generator behavior changes."""
-    recipe = dict(variant=variant, generator_revision=2 if variant["generator"] == "lowrise" else 1)
+    recipe = dict(variant=variant, generator_revision=(
+        3 if variant.get("facade_detail") else 2) if variant["generator"] == "lowrise" else 1)
     if variant["generator"] == "lowrise":
         profiles = lowrise_profiles()
         name = variant.get("palette", profiles["defaults"][variant["layout"]])
@@ -75,6 +76,8 @@ def registry(path=ROOT / "config/building_templates.json"):
                     raise ValueError("Invalid low-rise template.")
                 if variant.get("palette", lowrise["defaults"][variant["layout"]]) not in lowrise["palettes"]:
                     raise ValueError("Unknown low-rise palette.")
+                if variant.get("facade_detail") not in (None, "framed"):
+                    raise ValueError("Unknown low-rise facade detail.")
             else:
                 raise ValueError("Unknown template generator.")
     return data
@@ -134,6 +137,8 @@ def levels_for(building, lowrise=False):
 
 def lowrise_build(building, variant, front):
     """One closed rectangular shell plus explicitly separate opaque facade solids."""
+    if variant.get("facade_detail") not in (None, "framed"):
+        raise ValueError("Unknown low-rise facade detail.")
     points = np.asarray(building["footprint"], dtype=float)
     height = float(building["height_m"])
     if points.shape != (4, 3) or not np.isfinite(points).all() or not np.allclose(points[:, 1], 0):
@@ -245,6 +250,33 @@ def lowrise_build(building, variant, front):
                                 float((a+tangent*x+normal*z)[1])] for x, y, z in face]
                 surfaces.append((role+"_"+str(len(surfaces)), list(reversed(transformed)), palette[role], True))
             details.append(dict(side=side, role=role, left=lo, right=hi, bottom=bottom, top=top))
+        if variant.get("facade_detail") == "framed":
+            def relief(kind, lo, hi, bottom, top, depth):
+                # All relief is facade-mounted, bounded and purely visual.
+                for face in box_faces([(lo+hi)/2, (bottom+top)/2, .05+depth/2],
+                                      [hi-lo, top-bottom, depth]):
+                    transformed = [[float((a+tangent*x+normal*z)[0]), float(y),
+                                    float((a+tangent*x+normal*z)[1])] for x, y, z in face]
+                    surfaces.append(("trim_"+str(len(surfaces)), list(reversed(transformed)),
+                                     palette["trim"], True))
+                details.append(dict(side=side, role="trim", kind=kind, left=lo, right=hi,
+                                    bottom=bottom, top=top, projection_m=.05+depth,
+                                    basis="artist_inferred"))
+
+            for opening in openings:
+                if opening["side"] != side or opening["kind"] != "window":
+                    continue
+                u, width = opening["center_u_m"], opening["width_m"]
+                bottom, top = opening["bottom"], opening["top"]
+                relief("sill", u-width/2-.10, u+width/2+.10, bottom-.13, bottom-.04, .10)
+                relief("lintel", u-width/2-.09, u+width/2+.09, top+.04, top+.13, .05)
+                # Leave the shared display kit's lower shop panes entirely unobstructed.
+                if variant["layout"] == "residential":
+                    relief("mullion", u-.025, u+.025, bottom, top, .025)
+                    middle = (bottom+top)/2
+                    relief("transom", u-width/2, u+width/2, middle-.025, middle+.025, .025)
+            for lo, hi in ((.06, .23), (length-.23, length-.06)):
+                relief("corner_trim", lo, hi, .28, eaves-.14, .035)
     report = dict(generator="lowrise", source_center_xz=center.tolist(), height_m=height,
                   levels=levels, levels_basis="mapped" if building.get("properties", {}).get("building:levels") else "inferred",
                   roof=variant["roof"], roof_basis="artist_inferred", layout=variant["layout"],

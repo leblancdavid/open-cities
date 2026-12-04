@@ -73,6 +73,42 @@ cut openings or interiors. Unsupported cases retain source blockouts.
 Hipped roofs include a pyramid form for square footprints. Low-rise facades
 include shallow base courses (split around doors) and roof-edge bands. These are
 inferred visual details, with no added collision, interiors or access claims.
+Additional `house_gable_framed`, `house_hip_framed` and `compact_shop_framed`
+variants use the shared `facade_detail: framed` capability: projecting sills and
+lintels, slim corner trim, and divided residential windows. Shop panes remain
+clear for the existing display kit. Relief is artist-inferred, projects at most
+15 cm and retains the registered `trim` material role. Existing variant recipes
+and signatures are unchanged; previous state pins existing choices rather than
+automatically retrofitting finished buildings.
+
+Synthetic before/after relief review (no city selection or animated clocks):
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_facade_relief_fixture
+& $Godot --path . --rendering-method gl_compatibility --windowed `
+  --resolution 1000x750 --script tests/godot_facade_relief_smoke.gd
+```
+
+Images are written to `work/facade_relief_review/`. This fixture checks native
+glTF loading and visible relief; it is not an in-city drive/terrain validation.
+
+For an explicit additive retrofit of an existing finished package:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_facade_relief `
+  --city cities\current\city.json --output cities\relief_candidate `
+  --all-eligible-lowrise
+```
+
+This standalone adapter verifies shared low-rise triangles, palettes and opening
+catalogs before adding separate trim-only layers at each existing rigid support
+transform. It preserves all inherited files, map/collision, reviewed overrides,
+displays and terrain. Other building families and changed templates are skipped
+with reasons; it never converts them to low-rise shells. The finite budget is
+20,000 triangles. A fresh whole-scene scenery-material audit retains inherited
+assignments and finishes the new `trim` surfaces. This is an explicit offline
+adapter, not automatic terrain-wide facade support. Review/import/drive-test the
+new candidate before selecting it.
 
 Each candidate is geometry-preflighted. Existing visual overrides, including
 reviewed reconstructions, take precedence over inferred generation.
