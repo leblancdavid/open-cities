@@ -79,8 +79,19 @@ def main():
     parser.add_argument("--input", type=Path, help="Cached OSM map XML; disables network")
     parser.add_argument("--relation-input", type=Path, nargs="*", default=[])
     parser.add_argument("--allow-download", action="store_true")
+    parser.add_argument("--skip-elevation", action="store_true",
+                        help="Explicitly retain inferred ground instead of fetching elevation")
+    parser.add_argument("--elevation-origin-m", type=float)
+    parser.add_argument("--terrain-state", type=Path, help="Previous city.json for immutable terrain expansion")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.terrain_state and (args.input or args.skip_elevation):
+        raise ValueError("--terrain-state requires live elevation-aware acquisition")
+    if args.terrain_state:
+        from tools.terrain_elevation import load_city_state
+        old, _ = load_city_state(args.terrain_state)
+        if args.origin_lon_lat != old["origin_lon_lat"]:
+            raise ValueError("Expansion origin differs from terrain state")
     bbox_query(args.bbox)  # Reuse the existing small-area safety limits.
     if args.output.exists() and any(args.output.iterdir()):
         raise SystemExit("Output is nonempty; refusing to overwrite cached data")
@@ -106,6 +117,16 @@ def main():
     layout, warnings = normalize(raw, args.bbox)
     if not layout["features"]:
         raise ValueError("No supported map features")
+    elevation = {}
+    if not args.input and not args.skip_elevation:
+        from tools.terrain_elevation import acquire_for_area
+        acquire_for_area(layout, args.bbox, args.origin_lon_lat,
+                         args.output / "elevation", args.elevation_origin_m, args.terrain_state)
+        elevation = {"elevation": "elevation/elevation.json"}
+        if args.terrain_state:
+            elevation["terrain_state"] = "elevation/previous_support.json"
+    else:
+        warnings.append(dict(id="terrain", reason="Elevation not acquired: offline normalization or explicit --skip-elevation. Ground remains inferred."))
     water_ids = [e["id"] for e in raw["elements"] if e["type"] == "relation"
                  and e.get("tags", {}).get("natural") == "water"]
     args.output.mkdir(parents=True, exist_ok=True)
@@ -119,6 +140,7 @@ def main():
         source_url="https://www.openstreetmap.org/copyright",
         source_urls=[bbox_url, *[f"https://api.openstreetmap.org/api/0.6/relation/{i}/full" for i in water_ids]],
         bbox=args.bbox, origin_lon_lat=args.origin_lon_lat,
+        **elevation,
         normalized_utc=datetime.now(timezone.utc).isoformat(),
         network_used=not bool(args.input),
         raw_sha256=[hashlib.sha256(p).hexdigest() for p in payloads],

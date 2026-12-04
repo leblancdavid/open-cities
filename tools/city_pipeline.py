@@ -71,6 +71,21 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
     if overrides.get("schema_version") != 1 or not isinstance(overrides.get("buildings"), dict):
         raise ValueError("Invalid per-feature overrides.")
     data = read_json(asset_path(city_path, city["map"]))
+    terrain_state = None
+    if data.get("terrain", {}).get("status") == "applied":
+        from tools.terrain_elevation import load_city_state, state_record
+        elevation, support = load_city_state(city_path)
+        terrain_state = state_record(elevation, support)
+    old_terrain = read_json(state_path).get("terrain_state") if state_path else None
+    if old_terrain:
+        if terrain_state is None:
+            raise ValueError("Previous choices require DEM terrain; acquire the expansion with --terrain-state <previous city.json>.")
+        for key in ("origin_lon_lat", "vertical_origin_m", "spacing_m"):
+            if terrain_state[key] != old_terrain[key]:
+                raise ValueError("Terrain expansion reference changed; reuse --terrain-state <previous city.json>.")
+        inherited = elevation.get("inheritance", {}).get("previous_support_sha256")
+        if terrain_state["support_sha256"] != old_terrain["support_sha256"] and inherited != old_terrain["support_sha256"]:
+            raise ValueError("Expansion omitted inherited terrain support; acquire with --terrain-state <previous city.json>.")
     ids = {b["id"] for b in data["buildings"]}
     unknown = set(overrides["buildings"])-ids
     if unknown:
@@ -107,6 +122,8 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
             row["reason"] = "Previous reviewed override is absent; reattach it through the package adapter before generation."
         elif any(name.startswith(re.sub(r"[^A-Za-z0-9_]", "_", b["id"])+"_inferred_") for name in claimed):
             row.update(status="preserved", reason="Source render nodes are already claimed.")
+        elif data.get("terrain", {}).get("status") == "applied":
+            row["reason"] = "Elevation-aware foundation/template adapter requires review; source grounded blockout retained."
         else:
             if override.get("archetype"):
                 row.update(archetype=override["archetype"], classification_basis="manual_override",
@@ -182,7 +199,7 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
         else:
             count += 1
             total += row["triangles"]
-    return dict(schema_version=1, kind="CITY_PIPELINE_PLAN", source_city_sha256=digest(city_path),
+    result = dict(schema_version=1, kind="CITY_PIPELINE_PLAN", source_city_sha256=digest(city_path),
                 source_map_sha256=digest(asset_path(city_path, city["map"])), seed=cfg["seed"],
                 source_georeference=copy.deepcopy(city.get("georeference")),
                 registry=catalog, prop_kits=prop_catalog(), profile=cfg, buildings=decisions, architecture_triangles=total,
@@ -191,6 +208,9 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
                 source_import_skips=copy.deepcopy(data.get("skipped", [])),
                 source_import_warnings=copy.deepcopy(data.get("source_warnings", [])),
                 network_used=False)
+    if terrain_state:
+        result["terrain_state"] = terrain_state
+    return result
 
 
 def copy_package(source_path, destination):
@@ -242,6 +262,16 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
     stages.append(dict(stage="source_geometry",
                        status="review_required" if choices["source_import_skips"] or choices["source_import_warnings"] else "validated",
                        reason="Source importer omissions are retained in choices.json, never hidden by template generation."))
+    terrain_applied = data.get("terrain", {}).get("status") == "applied"
+    stages.append(dict(stage="terrain_elevation", status="review_required",
+                       reason=("DEM terrain/collision retained. Foundation engineering, provider datum and legacy finish adapters require review."
+                               if terrain_applied else "No DEM terrain applied; existing flat/inferred source profile retained.")))
+    blocked_terrain_stages = {"streets", "finish", "vegetation", "mapped_scenery", "occupancy",
+                              "street_life", "water", "bicycle_racks"} if terrain_applied else set()
+    for name in sorted(blocked_terrain_stages):
+        if cfg["stages"].get(name):
+            stages.append(dict(stage=name, status="review_required",
+                               reason="Legacy flat-ground adapter deferred on DEM terrain; inherited assets retained."))
     # Python-only intermediate packages need no Godot imports. Never alter the saved selection.
     with tempfile.TemporaryDirectory(prefix="open_corners_pipeline_") as temp:
         work = Path(temp)
@@ -250,6 +280,8 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
 
         def stage(name, runner):
             nonlocal current, index
+            if name in blocked_terrain_stages:
+                return False
             index += 1
             destination = work / f"{index:02d}_{name}"
             try:
@@ -267,7 +299,7 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
                    for r in ready if r["template"]["generator"] == "regularized"]
         street_claimed = any(any(n == "mapped_roads" or n.startswith("road_") for n in e["original_visual_names"])
                              for e in original["visual_overrides"])
-        road_ids = [r["id"] for r in data["roads"] if not r.get("is_bridge") and
+        road_ids = [r["id"] for r in data["roads"] if not terrain_applied and not r.get("is_bridge") and
                     np.allclose(np.asarray(r["centerline"])[:, 1], .025, atol=.005)]
         architecture_plan = dict(schema_version=1, buildings=regular)
         if cfg["stages"]["streets"] and not street_claimed and road_ids and Path(original["scene"]).suffix == ".gltf":

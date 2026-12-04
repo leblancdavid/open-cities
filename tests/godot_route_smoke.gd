@@ -26,6 +26,9 @@ func _initialize() -> void:
 
 func run() -> void:
 	world = load("res://game/main.tscn").instantiate()
+	var arguments := OS.get_cmdline_user_args()
+	if arguments.size() == 1:
+		world.city_manifest_path = arguments[0]
 	root.add_child(world)
 	await physics_frame
 	await physics_frame

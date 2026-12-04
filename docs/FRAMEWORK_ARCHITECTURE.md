@@ -81,7 +81,10 @@ are not automatically joined to the nearest building without an association rule
 * Automatic, evidence-backed control/entrance/site associations.
 * Stable per-anchor state and incremental regeneration for every prop family.
 * Region-aware climate, vegetation, architecture and road-convention profiles.
-* Terrain/elevation, streaming, reconstruction quality checks and rights review.
+* Extend initial automatic DEM acquisition/at-grade blockouts to reviewed water,
+  structures and detailed building/prop support; integrate with future location
+  selection (see [TERRAIN_ELEVATION.md](TERRAIN_ELEVATION.md)).
+* Streaming, reconstruction quality checks and rights review.
 * Source/geometry change detection, reviewed asset migration and bounded rebuilds.
 * A user-facing location picker and end-to-end acquisition/reconstruction workflow.
 

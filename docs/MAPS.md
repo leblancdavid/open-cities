@@ -173,14 +173,17 @@ To fetch a **fresh** snapshot of this same area into a new cache folder:
 Projection is local equirectangular, with +X east, +Y up, -Z north, meters.
 It is suitable for one small block, **not survey-grade positioning or a global
 city coordinate system**. The editable extent cap is 1,500 m. Large downloads,
-terrain, world origins and streaming need a separate future design.
+world origins and streaming need further design. Authorized live area downloads
+now also acquire cached DEM elevation by default. Land-only at-grade imports can
+use a smoothed terrain surface; see [TERRAIN_ELEVATION.md](TERRAIN_ELEVATION.md)
+for supported cases, expansion settings and review limits.
 
 `height` tags are used where parseable (meters or feet); otherwise
 `building:levels * meters_per_level`, then an editable default. The output records
 which source supplied each height. Width comes from `width`, `lanes`, or road-class
 defaults. Road widths are buffered centerlines, **not surveyed road boundaries**.
-Roofs, flat terrain and wall colors are inferred. Without water, legacy flat-ground
-generation is retained. Water-aware generation cuts the land, adds approach
+Roofs and wall colors are inferred. Without an elevation source, legacy flat-ground
+generation is retained and reported as inferred. Water-aware generation cuts the land, adds approach
 slopes and shared-node junction paving. There are no reconstructed sidewalks,
 traffic lane markings or surveyed slopes. Off-road driving on land is permitted.
 Missing/unsupported buildings stay absent; inspect `map.json.skipped` and source

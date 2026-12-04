@@ -197,8 +197,21 @@ def main():
     parser.add_argument("--http-method", choices=("GET", "POST"), default="GET")
     parser.add_argument("--origin-lon-lat", type=float, nargs=2,
                         help="Explicit stable projection origin (longitude latitude)")
+    parser.add_argument("--skip-elevation", action="store_true",
+                        help="Explicit flat/inferred fallback; live area downloads fetch elevation by default")
+    parser.add_argument("--elevation-origin-m", type=float,
+                        help="Stable vertical offset in meters; reuse on expansion (default: absolute elevations)")
+    parser.add_argument("--terrain-state", type=Path, help="Previous city.json; reuse immutable terrain reference on expansion")
     parser.add_argument("--output", type=Path, required=True, help="New capture folder")
     args = parser.parse_args()
+    if args.terrain_state and (not args.bbox or args.skip_elevation):
+        raise ValueError("--terrain-state requires a live elevation-aware bbox capture")
+    if args.terrain_state:
+        from tools.terrain_elevation import load_city_state
+        old, _ = load_city_state(args.terrain_state)
+        if args.origin_lon_lat and args.origin_lon_lat != old["origin_lon_lat"]:
+            raise ValueError("Expansion origin differs from terrain state")
+        args.origin_lon_lat = old["origin_lon_lat"]
     if args.output.exists() and any(args.output.iterdir()):
         raise SystemExit("Output folder is not empty; refusing to overwrite cached map data")
     if args.bbox:
@@ -231,6 +244,18 @@ def main():
     data, warnings = normalize(raw, args.bbox)
     if not data["features"]:
         raise ValueError("No usable OSM features in response")
+    elevation = {}
+    if args.bbox and not args.skip_elevation:
+        from tools.terrain_elevation import acquire_for_area
+        # Buildings may extend beyond the query bbox: acquire for actual geometry.
+        origin = args.origin_lon_lat or [(args.bbox[0]+args.bbox[2])/2, (args.bbox[1]+args.bbox[3])/2]
+        acquire_for_area(data, args.bbox, origin, args.output / "elevation", args.elevation_origin_m,
+                         args.terrain_state)
+        elevation = {"elevation": "elevation/elevation.json"}
+        if args.terrain_state:
+            elevation["terrain_state"] = "elevation/previous_support.json"
+    else:
+        warnings.append(dict(id="terrain", reason="Elevation not acquired: cached OSM normalization or explicit --skip-elevation. Ground remains inferred."))
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "overpass.json").write_bytes(payload)
     write_json(args.output / "layout.geojson", data)
@@ -241,6 +266,7 @@ def main():
         source_url="https://www.openstreetmap.org/copyright",
         endpoint=args.endpoint if args.bbox else None, query=query, bbox=args.bbox,
         http_method=args.http_method if args.bbox else None,
+        **elevation,
         **({"origin_lon_lat": args.origin_lon_lat or
             [(args.bbox[0]+args.bbox[2])/2, (args.bbox[1]+args.bbox[3])/2]}
            if args.bbox else {}),

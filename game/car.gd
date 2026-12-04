@@ -12,6 +12,7 @@ var hit_building := false
 var hit_barrier := false
 var reset_count := 0
 var last_reset_reason := ""
+var fall_reset_y := -10.0
 var visual: Node3D
 const CarVisual = preload("res://game/car_visual.gd")
 
@@ -78,5 +79,5 @@ func _physics_process(delta: float) -> void:
 			hit_barrier = true
 			speed *= 0.8
 	visual.update_motion(speed, steering, throttle, delta)
-	if global_position.y < -10:
+	if global_position.y < fall_reset_y:
 		reset_car("fall")

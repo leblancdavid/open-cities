@@ -32,6 +32,17 @@ Configuration:
 * `--overrides`: explicit feature reservations or inferred design selections.
 * `--state`: previous generated `choices.json`, preserving building choices.
 
+Area acquisition now fetches smoothed DEM support for at-grade maps;
+see [TERRAIN_ELEVATION.md](TERRAIN_ELEVATION.md). On those packages this finish
+pipeline preserves the grounded source blockouts and defers legacy flat-ground
+template/placement adapters with explicit review records. It does not itself
+download or infer terrain.
+Water-aware imports can preserve inherited inferred water/bridge profiles while
+conforming surrounding land. Finished-map migration uses `tools.city_elevation`.
+For expansion, acquire with `--terrain-state <previous city.json>` and continue
+with terrain-aware pipeline `--state` choices. Planning rejects missing terrain,
+changed references or omitted inherited support instead of flattening the map.
+
 ## Classification and templates
 
 Mapped tags are recorded as evidence, separately from inferred template choices.
@@ -145,8 +156,9 @@ not verified country-specific traffic rules.
   `review_required` flag and `review_queue` consolidate unsupported/deferred
   buildings, adapter failures and removed feature IDs. Source-import warnings
   also flag the source-geometry stage for review.
-* No source downloads, image reconstruction, access validation, navmesh,
-  worldwide terrain or location-picker workflow is implied.
+* No source downloads within this finish pipeline, image reconstruction, access
+  validation, navmesh, complete worldwide terrain or location-picker workflow
+  is implied. Offline acquisition has initial DEM support with explicit limits.
 
 ## Synthetic capability fixture
 

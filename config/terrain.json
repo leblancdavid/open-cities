@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "capability": "smoothed_dem_at_grade_blockout",
+  "status": "available_with_review_limits",
+  "provider": "aws_terrarium",
+  "zoom": 12,
+  "spacing_m": 12,
+  "smoothing_sigma_m": 18,
+  "buffer_m": 100,
+  "vertical_origin_m": 0,
+  "maximum_tiles": 16,
+  "maximum_grid_samples": 90000,
+  "maximum_building_relief_m": 3,
+  "inherited_capability": {
+    "id": "inherited_constrained_dem_v1",
+    "owner": "tools/city_elevation.py",
+    "source_adapter": "tools/map_layout.py",
+    "expansion_policy": "immutable_overlapping_source_and_support",
+    "water_policy": "preserve_inferred_water_bridge_and_approach_profiles",
+    "architecture_policy": "rigid_support_patches",
+    "status": "available_with_review_limits"
+  },
+  "review_required": [
+    "water levels and river banks",
+    "bridge and tunnel elevation",
+    "legacy flat-ground finish and prop adapters",
+    "provider vertical datum varies with upstream source",
+    "source updates and reviewed terrain migration"
+  ]
+}

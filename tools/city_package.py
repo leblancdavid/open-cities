@@ -218,6 +218,21 @@ def build(source, output, city_id, name, overrides=()):
     for name_in in ("source_manifest.json", "source_layout.geojson", "source_hashes.json", "enrichment_targets.json"):
         if (source / name_in).is_file():
             copies["sources/" + name_in] = source / name_in
+    if map_data.get("terrain", {}).get("status") == "applied":
+        elevation_path = asset_path(source / "map.json", map_data["terrain"]["source"])
+        elevation = read_json(elevation_path)
+        copies["elevation/elevation.json"] = elevation_path
+        for tile in elevation["provenance"].get("source_tiles", []):
+            path = asset_path(elevation_path, tile["path"])
+            if digest(path) != tile["sha256"]:
+                raise ValueError("Cached elevation tile hash mismatch")
+            copies["elevation/"+tile["path"]] = path
+            copies["sources/elevation/"+tile["path"]] = path
+        # Keep the source manifest's elevation path usable from its archived folder.
+        copies["sources/elevation/elevation.json"] = elevation_path
+        if (elevation_path.parent/"previous_support.json").is_file():
+            copies["elevation/previous_support.json"] = elevation_path.parent/"previous_support.json"
+            copies["sources/elevation/previous_support.json"] = elevation_path.parent/"previous_support.json"
     visual = []
     for index, manifest in enumerate(overrides):
         manifest = Path(manifest)

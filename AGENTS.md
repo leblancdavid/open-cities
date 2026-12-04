@@ -39,6 +39,11 @@ changes. Reno is a private test input, **not** the framework's architecture.
   stay a blockout or existing override, with an actionable review record.
 * Build new packages, not in-place edits. Do not select a candidate before
   validation/review. Gameplay must not run generation, inference or network jobs.
+* Include elevation in new area acquisitions. For expansion, pass the prior
+  city's `--terrain-state` to the acquisition adapter and reuse terrain-aware
+  pipeline choices. Preserve overlapping support, origin and processing settings;
+  never silently regress an elevation-aware map to flat ground. See
+  `docs/TERRAIN_ELEVATION.md` for inherited-map migration and water/bridge limits.
 
 ## Props and placement
 

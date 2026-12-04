@@ -152,7 +152,40 @@ def coordinates(geometry):
     return list(walk(value))
 
 
-def build_layout(data, manifest, cfg):
+def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
+    if elevation is not None:
+        from tools.terrain_elevation import apply
+        if (terrain_state and terrain_state.get("processing", {}).get("conformance")) or any(f.get("properties", {}).get("natural") == "water"
+                                or f.get("properties", {}).get("waterway") == "riverbank" for f in data["features"]):
+            from tools.terrain_conform import conform_map, lift, split_triangle, support_field
+            from tools.terrain_elevation import SupportGrid
+            surfaces, report = build_layout(data, manifest, cfg)
+            if "ground_collision_faces" not in report:
+                # Reuse the existing land-only drape to establish explicit
+                # triangle collision before applying an inherited support field.
+                flat = dict(elevation)
+                flat["heights_m"] = [[elevation["vertical_origin_m"]]*len(row) for row in elevation["heights_m"]]
+                _, explicit = apply(surfaces, report, flat)
+                surfaces, report = build_layout(data, manifest, cfg)
+                report["ground_collision_faces"] = explicit["ground_collision_faces"]
+                report["road_collision_faces"] = explicit["road_collision_faces"]
+                report["bridge_collision_faces"] = []
+                report["bridge_rails"] = []
+            constrained = support_field(report, elevation, previous=terrain_state)
+            field = SupportGrid(constrained)
+            output = []
+            for name, points, color, solid in surfaces:
+                for indices in ([0, 1, 2], [0, 2, 3]) if len(points) == 4 else ([0, 1, 2],):
+                    for tri in split_triangle([points[i] for i in indices], field):
+                        output.append((name, [lift(p[:3], field) for p in tri], color, solid))
+            report = conform_map(report, field)
+            report["terrain"] = dict(status="applied", capability="inherited_constrained_dem_v1",
+                                     source="elevation/elevation.json", support_grid=constrained,
+                                     processing=constrained["processing"], provenance=elevation["provenance"],
+                                     review_required=["Water/bridge profiles and support pads remain inferred"])
+            return output, report
+        surfaces, report = build_layout(data, manifest, cfg)
+        return apply(surfaces, report, elevation)
     if data.get("type") != "FeatureCollection" or data.get("crs"):
         raise ValueError("Use RFC 7946 WGS84 GeoJSON FeatureCollection, without a custom CRS")
     if manifest.get("source_type") not in ("openstreetmap", "synthetic_map_fixture"):
@@ -322,9 +355,34 @@ def build_layout(data, manifest, cfg):
 
 def run(input_path, manifest_path, output, cfg):
     input_path, manifest_path, output = map(Path, (input_path, manifest_path, output))
+    manifest = read_json(manifest_path)
+    elevation_path = None
+    elevation = None
+    if manifest.get("elevation"):
+        from tools.city_package import asset_path
+        from tools.terrain_elevation import SupportGrid
+        elevation_path = asset_path(manifest_path, manifest["elevation"])
+        elevation = read_json(elevation_path)
+        SupportGrid(elevation)
+        for tile in elevation["provenance"].get("source_tiles", []):
+            path = asset_path(elevation_path, tile["path"])
+            if hashlib.sha256(path.read_bytes()).hexdigest() != tile["sha256"]:
+                raise ValueError("Cached elevation tile hash mismatch: "+tile["path"])
+        if output.exists() and any(output.iterdir()):
+            raise ValueError("Elevation import requires a new/empty output folder")
     # Validate all geometry before replacing any generated asset.
-    surfaces, report = build_layout(read_json(input_path), read_json(manifest_path), cfg)
-    report["source_warnings"] = read_json(manifest_path).get("normalization_warnings", [])
+    if manifest.get("terrain_state") and elevation is None:
+        raise ValueError("Terrain expansion state requires an elevation source")
+    terrain_state = read_json(asset_path(manifest_path, manifest["terrain_state"])) if manifest.get("terrain_state") else None
+    if terrain_state and elevation.get("inheritance"):
+        import json
+        expected = elevation["inheritance"]["previous_support_sha256"]
+        if hashlib.sha256(json.dumps(terrain_state, sort_keys=True).encode()).hexdigest() != expected:
+            raise ValueError("Inherited terrain support hash mismatch")
+    surfaces, report = build_layout(read_json(input_path), manifest, cfg, elevation=elevation, terrain_state=terrain_state)
+    report["source_warnings"] = manifest.get("normalization_warnings", [])
+    if elevation is None:
+        report["terrain"] = dict(status="unavailable", review_required=["No elevation source; ground/profile inferred"])
     output.mkdir(parents=True, exist_ok=True)
     batches = ({"road_": "mapped_roads", "inferred_land_": "inferred_land",
                 "mapped_water_": "mapped_water", "inferred_bank_": "inferred_banks",
@@ -332,13 +390,28 @@ def run(input_path, manifest_path, output, cfg):
                 "bridge_": "inferred_bridge_rails", "inferred_junction_": "mapped_roads",
                 "reference_route_arrow_": "reference_route_markings"}
                if report.get("schema_version", 2) >= 3 else None)
+    if report.get("terrain", {}).get("status") == "applied":
+        batches = {"elevation_ground_": "elevation_ground", "road_": "mapped_roads"}
     export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches)
     write_json(output / "map.json", report)
     shutil.copyfile(manifest_path, output / "source_manifest.json")
     shutil.copyfile(input_path, output / "source_layout.geojson")
-    write_json(output / "source_hashes.json", {
+    hashes = {
         input_path.name: hashlib.sha256(input_path.read_bytes()).hexdigest(),
-        manifest_path.name: hashlib.sha256(manifest_path.read_bytes()).hexdigest()})
+        manifest_path.name: hashlib.sha256(manifest_path.read_bytes()).hexdigest()}
+    if elevation_path:
+        folder = output / "elevation"
+        folder.mkdir()
+        shutil.copyfile(elevation_path, folder / "elevation.json")
+        hashes["elevation/elevation.json"] = hashlib.sha256(elevation_path.read_bytes()).hexdigest()
+        for tile in elevation["provenance"].get("source_tiles", []):
+            shutil.copyfile(asset_path(elevation_path, tile["path"]), folder / tile["path"])
+            hashes["elevation/"+tile["path"]] = tile["sha256"]
+        (folder / "ATTRIBUTION.md").write_text(elevation["provenance"]["attribution"]+"\n", encoding="utf-8")
+        if terrain_state:
+            write_json(folder / "previous_support.json", terrain_state)
+            hashes["elevation/previous_support.json"] = hashlib.sha256((folder/"previous_support.json").read_bytes()).hexdigest()
+    write_json(output / "source_hashes.json", hashes)
     write_json(output / "enrichment_targets.json", dict(
         status="NO_MAPILLARY_IMAGES_REQUESTED_OR_USED",
         georeference=report["georeference"],

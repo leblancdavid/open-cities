@@ -1,0 +1,211 @@
+# Location-aware terrain elevation
+
+## Required behavior
+
+When a user selects a location for map generation, the offline acquisition
+workflow should also acquire licensed elevation data for that area, including a
+buffer for terrain sampling and smoothing. A separate user-supplied elevation
+file must not be required for the normal workflow.
+
+The goal is plausible regional relief and road grades, not survey accuracy.
+Configurable smoothing and mesh simplification are acceptable, but must preserve
+meaningful hills, valleys and overall elevation differences. Do not replace
+real relief with arbitrary procedural hills or silently flatten a hilly area.
+
+## Shared pipeline contract
+
+* Acquire and cache elevation alongside map sources, before geometry generation.
+  Use provider adapters with explicit coverage, resolution, licensing and
+  attribution; no single provider is assumed to cover every location.
+* Keep source samples distinct from the smoothed/generated surface. Record
+  provider, acquisition bounds, resolution, units, horizontal/vertical reference,
+  source hashes, missing-data coverage and processing settings in provenance.
+* Transform map features and elevation into the same local coordinate system.
+  Store a consistent vertical origin so expansion does not independently
+  renormalize neighboring areas.
+* Make smoothing deterministic, configurable in meters and aware of missing
+  samples. Process buffered data and preserve inherited terrain/settings at
+  expansion boundaries; do not smooth each map tile independently.
+* Use a shared support-surface contract for terrain, road geometry, building
+  foundations, vegetation, props, spawn/reset positions and collision. Rendered
+  ground and collision must agree.
+* Fit connected road grades without simply projecting bridges or tunnels onto
+  bare-earth terrain. Elevation data does not establish bridge clearance, tunnel
+  depth, water level, legal access or engineered retaining structures.
+* Keep buildings upright with supported bases/foundations. Unsupported slopes
+  or foundation cases should remain explicit review items, not floating meshes.
+* Preserve reviewed assets and placements. Elevation adoption is a new candidate
+  package build, not an automatic deformation of an existing reviewed package.
+* Missing coverage, incompatible vertical references and unsupported structures
+  must appear in build reports. A flat fallback must be explicitly labeled and
+  require review, never reported as successful elevation-aware generation.
+* Finish all acquisition and processing offline. Gameplay loads generated data
+  only and must not download terrain or run generation.
+
+## Implementation and verification status
+
+**Implemented for at-grade blockouts and constrained inherited-map migration.** Both `tools.fetch_osm` and
+`tools.fetch_osm_xml` now acquire elevation by default on authorized live area
+downloads. The location-picker UI remains unimplemented; its future backend can
+use these acquisition adapters. Cached OSM normalization remains network-free.
+
+The initial provider is the public AWS Terrain Tiles Terrarium dataset
+([registry](https://registry.opendata.aws/terrain-tiles/)). No API key is needed.
+Raw RGB elevation tiles, hashes, attribution, unsmoothed grid samples and the
+smoothed support grid are cached. Provider coverage/data errors fail explicitly;
+there is no automatic silent flat fallback or retry loop.
+
+`config/terrain.json` registers the capability, budgets and review limits.
+Defaults: zoom 12 (nominal pixel resolution varies with latitude and upstream
+data), 12 m mesh spacing, 18 m Gaussian smoothing sigma, 100 m acquisition
+buffer. Smoothing runs across a tile mosaic with a full kernel halo, not
+independently per tile. Quantization precision is not survey accuracy.
+
+`tools.map_layout` automatically reads the acquisition manifest's `elevation`
+path. Ground and road surfaces share piecewise-planar interpolation and triangle
+collision. Roads are clipped against terrain triangles, so surfaces and support
+agree between grid vertices too. Junction overlaps use the same height function.
+Building shells stay upright with a level base just below the lowest supporting
+terrain, burying lower walls rather than floating; this is a coarse blockout,
+not a foundation reconstruction. Relief above the configured foundation limit
+fails with a feature ID. Spawn, control-node heights, overview, shadows and
+fall-reset thresholds account for elevation, including below-sea-level maps.
+
+### Usage
+
+Use the existing documented small-area acquisition command with
+`--allow-download`; elevation is included without another flag. Then:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_layout `
+  --input work\area_capture\layout.geojson `
+  --manifest work\area_capture\manifest.json --output work\area_terrain
+.\.venv\Scripts\python.exe -m tools.city_package build `
+  --input work\area_terrain --output cities\area_terrain --id area_terrain --name "Area terrain"
+```
+
+Choose new capture/layout/package folders. Nothing selects the result or changes
+an existing reviewed package. `--skip-elevation` on either downloader explicitly
+opts into inferred/flat ground and records a warning. Downloads remain opt-in;
+no runtime network or terrain processing is added.
+
+For expansion, reuse `--origin-lon-lat` and `--elevation-origin-m`, and retain
+the same terrain profile and source versions. The default vertical offset is
+zero (absolute provider elevations), not a fresh per-bbox minimum. Same-origin
+grid anchors and buffered smoothing preserve overlapping support from unchanged
+source tiles. Migration across provider updates or changes to reviewed terrain
+still requires review; this is not automatic reviewed-asset deformation.
+
+### Explicit limits
+
+* Water-aware imports retain inferred water, bank and supported bridge/approach
+  profiles on protected support patches. Surrounding land receives DEM relief;
+  water depth and bridge elevations are **not** reconstructed from DEM samples.
+  Other unsupported grade-separated roads/tunnels retain explicit skip records.
+* Road grades above 25% are flagged for engineering review, not silently flattened.
+* Legacy building-template and finish/vegetation/prop placement adapters are
+  deferred by `tools.city_pipeline` on DEM maps. Grounded source blockouts and
+  inherited overrides are preserved, with review records. A successful pipeline
+  build is not a claim of elevation-aware detailed prop support.
+* Provider vertical references vary with upstream source. Do not mix datasets
+  or treat inferred water/structure elevations as compatible without review.
+* Existing local-projection, extent and acquisition safety limits remain.
+  Streaming, worldwide provider failover and a location-picker UI are not added.
+
+### Verification
+
+`tests/test_terrain_elevation.py` covers decoding, missing samples, smoothing,
+coverage/origin validation, terrain/road collision agreement, foundation support,
+source packaging, feature reordering, expansion and finish-stage preservation.
+`tests/godot_terrain_smoke.gd` takes an explicit synthetic city manifest after
+`--`, without changing local selection. It checks batched import, mesh collision,
+terrain-relative shadow bounds, grounded uphill/downhill driving over triangle
+seams and reset behavior on a below-sea-level fixture.
+
+Initial verification: 404 Python tests passed; Godot 4.6.3 native import and the
+terrain driving smoke passed with zero failures. A bounded live AWS tile fetch
+also decoded and cached successfully. Frozen flat/sloped fixture captures from
+identical cameras were reviewed using `tests/godot_terrain_capture.gd`; roads
+follow the surface without visible gaps and buildings remain upright/supported.
+Those initial fixture checks did not verify real-city river/bridge driving or
+detailed terrain-aware prop placement; inherited-map checks below extend that.
+
+## Applying elevation to an inherited finished map
+
+`tools.city_elevation` builds a **new** city package from a finished package:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_elevation `
+  --city cities\previous_finished\city.json --output cities\terrain_candidate `
+  --allow-download
+```
+
+For offline replay use `--elevation <cached elevation.json>` instead of allowing
+downloads. Source assets, materials and reports remain byte-identical in the
+new package. Active geometry/map files are added under `terrain/`, with new
+manifest references. The source package and local selection are not changed.
+Only a validated candidate is published; selection is a separate review step.
+
+The reusable `inherited_constrained_dem_v1` capability is registered in
+`config/terrain.json`. It uses a shared constrained support grid:
+
+* Building footprints and reviewed visual bounds establish level support patches.
+  Connected patches merge deterministically, preserving upright geometry and
+  frontages rather than bending reviewed architecture.
+* Water, bank and bridge/approach neighborhoods retain the inherited relative
+  profiles. Connected building patches can therefore retain the old grade too.
+  This deliberately smooths/limits DEM relief in heavily reviewed areas.
+* Outside those constraints, smoothed DEM relief drives ground, road collision,
+  paving and broad scenery batches. Triangle splitting follows the grid cells
+  and diagonals, keeping existing horizontal footprints and interpolated UVs.
+* Small standalone props translate rigidly; broad batches drape. This is an
+  approximate visual migration, not engineered foundations or verified tire/
+  planting support. Existing lights/animation settings are preserved.
+* Archived legacy placement reports remain **baseline provenance**, not new
+  support surveys. Automatic legacy flat-ground placement stays deferred.
+* Embedded-buffer, single-primitive, translation-only scene geometry is supported.
+  Unsupported transforms, geometry attributes and resource dependencies fail
+  rather than silently discarding reviewed content.
+
+Migration records a compact local vertical reference in `source_elevation.json`;
+that reference is persistent, not recomputed for each expansion. Bounds, input
+hashes, source tiles, support settings and review limits travel with the package.
+
+## Expansion must inherit terrain state
+
+Pass `--terrain-state <previous city.json>` on either live acquisition adapter.
+The Overpass adapter automatically adopts the old horizontal origin; the XML
+adapter verifies the explicitly supplied origin. Both reuse the previous vertical
+reference, grid spacing and smoothing profile, reject changed overlapping source
+tiles, and archive `previous_support.json`. Existing samples/support stay fixed.
+The importer automatically consumes this state, including for water-aware maps.
+Conflicting new building/water constraints require review instead of moving
+existing support.
+
+Continue to pass the prior pipeline choices to the finish pipeline with `--state`.
+A migrated finished package's `pipeline` report points to
+`terrain/expansion_choices.json`; terrain-aware choices record the support hash
+and reference. Planning rejects a flat expansion, changed terrain reference or
+missing inherited support. New independent locations still acquire their own
+terrain; they must not inherit an unrelated city's origin.
+
+Synthetic regression tests in `tests/test_city_elevation.py` cover protected
+water/bridge profiles, rigid patches, reordering, immutable expansion, exact
+triangle support/UV interpolation, source preservation and flat-regression
+rejection. `tests/godot_city_elevation_smoke.gd` verifies graded driving using an
+explicit candidate manifest; `tests/godot_city_elevation_capture.gd` accepts a
+package-independent camera plan and freezes foliage, signals and water clocks
+for matched-camera comparisons. Neither changes selection.
+
+Inherited-map verification (2026-12-04): 82 targeted terrain/map/package/pipeline
+tests passed. A native 705.63 m reference loop traversed all four bridge sections
+with zero airborne/off-road frames or contacts/resets (0.863 m maximum lateral
+error). A separate graded-road test drove 25 m in both directions, following
+roughly 1.4–1.5 m of vertical relief. Matched, frozen street/overview captures
+retained the reviewed architecture, materials and scenery.
+
+The latest full Python run passed 417 of 418 tests; the remaining failure was an
+unrelated material-catalog count assertion (38 entries versus an expected 26).
+Native runs also reported missing shared car-detail textures in both the source
+and terrain candidate. These baseline material issues were not fixed or hidden
+by terrain migration.

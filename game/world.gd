@@ -49,6 +49,7 @@ func _ready() -> void:
 	build_collision()
 	setup_environment()
 	car = load("res://game/car.gd").new()
+	car.fall_reset_y = float(map_data.get("fall_reset_y", -10))
 	car.position = vec(map_data.spawn)
 	car.rotation.y = float(map_data.spawn_yaw)
 	add_child(car)
@@ -118,7 +119,8 @@ func build_collision() -> void:
 			rail_shape.shape = hull
 			rails.add_child(rail_shape)
 		add_child(rails)
-		build_water_reset()
+		if map_data.has("water"):
+			build_water_reset()
 	else:
 		build_flat_ground(ground)
 	build_building_collision()
@@ -233,8 +235,11 @@ func configure_city_shadows(sun: DirectionalLight3D) -> void:
 	# or current observer. Include negative river/bank elevations.
 	var low := minf(0, float(map_data.get("water", {}).get("surface_y", 0)))
 	var high := maxf(0, float(map_data.get("height_m", 0)))
+	if map_data.has("terrain_height_range"):
+		low = float(map_data.terrain_height_range[0])
+		high = float(map_data.terrain_height_range[1])
 	for building: Dictionary in map_data.get("buildings", []):
-		var base := 0.0
+		var base := float(building.footprint[0][1])
 		for point: Array in building.footprint:
 			base = maxf(base, float(point[1]))
 			low = minf(low, float(point[1]))
