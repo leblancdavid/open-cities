@@ -6,15 +6,18 @@ var lenses: Dictionary = {}
 var last_state := ""
 const DARK := {"red": Color("#511511"), "amber": Color("#594115"), "green": Color("#123c2a")}
 const BRIGHT := {"red": Color("#ff4932"), "amber": Color("#ffc04a"), "green": Color("#51e096")}
+const GREEN_SECONDS := 14.0
+const AMBER_SECONDS := 3.0
+const CLEARANCE_SECONDS := 2.0
+const PHASE_SECONDS := GREEN_SECONDS+AMBER_SECONDS+CLEARANCE_SECONDS
+const CYCLE_SECONDS := PHASE_SECONDS*2.0
 
 
 static func state_at(seconds: float, direction_axis: int) -> String:
-	var time := fposmod(seconds, 38.0)
-	if direction_axis == 1:
-		time = fposmod(time-19.0, 38.0)
-	if time < 14:
+	var time := fposmod(seconds-direction_axis*PHASE_SECONDS, CYCLE_SECONDS)
+	if time < GREEN_SECONDS:
 		return "green"
-	if time < 17:
+	if time < GREEN_SECONDS+AMBER_SECONDS:
 		return "amber"
 	return "red"
 
@@ -29,7 +32,8 @@ func configure(model: Node3D, direction_axis: int) -> void:
 					mat = mat.duplicate()
 					mesh.material_override = mat
 					lenses[role] = mat
-	update_lenses(0)
+	# Newly loaded heads must join the current phase, not flash startup green.
+	update_lenses(Time.get_ticks_msec()/1000.0)
 
 
 func update_lenses(seconds: float) -> void:

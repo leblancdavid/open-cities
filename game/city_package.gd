@@ -105,6 +105,20 @@ static func valid_presentation(profile: Variant) -> bool:
 			return false
 	if profile.has("architectural_glazing") and not valid_glazing(profile.architectural_glazing):
 		return false
+	if profile.has("landscape"):
+		var spec: Variant = profile.landscape
+		if not spec is Dictionary or spec.get("schema_version") != 1:
+			return false
+		if not spec.get("shoreline") is String or str(spec.shoreline).get_extension() != "png":
+			return false
+		var bounds: Variant = spec.get("water_bounds")
+		if not bounds is Array or bounds.size() != 4:
+			return false
+		for value: Variant in bounds:
+			if not (value is int or value is float) or not is_finite(float(value)):
+				return false
+		if bounds[2] <= 0 or bounds[3] <= 0:
+			return false
 	return true
 
 
@@ -177,6 +191,9 @@ static func read_package(path: String) -> Dictionary:
 		var profile: Variant = JSON.parse_string(FileAccess.get_file_as_string(asset_path(path, data.presentation)))
 		if not valid_presentation(profile):
 			return {"error": "Invalid/unsupported presentation profile."}
+		if profile.has("landscape") and (asset_path(path, profile.landscape.shoreline).is_empty()
+				or not profile.landscape.shoreline in data.files):
+			return {"error": "Landscape shoreline requires a safe hashed asset."}
 	# Check external glTF dependencies too, not just the top-level scene.
 	for relative: String in data.files:
 		if relative.get_extension() != "gltf":

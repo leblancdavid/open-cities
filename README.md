@@ -61,16 +61,26 @@ to fill the window at any aspect ratio.
 **Current local art pass:** five more buildings and First Street sidewalks,
 curbs, frontage paving and lane/crosswalk markings, now with tuned daylight,
 procedural surface materials and a small street-furniture kit. Normal local play
-selects `cities/reno_building_life_v3/`, with map-backed intersection markings,
+selects `cities/reno_occupied_scenery_v3/`, with map-backed intersection markings,
 traffic controls, varied planter trees, flowers and gentle foliage wind;
 earlier packages remain fallbacks.
 Recent passes add contrasting historic retail, a framed office tower and
 paired-window apartments, retaining the newer traffic-signal additions.
 [Architectural variety and verification](docs/ARCHITECTURE_VARIETY.md).
-The latest detail layer adds varied window shades, entrance canopies, door
+The building-life layer adds varied window shades, entrance canopies, door
 fittings, small signs and low rooftop equipment across nine buildings.
 [Building-life details and checks](docs/BUILDING_LIFE.md).
-**F6** compares all visuals, **F7** inspects, **F8** cycles views, **F9** compares
+The grounding pass connects three entrances to their streets and adds low grass,
+shrubs, stones and ground-cover strips along eligible riverbanks.
+[Entrance grounding and riverfront checks](docs/RIVERFRONT_GROUNDING.md).
+Sign lettering and on-screen text now use bundled, open-licensed Barlow fonts.
+[Typography and verification](docs/TYPOGRAPHY.md).
+The scenery pass adds mapped parks/parking, 22 more trees, gently flowing river
+shading and an artist-inferred distant ridge backdrop, retaining the typography.
+Five parked compact cars occupy suitable striped lots, and 22 park trees now
+have varied silhouettes, palettes and less uniform positions.
+**F6** compares all visuals, **F7** toggles driving / building inspection,
+**N** advances to the next preset building camera, and **F9** compares
 the latest surface/furniture finish with the previous architecture pass.
 [Design pass and reusable tools](docs/CITY_DESIGN.md).
 [Surface/furniture finish](docs/CITY_FINISH.md).
@@ -81,6 +91,8 @@ the latest surface/furniture finish with the previous architecture pass.
 [Shared architectural glazing](docs/ARCHITECTURAL_GLAZING.md).
 [Reusable street-name signs and markers](docs/STREET_WAYFINDING.md).
 [Mapped parks/parking, aerial-assisted gap review and scenery previews](docs/CITY_SCENERY.md).
+[Mapped-space completion, river shading and distant ridges](docs/LANDSCAPE_PRESENTATION.md).
+[Parked cars and varied park-tree placement](docs/SCENERY_OCCUPANCY.md).
 
 ## Use a real map area
 

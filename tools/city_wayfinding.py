@@ -14,7 +14,7 @@ from tools.city_finish import existing_prop_footprints, gltf_triangles, walking_
 from tools.city_package import asset_path, bounded_number, digest, validate, vector
 from tools.city_pedestrian import entrance, horizontal_area
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
-from tools.sign_lettering import street_label, text_faces, text_width, validate_label
+from tools.sign_lettering import FONT_CREDIT, FONT_LICENSE_PATH, street_label, text_faces, text_width, validate_label
 from tools.street_network import select_junction
 from tools.visual_primitives import box_faces
 
@@ -50,7 +50,7 @@ def board_footprint(position, tangent, width, thickness=0.08):
                      (width/2, thickness/2), (-width/2, thickness/2)]])
 
 
-def signage_geometry(item, cfg):
+def signage_geometry(item, cfg, maximum_letter_widths=None):
     """Local meshes preserve millimetre letters under Godot mesh compression."""
     surfaces = []
 
@@ -70,7 +70,8 @@ def signage_geometry(item, cfg):
         width = board_width(label, cfg)
         box([0, y, 0], [width+0.06, height, 0.055], "border", tangent, normal)
         box([0, y, 0], [width, height-0.06, 0.065], role, tangent, normal)
-        letters = text_faces(label, cfg["letter_height_m"], y, 0.039)
+        limit = (maximum_letter_widths or {}).get(label, width-0.12)
+        letters = text_faces(label, cfg["letter_height_m"], y, 0.039, maximum_width=limit)
         # Source footprint tangents run CCW in X/Z. The reader's screen-right
         # axis on the outward face is therefore -tangent, not tangent.
         text_tangent = (-np.asarray(tangent)).tolist()
@@ -128,6 +129,13 @@ def scene_constraints(manifest_path, manifest, map_data):
             if connection["kind"] == "pedestrian":
                 reserved.append(shape(connection["centerline"]).buffer(connection["width_m"]/2+0.2, cap_style="flat"))
         apron = shape(pedestrian["geometry"]["driveway"])
+    if manifest.get("riverfront"):
+        riverfront = read_json(asset_path(manifest_path, manifest["riverfront"]))
+        for connection in riverfront["connections"]:
+            reserved.append(shape(connection["centerline"]).buffer(connection["width_m"]/2+0.2, cap_style="flat"))
+        sections = flat_road_sections(map_data, riverfront["decorated_road_ids"])
+        reserved.append(walking_corridors(dict(roads=sections), [r["id"] for r in sections],
+                                          offset_m=riverfront["settings"]["sidewalk_width_m"]/2+0.08))
     return dict(paving=paving, paving_y=paving_y, walking=unary_union(reserved), apron=apron,
                 roads=unary_union([Polygon(np.asarray(t)[:, [0, 2]]) for t in road_faces(map_data)]),
                 buildings=unary_union([footprint(b) for b in map_data["buildings"]]),
@@ -298,13 +306,14 @@ def run(manifest_path, plan_path, output, profile_path=ROOT / "config/wayfinding
         "# Original wayfinding kit\n\n"+map_data.get("attribution", "")+
         "\n\nStreet names derive from mapped names; shortened display names are recorded alongside originals. "
         "Unmapped demo labels and civic/parking markers are artist-authored. Placements and designs are "
-        "not surveyed traffic signs, legal directions or drivable-access guidance. Original vector lettering "
-        "uses no downloaded fonts, logos, textures or photographs. All signs are visual-only, with no collision. "
+        "not surveyed traffic signs, legal directions or drivable-access guidance. Lettering: "+FONT_CREDIT+
+        " No logos, textures or photographs are used. All signs are visual-only, with no collision. "
         "Existing source restrictions remain; no redistribution approval is implied.\n", encoding="utf-8")
+    shutil.copyfile(FONT_LICENSE_PATH, folder / "OFL.txt")
     report = dict(kind="ORIGINAL_VECTOR_WAYFINDING", source_manifest_sha256=digest(manifest_path),
                   instances=items, skipped=skipped, profile=cfg, triangles=count, collision_changed=False,
                   existing_geometry_changed=False, network_used=False, imagery_used=False, inference_ran=False,
-                  lettering="Original capped vector glyphs, local-coordinate meshes; no font or texture dependencies.")
+                   lettering="Bundled OFL Barlow font outlines, capped local-coordinate meshes; no runtime font/texture dependency.")
     write_json(folder / "report.json", report)
     write_json(folder / "plan.json", plan)
     for path in folder.iterdir():

@@ -50,7 +50,7 @@ Existing OSM / imagery provenance and restrictions remain in the package.
 * **F6**: raw source blockout / all designed visuals, including lighting/materials.
 * **F9**: previous architecture/street pass / this finish only. Buildings and
   road layout remain visible while furniture, finishes and daylight change.
-* **F7 / F8**: current street view / next clear street view.
+* **F7 / N**: current street view / next clear street view.
 
 Paired local captures: `work/city_finish_capture/`. The `*_previous_pass.png`
 and `*_finished.png` images have identical camera/car poses and building geometry.

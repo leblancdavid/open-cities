@@ -122,14 +122,20 @@ func run() -> void:
 		check(not hit.is_empty() and hit.collider == world.get_node(str(entry.building_id).replace("/", "_")),
 			"inspection view reaches selected building, not an occluding neighbor")
 	check(world.inspection_cameras.size() == expected_views, "all package inspection views loaded")
+	var next_view_key := InputEventKey.new()
+	next_view_key.physical_keycode = KEY_N
+	check(InputMap.action_has_event("city_next_view", next_view_key), "N is bound to next inspection view")
+	var stop_key := InputEventKey.new()
+	stop_key.physical_keycode = KEY_F8
+	check(not InputMap.action_has_event("city_next_view", stop_key), "F8 is not bound to inspection cycling")
 	if expected_views > 0:
 		var original_camera: Camera3D = world.inspection_camera
 		Input.action_press("city_next_view")
 		await process_frame
 		await process_frame
 		Input.action_release("city_next_view")
-		check(world.inspection_camera.current, "F8 activates a street inspection camera")
-		check(expected_views == 1 or world.inspection_camera != original_camera, "F8 cycles to the next building")
+		check(world.inspection_camera.current, "N activates a street inspection camera")
+		check(expected_views == 1 or world.inspection_camera != original_camera, "N cycles to the next building")
 		await process_frame
 	var triangle_count := 0
 	for index in range(world.replacements.size()):

@@ -41,7 +41,7 @@ add collision, pedestrian navigation or wheel/suspension behavior.
 * **W/S, A/D, R, Tab:** unchanged driving/reset/overview.
 * **F6:** original blockout / designed buildings and streets.
 * **F7:** driving / current street inspection view.
-* **F8:** next clear street inspection view (**three** supplied in this package).
+* **N:** next clear street inspection view (**three** supplied in this package).
   Views with obstructed source-footprint sightlines are deliberately omitted.
 
 Local comparison screenshots:
@@ -112,7 +112,7 @@ After building, validate/import/test **before** selecting:
 * All seven replacement roots have identity rotation/scale and manifest
   translations. No extra collision. Comparison toggles never change physics.
 * All three inspection rays hit their intended original building colliders.
-  F8 activation/cycling tested in-engine.
+  Inspection-camera activation/cycling tested in-engine.
 * Full **712.81 m** reference loop passes: **705.71 m** actual travel,
   **0.863 m** maximum tracking error, **10,612** physics steps, no loop contacts/
   resets or airborne/off-road frames. River reset, rail impact and spawn reset

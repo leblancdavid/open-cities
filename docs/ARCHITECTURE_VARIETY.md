@@ -63,7 +63,7 @@ Import assets before running Godot checks. Generate renderable packages under
 * All 50 original building colliders remain; collision signature is
   `f885da32ab3c4b9719c95f3767422e3293223ce40d795fae02bc92e9ae78ece9`.
 * Final package: 852 non-target source meshes unchanged, nine inspection views,
-  22 glazing surfaces; F6/F8/F9 checks pass.
+  22 glazing surfaces; visual comparison, inspection cycling and finish checks pass.
 * Final full driving loop: 705.71 m actual travel, maximum lateral error 0.863 m,
   all four bridge sections, no airborne/off-road frames or loop failures.
   Deliberate river-reset and bridge-rail probes pass.

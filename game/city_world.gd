@@ -22,6 +22,8 @@ const UrbanSurface = preload("res://game/shaders/urban_surface.gdshader")
 const ArchitecturalGlazing = preload("res://game/shaders/architectural_glazing.gdshader")
 const TrafficSignal = preload("res://game/traffic_signal.gd")
 const FoliageWind = preload("res://game/foliage_wind.gd")
+const LandscapePresentation = preload("res://game/landscape_presentation.gd")
+var landscape_controller: Node
 
 
 func _ready() -> void:
@@ -99,7 +101,12 @@ func _ready() -> void:
 			foliage_controllers.append(controller)
 	if not prepare_presentation():
 		return
-	var bindings := {"city_compare": KEY_F6, "city_inspect": KEY_F7, "city_next_view": KEY_F8, "city_finish_compare": KEY_F9}
+	if presentation_data.has("landscape"):
+		landscape_controller = Node.new()
+		landscape_controller.set_script(LandscapePresentation)
+		add_child(landscape_controller)
+		landscape_controller.configure(self, presentation_data.landscape)
+	var bindings := {"city_compare": KEY_F6, "city_inspect": KEY_F7, "city_next_view": KEY_N, "city_finish_compare": KEY_F9}
 	for action: String in bindings:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -132,7 +139,7 @@ func set_replacement_enabled(enabled: bool) -> void:
 		city_label.text = str(city_manifest.name)
 		if not replacements.is_empty():
 			city_label.text += " / " + ("DETAILED" if enabled else "ORIGINAL")
-			city_label.text += "\nF6 original / detailed  ·  F7 street view  ·  F8 next view"
+			city_label.text += "\nF6 original / detailed  ·  F7 street view  ·  N next view"
 			if not presentation_data.is_empty():
 				city_label.text += "  ·  F9 finish " + ("ON" if finish_enabled else "OFF")
 		city_label.text += "\n" + str(city_manifest.get("credits", ""))
@@ -260,6 +267,8 @@ func color_from_array(value: Array) -> Color:
 
 
 func set_presentation_enabled(enabled: bool) -> void:
+	if landscape_controller:
+		landscape_controller.set_enabled(enabled)
 	if baseline_lighting.is_empty():
 		return
 	var lighting: Dictionary = presentation_data.get("lighting", {}) if enabled else {}

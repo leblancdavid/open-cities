@@ -98,12 +98,46 @@ fixtures in a new package:
   stacked, with common curb-local UVs. Paving avoids buildings, water,
   driveway aprons and elevated sections.
 * Posts clear actual pavement edges, roads, existing props and reserved walking
-  strips. Stop signs use the right curb; signal fixtures can use the opposite
-  curb if the right side has no clear slot. Unsafe placements are reported,
-  never forced.
+  strips. Stop signs stay on the near-side right curb. Signal heads mount across
+  the intersection, facing the served approach, preferring the driver's right
+  curb. They can use the other far-side curb if necessary; unsafe placements are
+  reported, never forced or replaced with a near-side head.
 * Shared visual signals alternate two axes with amber and all-red clearance.
   These are illustrative timing, not recovered real signal schedules. They do
   not yet control AI traffic or enforce driving rules.
+
+### Four-direction signal fix
+
+Signalized junctions now receive a head on every arm, including outgoing
+one-way arms; source road directions are preserved and outgoing-only arms do
+not receive stop bars. Opposite heads share a phase: 14 seconds green,
+3 seconds yellow, then 2 seconds all-red before the perpendicular pair starts.
+Newly loaded heads immediately join the shared clock instead of flashing green.
+
+Existing packages can be completed without overwriting their source:
+
+```powershell
+.venv\Scripts\python.exe -m tools.complete_signals --city cities/reno_vegetation_v4/city.json --output cities/reno_signals_v5
+```
+
+The local selection now uses `cities/reno_signals_v5/`, adding the two missing
+heads (four per signalized junction), retaining vegetation and existing assets.
+
+### Far-side signal placement
+
+New intersection passes place signal heads beyond the junction, facing drivers
+waiting at the near-side stop bar. Stop signs, stop bars and crossings retain
+their original placement. Curb mounts remain artist-inferred, not surveyed.
+
+To relocate existing heads without regenerating streets or buildings:
+
+```powershell
+.venv\Scripts\python.exe -m tools.far_side_signals --city cities/reno_architecture_variety_v4/city.json --output cities/reno_far_side_signals_v5
+```
+
+This preserves phase axes and source evidence, checks clear paved locations,
+and writes a new package without overwriting the source. The current local
+selection is `cities/reno_far_side_signals_v5/`, with eight far-side signal heads.
 
 The current mapped candidate is `cities/reno_intersections_mapped_v3/`: two
 source-backed signalized junctions, eight source-backed crossings and a

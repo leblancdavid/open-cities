@@ -2,3 +2,4 @@
 numpy==1.26.4
 Pillow==11.3.0
 shapely==2.1.2
+fonttools==4.69.1

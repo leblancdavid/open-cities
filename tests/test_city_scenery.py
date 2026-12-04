@@ -61,6 +61,20 @@ class SceneryTests(unittest.TestCase):
                      {"amenity": "parking", "building": "parking"}):
             self.assertIsNone(scenery_kind(tags))
 
+    def test_existing_riverfront_meadow_is_reserved(self):
+        city = dict(self.city)
+        city["riverfront"] = "riverfront.json"
+        meadow = self.allowed.representative_point().buffer(2).intersection(self.allowed)
+        report = self.folder / "riverfront.json"
+        write_json(report, dict(meadow_geometry=mapping(meadow)))
+        from tools.city_scenery import asset_path as resolve
+        def local_asset(manifest, relative):
+            return report if relative == "riverfront.json" else resolve(manifest, relative)
+        with patch("tools.city_scenery.asset_path", side_effect=local_asset):
+            result = constraints(self.city_path, city, self.data)
+        self.assertLess(result["allowed"].intersection(meadow).area, 1e-8)
+        self.assertGreater(self.allowed.intersection(meadow).area, 1)
+
     def test_normalizer_preserves_area_holes_and_suppresses_members(self):
         def ring(points):
             return [dict(lon=x, lat=y) for x, y in points]

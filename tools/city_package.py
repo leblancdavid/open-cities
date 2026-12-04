@@ -103,6 +103,17 @@ def validate_presentation(data):
             raise ValueError("Invalid paving axis.")
     if "architectural_glazing" in data:
         validate_glazing(data["architectural_glazing"])
+    if "landscape" in data:
+        spec = data["landscape"]
+        if (not isinstance(spec, dict) or spec.get("schema_version") != 1 or
+                not isinstance(spec.get("shoreline"), str) or
+                Path(spec["shoreline"]).suffix != ".png"):
+            raise ValueError("Invalid landscape presentation.")
+        bounds = spec.get("water_bounds")
+        if (not isinstance(bounds, list) or len(bounds) != 4 or
+                any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                    for v in bounds) or min(bounds[2:]) <= 0):
+            raise ValueError("Invalid landscape water bounds.")
     return data
 
 
@@ -170,7 +181,12 @@ def validate(manifest):
         relative = data["presentation"]
         if not isinstance(relative, str) or relative not in data["files"]:
             raise ValueError("Presentation profile must be hashed.")
-        validate_presentation(read_json(asset_path(manifest, relative)))
+        profile = validate_presentation(read_json(asset_path(manifest, relative)))
+        if "landscape" in profile:
+            texture = profile["landscape"]["shoreline"]
+            asset_path(manifest, texture)
+            if texture not in data["files"]:
+                raise ValueError("Landscape shoreline requires a hashed asset.")
     # Every external glTF dependency must be present and hashed too.
     for relative in data["files"]:
         if Path(relative).suffix == ".gltf":

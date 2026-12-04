@@ -1,55 +1,83 @@
-"""Original monoline uppercase sign alphabet; no downloaded fonts or textures."""
+"""Capped sign lettering from bundled OFL Barlow Semi Condensed SemiBold outlines."""
 from functools import lru_cache
+import math
+from pathlib import Path
 
+from fontTools.pens.basePen import BasePen
+from fontTools.ttLib import TTFont
+from PIL import ImageFont
 from shapely.affinity import scale, translate
-from shapely.geometry import LineString
-from shapely.ops import unary_union
+from shapely.geometry import Polygon
 
 from tools.visual_primitives import extrude_xy
 
-# Artist-authored unit-height paths. Letter strokes are unioned before capping.
-GLYPHS = {
-    "A": [[(0, 0), (.5, 1), (1, 0)], [(.2, .4), (.8, .4)]],
-    "B": [[(0, 0), (0, 1), (.7, 1), (1, .8), (.7, .55), (0, .55)],
-          [(.7, .55), (1, .3), (.8, 0), (0, 0)]],
-    "C": [[(1, .9), (.75, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.75, 0), (1, .1)]],
-    "D": [[(0, 0), (0, 1), (.65, 1), (1, .75), (1, .25), (.65, 0), (0, 0)]],
-    "E": [[(1, 1), (0, 1), (0, 0), (1, 0)], [(0, .5), (.8, .5)]],
-    "F": [[(0, 0), (0, 1), (1, 1)], [(0, .5), (.8, .5)]],
-    "G": [[(1, .9), (.75, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.8, 0), (1, .2), (1, .5), (.55, .5)]],
-    "H": [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .5), (1, .5)]],
-    "I": [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)], [(0, 0), (1, 0)]],
-    "J": [[(0, 1), (1, 1), (1, .2), (.8, 0), (.2, 0), (0, .2)]],
-    "K": [[(0, 0), (0, 1)], [(1, 1), (0, .45), (1, 0)]],
-    "L": [[(0, 1), (0, 0), (1, 0)]],
-    "M": [[(0, 0), (0, 1), (.5, .45), (1, 1), (1, 0)]],
-    "N": [[(0, 0), (0, 1), (1, 0), (1, 1)]],
-    "O": [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]],
-    "P": [[(0, 0), (0, 1), (.8, 1), (1, .8), (1, .6), (.8, .5), (0, .5)]],
-    "Q": [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)],
-          [(.55, .35), (1, -.05)]],
-    "R": [[(0, 0), (0, 1), (.8, 1), (1, .8), (1, .6), (.8, .5), (0, .5)], [(.55, .5), (1, 0)]],
-    "S": [[(1, .9), (.75, 1), (.2, 1), (0, .8), (.2, .55), (.8, .45), (1, .2), (.8, 0), (.2, 0), (0, .1)]],
-    "T": [[(0, 1), (1, 1)], [(.5, 1), (.5, 0)]],
-    "U": [[(0, 1), (0, .2), (.2, 0), (.8, 0), (1, .2), (1, 1)]],
-    "V": [[(0, 1), (.5, 0), (1, 1)]],
-    "W": [[(0, 1), (.2, 0), (.5, .55), (.8, 0), (1, 1)]],
-    "X": [[(0, 0), (1, 1)], [(0, 1), (1, 0)]],
-    "Y": [[(0, 1), (.5, .5), (1, 1)], [(.5, .5), (.5, 0)]],
-    "Z": [[(0, 1), (1, 1), (0, 0), (1, 0)]],
-    "0": [[(.2, 0), (0, .2), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .2), (.8, 0), (.2, 0)]],
-    "1": [[(.2, .8), (.5, 1), (.5, 0)], [(.1, 0), (.9, 0)]],
-    "2": [[(0, .8), (.2, 1), (.8, 1), (1, .8), (1, .65), (0, 0), (1, 0)]],
-    "3": [[(0, 1), (.8, 1), (1, .8), (.65, .5), (1, .25), (.8, 0), (0, 0)], [(.3, .5), (.65, .5)]],
-    "4": [[(.8, 0), (.8, 1), (0, .3), (1, .3)]],
-    "5": [[(1, 1), (0, 1), (0, .55), (.8, .55), (1, .35), (1, .2), (.8, 0), (0, 0)]],
-    "6": [[(1, .95), (.6, 1), (.2, .8), (0, .35), (0, .2), (.2, 0), (.8, 0), (1, .2), (1, .45), (.8, .6), (.1, .6)]],
-    "7": [[(0, 1), (1, 1), (.25, 0)]],
-    "8": [[(.2, .5), (0, .7), (0, .85), (.2, 1), (.8, 1), (1, .85), (1, .7), (.8, .5), (.2, .5),
-           (0, .3), (0, .15), (.2, 0), (.8, 0), (1, .15), (1, .3), (.8, .5)]],
-    "9": [[(.9, .4), (.2, .4), (0, .6), (0, .8), (.2, 1), (.8, 1), (1, .8), (1, .3), (.8, 0), (.2, 0)]],
-    "-": [[(.1, .5), (.9, .5)]],
-}
+FONT_PATH = Path(__file__).resolve().parents[1]/"assets/fonts/BarlowSemiCondensed-SemiBold.ttf"
+FONT_LICENSE_PATH = FONT_PATH.parent/"OFL.txt"
+FONT_CREDIT = ("Barlow Semi Condensed SemiBold. Copyright 2017 The Barlow Project Authors "
+               "(https://github.com/jpt/barlow). SIL Open Font License 1.1; see OFL.txt.")
+GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
+TRACKING = 0.035  # In cap-height units, not a fixed monospaced character width.
+
+
+class OutlinePen(BasePen):
+    """Flatten quadratic/cubic contours offline; keep holes through polygon XOR."""
+    def __init__(self, glyphs):
+        super().__init__(glyphs)
+        self.contours = []
+        self.points = []
+
+    def _moveTo(self, p):
+        self.points = [p]
+
+    def _lineTo(self, p):
+        self.points.append(p)
+
+    def _qCurveToOne(self, p1, p2):
+        p0 = self._getCurrentPoint()
+        for i in range(1, 13):
+            t = i/12
+            self.points.append(tuple((1-t)**2*p0[k]+2*(1-t)*t*p1[k]+t*t*p2[k] for k in (0, 1)))
+
+    def _curveToOne(self, p1, p2, p3):
+        p0 = self._getCurrentPoint()
+        for i in range(1, 17):
+            t = i/16
+            self.points.append(tuple((1-t)**3*p0[k]+3*(1-t)**2*t*p1[k]+
+                                     3*(1-t)*t*t*p2[k]+t**3*p3[k] for k in (0, 1)))
+
+    def _closePath(self):
+        if len(self.points) >= 3:
+            self.contours.append(self.points)
+        self.points = []
+
+    def _endPath(self):
+        self._closePath()
+
+
+@lru_cache(maxsize=1)
+def font_data():
+    font = TTFont(FONT_PATH)
+    return font, font.getGlyphSet(), font.getBestCmap(), font["OS/2"].sCapHeight
+
+
+@lru_cache(maxsize=64)
+def unit_glyph(char):
+    font, glyphs, cmap, cap = font_data()
+    if char not in GLYPHS or ord(char) not in cmap:
+        raise ValueError("Unsupported sign glyph.")
+    pen = OutlinePen(glyphs)
+    glyphs[cmap[ord(char)]].draw(pen)
+    result = Polygon()
+    for contour in pen.contours:
+        part = Polygon(contour)
+        if not part.is_valid:
+            raise ValueError("Invalid bundled font contour: "+char)
+        result = result.symmetric_difference(part)
+    result = scale(result, xfact=1/cap, yfact=1/cap, origin=(0, 0))
+    result = result.simplify(.002, preserve_topology=True)
+    if result.is_empty or not result.is_valid:
+        raise ValueError("Invalid bundled font outline: "+char)
+    return result
 
 
 def validate_label(text, maximum=24):
@@ -68,25 +96,56 @@ def street_label(name):
     return validate_label(text)
 
 
-def text_width(text, height):
-    validate_label(text)
-    return height*(0.74*(len(text)-1)+0.58)
+@lru_cache(maxsize=1)
+def layout_font():
+    return ImageFont.truetype(str(FONT_PATH), 2048)
 
 
 @lru_cache(maxsize=256)
-def glyph_polygon(char, height, stroke):
-    paths = [scale(LineString(path), xfact=height*0.58, yfact=height, origin=(0, 0)) for path in GLYPHS[char]]
-    return unary_union([path.buffer(stroke/2, cap_style="square", join_style="mitre") for path in paths]).simplify(
-        0.00001, preserve_topology=True)
-
-
-def text_faces(text, height, center_y, center_z, depth=0.005):
-    width = text_width(text, height)
-    result = []
+def layout(text):
+    validate_label(text)
+    font, _, _, cap = font_data()
+    factor = font["head"].unitsPerEm/(2048*cap)
+    placed = []
     for i, char in enumerate(text):
         if char == " ":
             continue
-        polygon = translate(glyph_polygon(char, height, height*0.14),
-                            xoff=-width/2+i*height*0.74, yoff=center_y-height/2)
+        # Prefix advances retain the real font's proportional spacing/kerning.
+        advance = (layout_font().getlength(text[:i+1])-layout_font().getlength(char))*factor
+        placed.append(translate(unit_glyph(char), xoff=advance+i*TRACKING))
+    left = min(g.bounds[0] for g in placed)
+    right = max(g.bounds[2] for g in placed)
+    return placed, left, right
+
+
+def valid_height(height):
+    if isinstance(height, bool) or not isinstance(height, (int, float)) or not math.isfinite(height) or not 0 < height <= 10:
+        raise ValueError("Letter height must be finite and positive.")
+
+
+def text_width(text, height):
+    valid_height(height)
+    _, left, right = layout(text)
+    return height*(right-left)
+
+
+def glyph_polygon(char, height, stroke=None):
+    """Compatibility helper; real outlines supply weight rather than stroked paths."""
+    valid_height(height)
+    return scale(unit_glyph(char), xfact=height, yfact=height, origin=(0, 0))
+
+
+def text_faces(text, height, center_y, center_z, depth=0.005, maximum_width=None):
+    valid_height(height)
+    if not all(math.isfinite(v) for v in (center_y, center_z)):
+        raise ValueError("Text placement must be finite.")
+    placed, left, right = layout(text)
+    if maximum_width is not None:
+        valid_height(maximum_width)
+        height = min(height, maximum_width/(right-left))
+    result = []
+    for glyph in placed:
+        polygon = translate(scale(glyph, xfact=height, yfact=height, origin=(0, 0)),
+                            xoff=-(left+right)*height/2, yoff=center_y-height/2)
         result.extend(extrude_xy(polygon, depth, center_z))
     return result

@@ -29,7 +29,7 @@ crossings. No new imagery or inference. Generated content remains ignored.
 169 Python tests pass, including 11 synthetic design-tool tests. Godot checks
 preserve the full static/water collision signature and all 50 building colliders;
 67 selected render nodes are overridden and 994 others remain unchanged.
-All three inspection-camera rays and F8 cycling pass. The full loop matches
+All three inspection-camera rays and inspection cycling pass. The full loop matches
 baseline metrics (705.71 m driven / 0.863 m max error, no contacts/resets or
 airborne/off-road frames). Driven captures after 35.03 m and fixed street/overview
 comparisons were reviewed. Synthetic demo driving/concavity tests still pass.

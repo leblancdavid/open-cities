@@ -43,7 +43,14 @@ func run() -> void:
 	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
 	check(not report.collision_changed and not report.source_map_changed, "report preserves collision and source map")
 	check(world.detail_layers.size() == world.city_manifest.visual_layers.size(), "all visual layers loaded")
-	var scenery: Node3D = world.detail_layers.back()
+	var scenery: Node3D
+	for index in range(world.city_manifest.visual_layers.size()):
+		if str(world.city_manifest.visual_layers[index].scene).get_file() == "scenery.gltf":
+			scenery = world.detail_layers[index]
+	if scenery == null:
+		push_error("Active scenery layer missing.")
+		quit(1)
+		return
 	check(not scenery.find_children("*", "MeshInstance3D", true, false).is_empty(), "scenery layer has imported meshes")
 	check(scenery.find_children("*", "CollisionObject3D", true, false).is_empty(), "scenery layer adds no collision")
 	check(not report.selections.is_empty(), "approved scenery selections recorded")

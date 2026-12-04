@@ -289,6 +289,7 @@ func build_hud() -> void:
 	var title := Label.new()
 	title.text = "OPEN CORNERS   /   01"
 	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_override("font", preload("res://assets/fonts/BarlowSemiCondensed-SemiBold.ttf"))
 	title.add_theme_color_override("font_color", Color("#f2c580"))
 	column.add_child(title)
 	var provenance := Label.new()

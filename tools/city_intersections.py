@@ -21,7 +21,7 @@ from tools.city_wayfinding import scene_constraints
 from tools.gltf_mesh import set_mesh_faces
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.paving_uv import bake_scene
-from tools.sign_lettering import text_faces
+from tools.sign_lettering import FONT_CREDIT, FONT_LICENSE_PATH, text_faces
 from tools.street_network import approaches
 from tools.visual_primitives import box_faces, extrude_xy
 
@@ -95,7 +95,7 @@ def fixture_geometry(item, cfg):
     return surfaces
 
 
-def place_fixture(branch, at, kind, constraints, occupied):
+def place_fixture(branch, at, kind, constraints, occupied, curb_side=1):
     for along in (at, at+1, at-1, at+2, at-2, at+3, at-3, at+4):
         if not 1 < along < branch["line"].length-1:
             continue
@@ -104,6 +104,7 @@ def place_fixture(branch, at, kind, constraints, occupied):
         if kind == "signal":
             offsets = (*offsets, -.65, -.8, -1.1, -1.4, -1.7, -2.3, -2.5)
         for extra in offsets:
+            extra *= curb_side
             anchor = p+right*(math.copysign(branch["width_m"]/2, extra)+extra)
             pole = Point(anchor).buffer(.19, quad_segs=4)
             if (not constraints["paving"].covers(pole.buffer(.1)) or
@@ -120,6 +121,28 @@ def place_fixture(branch, at, kind, constraints, occupied):
                         walking_strip_overlap_m2=float(pole.intersection(constraints["walking"]).area),
                         mounting_side="right" if extra > 0 else "opposite_curb")
     return None
+
+
+def place_far_signal(branch, branches, at, constraints, occupied):
+    """Mount beyond the junction, with the lenses facing the served approach."""
+    _, facing, _ = frame(branch["line"], .001)
+    node = np.asarray(branch["line"].coords[0])
+    opposite = min(branches, key=lambda b: float(frame(b["line"], .001)[1] @ facing))
+    if frame(opposite["line"], .001)[1] @ facing > -.85:
+        # T junction: try the paved verge straight across, not a side street
+        # whose head would face cross traffic. Normal clearance checks apply.
+        opposite = {**branch, "line": LineString(
+            [2*node-np.asarray(p) for p in branch["line"].coords])}
+    # The far curb on the driver's right is the opposite branch's left curb.
+    item = place_fixture(opposite, at, "signal", constraints, occupied, curb_side=-1)
+    if item is None:
+        return None
+    if (np.asarray(item["position"])-node) @ facing >= 0:
+        return None
+    item.update(outward=facing.tolist(), road_id=branch["road_id"],
+                mount_road_id=opposite["road_id"], mounting="far_side",
+                mounting_side="right" if item["mounting_side"] == "opposite_curb" else "opposite_curb")
+    return item
 
 
 def geometry(map_data, selection, constraints, cfg):
@@ -200,10 +223,13 @@ def geometry(map_data, selection, constraints, cfg):
                                   dimensions_basis="artist_inferred"))
         else:
             skipped.append(dict(road_id=b["road_id"], reason="No existing paved landing at both crosswalk ends."))
-        controlled = b["incoming"] and (control == "signals" or control == "minor_stop" and
-                                        (bool(stop_evidence) if mapped else b["road_id"] in minor))
+        # Signal heads cover every arm, including outgoing one-way arms. This
+        # is visual coverage only: source traffic direction remains unchanged.
+        controlled = control == "signals" or (b["incoming"] and control == "minor_stop" and
+                                              (bool(stop_evidence) if mapped else b["road_id"] in minor))
         if controlled:
-            fixture = place_fixture(b, stop_at-.5, "signal" if control == "signals" else "stop", constraints, occupied)
+            fixture = (place_far_signal(b, branches, stop_at-.5, constraints, occupied)
+                       if control == "signals" else place_fixture(b, stop_at-.5, "stop", constraints, occupied))
             if fixture:
                 fixture["axis"] = 0 if abs(t0 @ principal) > .85 else 1
                 fixture["control_basis"] = "mapped_node" if mapped else "artist_inferred"
@@ -211,9 +237,10 @@ def geometry(map_data, selection, constraints, cfg):
                 fixture["placement_basis"] = "artist_inferred_curb_mount_for_mapped_approach" if mapped else "artist_inferred"
                 fixtures.append(fixture)
                 occupied = occupied.union(Polygon(fixture["footprint"]).buffer(.6))
-                q, st, sr = frame(line, stop_at)
-                low, high = (-width/2+.3, width/2-.3) if b["oneway"] else (.12, width/2-.3)
-                white.append(rectangle(q, st, sr, cfg["stop_line_width_m"]/2, low, high).intersection(allowed))
+                if b["incoming"]:
+                    q, st, sr = frame(line, stop_at)
+                    low, high = (-width/2+.3, width/2-.3) if b["oneway"] else (.12, width/2-.3)
+                    white.append(rectangle(q, st, sr, cfg["stop_line_width_m"]/2, low, high).intersection(allowed))
             else:
                 skipped.append(dict(road_id=b["road_id"], reason="No clear paved control-post location; stop bar omitted."))
         # Keep lane guides out of the intersection and crosswalk, not a square
@@ -372,8 +399,10 @@ def run(manifest_path, plan_path, output, profile_path=ROOT / "config/intersecti
     (folder / "ATTRIBUTION.md").write_text(
         "# Original intersection kit\n\n"+map_data.get("attribution", "")+
         "\n\nCrossings, controls and placements are explicitly artist-inferred, not surveyed traffic controls "
-        "or legal/accessibility guidance. No imagery, downloaded models, fonts or textures. Existing source "
+        "or legal/accessibility guidance. Lettering: "+FONT_CREDIT+
+        " No imagery, downloaded models or textures. Existing source "
         "restrictions remain. Original road/bridge/paving/building collision is unchanged.\n", encoding="utf-8")
+    shutil.copyfile(FONT_LICENSE_PATH, folder / "OFL.txt")
     for path in folder.iterdir():
         result["files"]["intersections/"+path.name] = digest(path)
     result["intersections"] = "intersections/report.json"

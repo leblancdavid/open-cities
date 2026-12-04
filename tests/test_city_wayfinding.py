@@ -89,7 +89,7 @@ class WayfindingTests(unittest.TestCase):
             self.assertGreaterEqual(item["road_clearance_m"], self.cfg["road_clearance_m"])
             self.assertGreaterEqual(pole.distance(constraints["occupied"]), self.cfg["prop_clearance_m"])
 
-    def test_all_original_glyphs_are_capped_oriented_float32_solids(self):
+    def test_all_font_glyphs_are_capped_oriented_float32_solids(self):
         for char in GLYPHS:
             for height in (0, 3.04):
                 with self.subTest(char=char, height=height):
@@ -110,7 +110,7 @@ class WayfindingTests(unittest.TestCase):
             top = cap[cap[:, 1] > 3.04+0.07]
             self.assertGreater((bottom[:, 0]*screen_right).max(), (top[:, 0]*screen_right).max()+0.05)
 
-    def test_text_assets_use_local_coordinates_and_no_fonts_or_textures(self):
+    def test_text_assets_use_local_coordinates_and_no_runtime_fonts_or_textures(self):
         self.assertLess(self.report["triangles"], self.cfg["triangle_budget"])
         for item in self.report["instances"]:
             gltf = read_json(self.output / item["scene"])

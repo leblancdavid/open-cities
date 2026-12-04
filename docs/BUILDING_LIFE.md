@@ -47,7 +47,7 @@ For a synthetic example, first generate the public architecture fixture:
   --output cities\my_building_life_demo --allow-private-design
 ```
 
-Import packages in Godot before running. F8 cycles existing building inspection
+Import packages in Godot before running. N cycles existing building inspection
 views; F9 hides additive finish/details while retaining the designed shells.
 F6 compares all replacements to the original blockout, not the previous package.
 

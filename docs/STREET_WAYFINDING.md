@@ -1,5 +1,9 @@
 # Reusable street wayfinding
 
+**Lettering update:** [Typography](TYPOGRAPHY.md) replaces the early hand-drawn
+alphabet with bundled OFL Barlow outlines. The original pass below is preserved;
+new generation uses the real font, with no runtime font dependency for 3D signs.
+
 This pass is preserved in `cities/reno_wayfinding_v5/`; the selected local
 package adds [map-backed intersections](TRAFFIC_MAP_DATA.md) in
 `cities/reno_intersections_mapped_v3/`.
@@ -27,8 +31,9 @@ remains blocked by its original collision.
   from existing generated entrance reports; package a new visual layer per sign.
 * `config/wayfinding_profile.json`: bounded lettering size, clearance rules,
   original palette and instance/triangle budgets.
-* `tools/sign_lettering.py`: original uppercase Latin/digit/hyphen vector glyphs,
-  unioned and capped as solids. No downloaded fonts, textures or runtime text.
+* `tools/sign_lettering.py`: capped uppercase Latin/digit/hyphen outlines.
+  The original pass used an artist-drawn alphabet; current generation uses the
+  bundled Barlow font. No sign textures or runtime 3D text are needed.
 * `tools/visual_primitives.py`: common capped boxes and polygon extrusions, also
   used by the existing furniture kit.
 * Shared `tools/city_finish.py` helpers: existing prop footprints and reserved

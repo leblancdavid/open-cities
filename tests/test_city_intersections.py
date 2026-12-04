@@ -2,13 +2,16 @@ import copy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from shapely.geometry import Point, Polygon
 
 from tools.city_design import run as design
 from tools.city_finish import run as finish
-from tools.city_intersections import fixture_geometry, geometry, profile, run
+from tools.city_intersections import fixture_geometry, geometry, place_fixture, profile, run
+from tools.complete_signals import run as complete_signals
+from tools.far_side_signals import run as far_side_signals
 from tools.city_package import digest, validate
 from tools.city_wayfinding import scene_constraints
 from tools.reconstruct import ROOT, read_json, write_json
@@ -72,6 +75,61 @@ class IntersectionTests(unittest.TestCase):
         spec = {**self.spec, "control": "minor_stop", "stop_road_ids": [self.spec["road_ids"][0]]}
         result = geometry(self.map, spec, self.constraints, self.cfg)
         self.assertTrue(all(f["kind"] == "stop" for f in result["fixtures"]))
+        for fixture in result["fixtures"]:
+            self.assertGreater(np.dot(np.asarray(fixture["position"])-result["node"], fixture["outward"]), 0)
+
+    def test_signals_face_drivers_from_across_the_junction(self):
+        result = geometry(self.map, self.spec, self.constraints, self.cfg)
+        self.assertEqual(len(result["fixtures"]), 4)
+        for fixture in result["fixtures"]:
+            self.assertEqual(fixture["mounting"], "far_side")
+            offset = np.asarray(fixture["position"])-result["node"]
+            self.assertLess(np.dot(offset, fixture["outward"]), -3)
+            self.assertGreater(np.dot(np.asarray(result["node"])-fixture["position"], fixture["outward"]), 3)
+
+    def test_existing_near_side_signals_move_without_changing_streets_or_phases(self):
+        near = self.folder / "near_side"
+        with patch("tools.city_intersections.place_far_signal",
+                   side_effect=lambda b, branches, at, constraints, occupied:
+                   place_fixture(b, at, "signal", constraints, occupied)):
+            run(self.source, ROOT / "examples/intersection_plan.json", near)
+        before = validate(near / "city.json")
+        old = read_json(near / before["intersections"])
+        output = self.folder / "far_side"
+        self.assertEqual(far_side_signals(near / "city.json", output), 4)
+        after = validate(output / "city.json")
+        report = read_json(output / after["intersections"])
+        signal_scenes = {f["scene"] for j in old["junctions"] for f in j["fixtures"] if f["kind"] == "signal"}
+        for relative, sha in before["files"].items():
+            if relative not in signal_scenes | {before["intersections"]}:
+                self.assertEqual(digest(output / relative), sha)
+        self.assertEqual(old["junctions"][0]["crossings"], report["junctions"][0]["crossings"])
+        for original, moved in zip(old["junctions"][0]["fixtures"], report["junctions"][0]["fixtures"]):
+            self.assertEqual(original["axis"], moved["axis"])
+            self.assertEqual(original["source_node_ids"], moved["source_node_ids"])
+            self.assertLess(np.dot(np.asarray(moved["position"])-report["junctions"][0]["node"], moved["outward"]), 0)
+        self.assertEqual(far_side_signals(output / "city.json", self.folder / "far_side_again"), 0)
+        with self.assertRaisesRegex(ValueError, "never overwritten"):
+            far_side_signals(near / "city.json", output)
+
+    def test_signals_cover_all_four_arms_even_outgoing_oneway(self):
+        mapped = copy.deepcopy(self.map)
+        for road in mapped["roads"]:
+            road["traffic"] = {**road.get("traffic", {}), "direction": "forward"}
+        before = copy.deepcopy(mapped)
+        _, branches = approaches(mapped, self.spec["road_ids"])
+        self.assertTrue(any(not b["incoming"] for b in branches))
+        # Use the expanded safe paving from the completed intersection pass.
+        constraints = scene_constraints(self.output / "city.json", self.after, mapped)
+        result = geometry(mapped, self.spec, constraints, self.cfg)
+        self.assertEqual(len(result["fixtures"]), 4)
+        for branch in branches:
+            tangent = np.asarray(branch["line"].interpolate(10).coords[0])-np.asarray(result["node"])
+            tangent /= np.linalg.norm(tangent)
+            heads = [f for f in result["fixtures"] if np.dot(f["outward"], tangent) > .85]
+            self.assertEqual(len(heads), 1)
+        self.assertEqual(sorted(f["axis"] for f in result["fixtures"]), [0, 0, 1, 1])
+        self.assertEqual(mapped, before)
 
     def test_automatic_mapped_control_needs_node_evidence(self):
         spec = {**self.spec, "control": "auto", "basis": "mapped_nodes"}
@@ -100,6 +158,30 @@ class IntersectionTests(unittest.TestCase):
         write_json(self.folder / "invalid.json", cfg)
         with self.assertRaises(ValueError):
             profile(self.folder / "invalid.json")
+
+    def test_existing_package_completion_preserves_assets_and_is_repeatable(self):
+        source = self.folder / "incomplete"
+        import shutil
+        shutil.copytree(self.output, source)
+        manifest = read_json(source / "city.json")
+        report = read_json(source / manifest["intersections"])
+        removed = report["junctions"][0]["fixtures"].pop()
+        manifest["visual_layers"] = [layer for layer in manifest["visual_layers"]
+                                     if layer["scene"] != removed["scene"]]
+        write_json(source / manifest["intersections"], report)
+        manifest["files"][manifest["intersections"]] = digest(source / manifest["intersections"])
+        write_json(source / "city.json", manifest)
+        output = self.folder / "completed"
+        self.assertEqual(complete_signals(source / "city.json", output), 1)
+        after = validate(output / "city.json")
+        completed = read_json(output / after["intersections"])
+        self.assertEqual(len(completed["junctions"][0]["fixtures"]), 4)
+        for relative, sha in manifest["files"].items():
+            if relative != manifest["intersections"]:
+                self.assertEqual(digest(output / relative), sha)
+        self.assertEqual(complete_signals(output / "city.json", self.folder / "again"), 0)
+        with self.assertRaisesRegex(ValueError, "never overwritten"):
+            complete_signals(source / "city.json", output)
 
     def test_stop_lettering_and_lenses_have_no_texture_dependencies(self):
         for kind in ("stop", "signal"):

@@ -47,6 +47,12 @@ def constraints(city_path, city, data):
                           for e in city["visual_overrides"] if any(
                               n == "mapped_roads" or n.startswith("road_") for n in e["original_visual_names"])])
     occupied = existing_prop_footprints(city_path, city)
+    # Preserve continuous bank planting as well as individual cluster envelopes.
+    riverfront = city.get("riverfront")
+    if riverfront:
+        meadow = read_json(asset_path(city_path, riverfront)).get("meadow_geometry")
+        if meadow:
+            occupied = occupied.union(shape(meadow))
     # Buffered roads also reserve bridge approaches, junctions and unmapped sidewalks.
     forbidden = unary_union([buildings.buffer(.75), roads.buffer(3), water.buffer(1),
                              paving.buffer(.2), occupied.buffer(1)])

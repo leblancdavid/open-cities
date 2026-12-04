@@ -15,17 +15,17 @@ from tools.city_frontage import frontage_geometry
 from tools.city_package import asset_path, digest, validate
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.regularized_building import wall_features
-from tools.sign_lettering import text_faces, text_width
+from tools.sign_lettering import FONT_CREDIT, FONT_LICENSE_PATH, text_faces, text_width
 from tools.visual_primitives import box_faces
 
 
-def wall_label_faces(text, center_u, center_y, depth, height=0.18):
+def wall_label_faces(text, center_u, center_y, depth, height=0.18, maximum_width=None):
     """Readable from outside a CCW footprint: tangent runs left in the street view."""
     return [[[center_u-x, y, z] for x, y, z in reversed(face)]
-            for face in text_faces(text, height, center_y, depth)]
+            for face in text_faces(text, height, center_y, depth, maximum_width=maximum_width)]
 
 
-def detail_geometry(building, report, obstacles=()):
+def detail_geometry(building, report, obstacles=(), label_maximum_width=None):
     """Deterministic capped primitives; all upper/roof detail stays below source height."""
     cfg = report["config"]
     ring = np.asarray(building["footprint"], dtype=float)[:, [0, 2]]
@@ -156,9 +156,10 @@ def detail_geometry(building, report, obstacles=()):
                                [text_width(label, 0.12)+0.12, 0.17, 0.02]),
                      "metal", "entrance_label_backing", basis)
                 faces = wall_label_faces(label, center, 2.89,
-                                         depth+0.105, 0.12)
+                                         depth+0.105, 0.12, maximum_width=label_maximum_width)
             else:
-                faces = wall_label_faces(label, center, ground-0.75, 0.165)
+                faces = wall_label_faces(label, center, ground-0.75, 0.165,
+                                         maximum_width=label_maximum_width)
             emit(faces, "lettering", "generic_entrance_label", basis)
     return surfaces, records
 
@@ -228,8 +229,10 @@ def run(manifest_path, output, acknowledge=False):
         "\n\nWindow shades, rooftop equipment, entrance lamps, canopies, door fittings and generic "
         "use labels are artist-inferred, not photographed or surveyed. Lamps are coloured geometry, "
         "not runtime lights. Roof kit remains below source height. Original shells and collision "
-        "are unchanged. Original attribution and redistribution restrictions remain.\n", encoding="utf-8")
-    for name in ("details.gltf", "report.json", "ATTRIBUTION.md"):
+        "are unchanged. Lettering: "+FONT_CREDIT+
+        " Original attribution and redistribution restrictions remain.\n", encoding="utf-8")
+    shutil.copyfile(FONT_LICENSE_PATH, folder/"OFL.txt")
+    for name in ("details.gltf", "report.json", "ATTRIBUTION.md", "OFL.txt"):
         result["files"]["building_details/"+name] = digest(folder/name)
     result.setdefault("visual_layers", []).append(dict(scene="building_details/details.gltf",
         attribution="building_details/ATTRIBUTION.md", translation=[0, 0, 0]))

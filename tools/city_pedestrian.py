@@ -83,7 +83,7 @@ def rectangle(origin, tangent, normal, width, depth):
                     [(-width/2, 0.01), (width/2, 0.01), (width/2, depth), (-width/2, depth)]])
 
 
-def geometry(map_data, road_ids, connections, old_paving, old_curb, cfg, occupied=None):
+def geometry(map_data, road_ids, connections, old_paving, old_curb, cfg, occupied=None, protected=None):
     occupied = unary_union([]) if occupied is None else occupied
     sections = flat_road_sections(map_data, road_ids)
     road_area = unary_union([Polygon(np.asarray(t)[:, [0, 2]]) for t in road_faces(map_data)])
@@ -96,9 +96,13 @@ def geometry(map_data, road_ids, connections, old_paving, old_curb, cfg, occupie
             if road.get("is_bridge") or not np.allclose([a[1], b[1]], 0.025, atol=0.005):
                 elevated.append(LineString([a[[0, 2]], b[[0, 2]]]).buffer(road["width_m"]/2+cfg["sidewalk_width_m"]+1))
     allowed = (land_geometry(map_data, flat_only=True).difference(building_area)
-               .difference(water.buffer(cfg["water_clearance_m"]))
-               .difference(road_area.buffer(cfg["road_gap_m"], join_style="mitre"))
-               .difference(unary_union(elevated)))
+                .difference(water.buffer(cfg["water_clearance_m"]))
+                .difference(road_area.buffer(cfg["road_gap_m"], join_style="mitre"))
+                .difference(unary_union(elevated)))
+    if protected is not None:
+        # Later additive approaches must not refill an existing visual driveway
+        # or any other explicitly reserved ground treatment.
+        allowed = allowed.difference(protected)
     corridors = unary_union([LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(
         r["width_m"]/2+cfg["sidewalk_width_m"], cap_style="round", join_style="mitre", quad_segs=4) for r in sections])
     desired = corridors.intersection(allowed)
