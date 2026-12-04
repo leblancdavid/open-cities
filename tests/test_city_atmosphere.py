@@ -35,7 +35,8 @@ class AtmosphereTests(unittest.TestCase):
         validate_presentation(profile)
         for key, value in [("water_bounds", [0, 0, 0, 1]),
                            ("water_bounds", [0, 0, float("nan"), 24]),
-                           ("water_bounds", [0, 0, True, 24]), ("shoreline", "bad.gd")]:
+                           ("water_bounds", [0, 0, True, 24]), ("shoreline", "bad.gd"),
+                           ("backdrop", "invented_region")]:
             bad = copy.deepcopy(profile)
             bad["landscape"][key] = value
             with self.assertRaises(ValueError):
@@ -66,6 +67,11 @@ class AtmosphereTests(unittest.TestCase):
             for relative, sha in city["files"].items():
                 self.assertEqual(digest(output / relative), sha)
             self.assertIn("atmosphere/shoreline.png", result["files"])
+            water_only = Path(temp) / "water_only"
+            build(source / "city.json", water_only, backdrop="none")
+            water_profile = read_json(water_only / "atmosphere/presentation.json")
+            self.assertEqual(water_profile["landscape"]["backdrop"], "none")
+            self.assertNotIn("distant ridges", validate(water_only / "city.json")["name"])
             for path, dest in [(source / "city.json", output),
                                (source / "city.json", source / "nested"),
                                (output / "city.json", Path(temp) / "repeat")]:

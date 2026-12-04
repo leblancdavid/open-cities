@@ -259,6 +259,12 @@ def run(manifest_path, plan_path, output, acknowledge=False):
     plan = read_json(plan_path)
     if plan.get("schema_version") != 1:
         raise ValueError("Unsupported design-plan schema.")
+    # Later passes must not overwrite an earlier plan/report or its attribution.
+    additive = "design/report.json" in manifest["files"]
+    pass_folder = ("design/passes/"+digest(manifest_path)[:8]+"_"+digest(plan_path)[:8]
+                   if additive else "design")
+    if additive and any(relative.startswith(pass_folder+"/") for relative in manifest["files"]):
+        raise ValueError("Design-pass archive already exists.")
     map_path = asset_path(manifest_path, manifest["map"])
     map_data = read_json(map_path)
     base = read_json(ROOT / "config/regularized_building.json")
@@ -365,20 +371,28 @@ def run(manifest_path, plan_path, output, acknowledge=False):
         result["visual_overrides"].append(dict(scene=folder+"/streets.gltf", attribution=folder+"/ATTRIBUTION.md",
             original_visual_names=street_names, translation=[0, 0, 0],
             inferred=report["inferred"]))
-    write_json(output / "design/plan.json", plan)
-    register("design/plan.json")
+    (output / pass_folder).mkdir(parents=True, exist_ok=True)
+    write_json(output / pass_folder / "plan.json", plan)
+    register(pass_folder+"/plan.json")
     result["design_views"] = [*manifest.get("design_views", []), *plan.get("capture_views", [])]
     summary = dict(kind="PRIVATE_CITY_DESIGN_PASS", source_city_manifest_sha256=digest(manifest_path),
         source_map_sha256=digest(map_path), base_scene_sha256=digest(asset_path(manifest_path, manifest["scene"])),
         buildings=reports, streets=street_job[1] if street_job else None,
         collision_changed=False, network_used=False, inference_ran=False, redistribution_approved=False)
-    write_json(output / "design/report.json", summary)
-    register("design/report.json")
+    write_json(output / pass_folder / "report.json", summary)
+    register(pass_folder+"/report.json")
+    if additive:
+        original_attribution = result["attribution"]
+        result["attribution"] = pass_folder+"/ATTRIBUTION.md"
+        shutil.copyfile(output / original_attribution, output / result["attribution"])
     with (output / result["attribution"]).open("a", encoding="utf-8") as file:
         file.write("\n## Additional design pass\n\nNew nearby facades, sidewalks, curbs and markings are artist-inferred from map geometry.\n"
                    "No new photo references, exact signs or surveyed street details. Original collision retained.\n"
-                   "See design/report.json and each design/ attribution file. No distribution approval.\n")
+                    f"See {pass_folder}/report.json and each design/ attribution file. No distribution approval.\n")
     register(result["attribution"])
+    result.setdefault("design_passes", []).append(dict(plan=pass_folder+"/plan.json",
+                                                       report=pass_folder+"/report.json",
+                                                       attribution=result["attribution"]))
     write_json(output / "city.json", result)
     validate(output / "city.json")
     return summary

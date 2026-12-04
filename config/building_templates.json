@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "description": "Generic inferred designs. Classification evidence is separate from template choice; variants are not reconstructions.",
+  "archetypes": {
+    "house": {
+      "status": "available",
+      "variants": [
+        {"id": "house_gable", "generator": "lowrise", "roof": "gable", "layout": "residential"},
+        {"id": "house_flat", "generator": "lowrise", "roof": "flat", "layout": "residential"}
+      ]
+    },
+    "convenience_store": {
+      "status": "available",
+      "variants": [
+        {"id": "compact_shop", "generator": "lowrise", "roof": "flat", "layout": "shop"},
+        {"id": "compact_shop_gable", "generator": "lowrise", "roof": "gable", "layout": "shop"},
+        {"id": "heritage_shopfront", "generator": "regularized", "style": "heritage_shopfront"}
+      ]
+    },
+    "apartments": {
+      "status": "available",
+      "variants": [
+        {"id": "olive_residential", "generator": "regularized", "style": "olive_residential"},
+        {"id": "warm_residential", "generator": "regularized", "style": "warm_residential"},
+        {"id": "limestone_residential", "generator": "regularized", "style": "limestone_residential"}
+      ]
+    },
+    "condominium": {
+      "status": "available",
+      "variants": [
+        {"id": "olive_residential", "generator": "regularized", "style": "olive_residential"},
+        {"id": "limestone_residential", "generator": "regularized", "style": "limestone_residential"}
+      ]
+    },
+    "retail": {
+      "status": "available",
+      "variants": [
+        {"id": "compact_shop", "generator": "lowrise", "roof": "flat", "layout": "shop"},
+        {"id": "compact_shop_gable", "generator": "lowrise", "roof": "gable", "layout": "shop"},
+        {"id": "heritage_shopfront", "generator": "regularized", "style": "heritage_shopfront"}
+      ]
+    },
+    "office": {
+      "status": "available",
+      "variants": [
+        {"id": "banded_commercial", "generator": "regularized", "style": "banded_commercial"},
+        {"id": "framed_office", "generator": "regularized", "style": "framed_office"}
+      ]
+    },
+    "commercial": {
+      "status": "available",
+      "variants": [
+        {"id": "neutral_lowrise", "generator": "lowrise", "roof": "flat", "layout": "neutral"},
+        {"id": "neutral_gable", "generator": "lowrise", "roof": "gable", "layout": "neutral"},
+        {"id": "banded_commercial", "generator": "regularized", "style": "banded_commercial"}
+      ]
+    },
+    "residential": {
+      "status": "available",
+      "variants": [
+        {"id": "house_gable", "generator": "lowrise", "roof": "gable", "layout": "residential"},
+        {"id": "house_flat", "generator": "lowrise", "roof": "flat", "layout": "residential"},
+        {"id": "olive_residential", "generator": "regularized", "style": "olive_residential"}
+      ]
+    },
+    "civic": {
+      "status": "available",
+      "variants": [
+        {"id": "sandstone_civic", "generator": "regularized", "style": "sandstone_civic"},
+        {"id": "civic_stone", "generator": "regularized", "style": "civic_stone"}
+      ]
+    },
+    "parking_structure": {
+      "status": "available",
+      "variants": [{"id": "parking_concrete", "generator": "regularized", "style": "parking_concrete"}]
+    },
+    "generic": {
+      "status": "available",
+      "variants": [
+        {"id": "neutral_lowrise", "generator": "lowrise", "roof": "flat", "layout": "neutral"},
+        {"id": "neutral_gable", "generator": "lowrise", "roof": "gable", "layout": "neutral"},
+        {"id": "banded_commercial", "generator": "regularized", "style": "banded_commercial"}
+      ]
+    },
+    "gas_station": {
+      "status": "needs_template",
+      "variants": [],
+      "needs": ["Reviewed site boundary and access", "Separate canopy, store and pump associations", "Dedicated fuel-site kit"]
+    },
+    "mall": {
+      "status": "needs_template",
+      "variants": [],
+      "needs": ["Large/complex shell support", "Reviewed entrances and storefront zones", "Parking and site associations"]
+    },
+    "religious": {
+      "status": "needs_template",
+      "variants": [],
+      "needs": ["Dedicated roof/tower forms or reviewed reconstruction"]
+    },
+    "roof_only": {
+      "status": "preserve",
+      "variants": [],
+      "needs": ["Do not turn open roofs/canopies into enclosed buildings"]
+    }
+  }
+}

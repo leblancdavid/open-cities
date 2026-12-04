@@ -31,9 +31,11 @@ def shoreline_image(data, size=256):
     return image, [x0, z0, x1-x0, z1-z0]
 
 
-def build(city_path, output):
+def build(city_path, output, backdrop="basin"):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
+    if backdrop not in ("none", "basin"):
+        raise ValueError("Unsupported backdrop policy.")
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Atmosphere output must be new and separate.")
@@ -52,24 +54,27 @@ def build(city_path, output):
     folder.mkdir()
     image.save(folder / "shoreline.png")
     profile["landscape"] = dict(schema_version=1, shoreline="atmosphere/shoreline.png",
-                               water_bounds=bounds)
+                               water_bounds=bounds, backdrop=backdrop)
     write_json(folder / "presentation.json", profile)
     report = dict(kind="INFERRED_LANDSCAPE_PRESENTATION", source_city_sha256=digest(city_path),
                   collision_changed=False, source_map_changed=False, network_used=False,
                   shoreline_basis="Distance to existing mapped water boundary, not bathymetry.",
-                  backdrop="Artist-inferred Great Basin ridges: higher west, lower east; not surveyed.",
+                  backdrop=("Artist-inferred Great Basin ridges: higher west, lower east; not surveyed."
+                            if backdrop == "basin" else "Existing city sky retained; no regional ridge assumptions."),
                   water="Visual-only flow and ripples; no displacement, transparency or screen-space effects.")
     write_json(folder / "report.json", report)
     (folder / "ATTRIBUTION.md").write_text(
-        "# Landscape presentation\n\nOriginal procedural sky, inferred ridge silhouettes and river shading.\n"
+        "# Landscape presentation\n\nOriginal procedural river shading"+
+        (", sky and inferred ridge silhouettes.\n" if backdrop == "basin" else "; no regional backdrop.\n")+
         "Shoreline follows inherited mapped water; inherited OSM attribution still applies.\n"
         "No elevation data, photographs, downloaded art or verified water depths.\n", encoding="utf-8")
     city = copy.deepcopy(city)
     for path in folder.iterdir():
         city["files"]["atmosphere/"+path.name] = digest(path)
     city["presentation"] = "atmosphere/presentation.json"
-    city["name"] += " / river & distant ridges"
-    city["credits"] += "\nOriginal inferred landscape and river presentation; not surveyed terrain."
+    city["name"] += " / river & distant ridges" if backdrop == "basin" else " / river surface"
+    city["credits"] += ("\nOriginal inferred landscape and river presentation; not surveyed terrain."
+                        if backdrop == "basin" else "\nOriginal inferred river shading; existing sky retained.")
     write_json(output / "city.json", city)
     validate(output / "city.json")
     return report
@@ -79,8 +84,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--city", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--backdrop", choices=["none", "basin"], default="basin")
     args = parser.parse_args()
-    build(args.city, args.output)
+    build(args.city, args.output, args.backdrop)
     print(f"Landscape preview: {args.output / 'city.json'}; collision unchanged.")
 
 

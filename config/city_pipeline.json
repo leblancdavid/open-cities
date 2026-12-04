@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "seed": "open-corners-v1",
+  "maximum_buildings": 64,
+  "architecture_triangle_budget": 600000,
+  "stages": {
+    "streets": true,
+    "finish": true,
+    "glazing": true,
+    "vegetation": true,
+    "mapped_scenery": true,
+    "occupancy": true,
+    "street_life": true,
+    "water": true
+  },
+  "backdrop": "none",
+  "policy": "Mapped scenery only; no image-inferred lots, fuel-site layouts, mall interiors or invented access."
+}

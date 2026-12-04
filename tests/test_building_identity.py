@@ -120,8 +120,7 @@ class BuildingIdentityTests(unittest.TestCase):
             self.assertEqual(len(result["credits"].splitlines()), len(set(result["credits"].splitlines())))
             for path, sha in before.items():
                 self.assertEqual(digest(source / path), sha)
-                if path not in ("design/plan.json", "design/report.json", manifest["attribution"]):
-                    self.assertEqual(digest(output / path), sha)
+                self.assertEqual(digest(output / path), sha)
             self.assertEqual(summary["buildings"][0]["kind"], "SYNTHETIC_CITY_BUILDING_DESIGN_FIXTURE")
             self.assertFalse(summary["collision_changed"])
             self.assertFalse(summary["network_used"])

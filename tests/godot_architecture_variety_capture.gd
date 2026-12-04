@@ -30,9 +30,18 @@ func run() -> void:
 		await physics_frame
 	world.car.set_physics_process(false)
 	world.set_process(false)
+	world.set_vegetation_time(0)
+	if world.landscape_controller:
+		world.landscape_controller.animated = false
+		world.landscape_controller.update_time(0)
+	for node: Node in world.find_children("*", "Node", true, false):
+		if node.has_method("update_lenses"):
+			node.set_process(false)
+			node.update_lenses(0)
 	world.chase_camera.make_current()
 	await save_frame("starting_chase")
 	var camera := Camera3D.new()
+	camera.near = .4
 	camera.far = 600
 	world.add_child(camera)
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(plan_path))

@@ -109,6 +109,8 @@ static func valid_presentation(profile: Variant) -> bool:
 		var spec: Variant = profile.landscape
 		if not spec is Dictionary or spec.get("schema_version") != 1:
 			return false
+		if spec.get("backdrop", "basin") not in ["none", "basin"]:
+			return false
 		if not spec.get("shoreline") is String or str(spec.shoreline).get_extension() != "png":
 			return false
 		var bounds: Variant = spec.get("water_bounds")

@@ -131,6 +131,31 @@ class CityDesignTests(unittest.TestCase):
             run(self.source, path, self.folder / "duplicates", True)
         self.assertFalse((self.folder / "duplicates").exists())
 
+    def test_later_pass_archives_reports_and_preserves_every_inherited_asset(self):
+        source = self.output / "city.json"
+        before = validate(source)
+        plan = self.folder / "later_plan.json"
+        write_json(plan, dict(schema_version=1, buildings=[
+            dict(building_id=self.map["buildings"][1]["id"], style="olive_residential")]))
+        output = self.folder / "later"
+        run(source, plan, output, True)
+        after = validate(output / "city.json")
+        for relative, sha in before["files"].items():
+            self.assertEqual(digest(output / relative), sha)
+            self.assertEqual(digest(source.parent / relative), sha)
+        self.assertEqual(after["visual_overrides"][:-1], before["visual_overrides"])
+        self.assertEqual(after.get("visual_layers", []), before.get("visual_layers", []))
+        self.assertEqual(after["design_passes"][:-1], before["design_passes"])
+        latest = after["design_passes"][-1]
+        self.assertTrue(latest["report"].startswith("design/passes/"))
+        self.assertNotEqual(latest["report"], "design/report.json")
+        self.assertEqual(after["attribution"], latest["attribution"])
+        for field in ("plan", "report", "attribution"):
+            self.assertIn(latest[field], after["files"])
+        latest_report = read_json(output / latest["report"])
+        self.assertEqual(latest_report["source_city_manifest_sha256"], digest(source))
+        self.assertEqual(latest_report["buildings"][0]["style"], "olive_residential")
+
 
 if __name__ == "__main__":
     unittest.main()

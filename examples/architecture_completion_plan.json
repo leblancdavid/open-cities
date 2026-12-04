@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic reusable examples of banded commercial, sandstone civic and cool residential designs. Not surveyed buildings.",
+  "buildings": [
+    {"building_id": "demo/building/concave", "style": "sandstone_civic"},
+    {"building_id": "demo/building/west", "style": "banded_commercial"},
+    {"building_id": "demo/building/north", "style": "olive_residential"}
+  ]
+}

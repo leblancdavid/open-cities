@@ -72,6 +72,39 @@ class ArchitectureVarietyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "too narrow"):
             wall_features(24, 18, 6, True, cfg)
 
+    def test_completion_styles_are_closed_distinct_and_height_preserving(self):
+        building = dict(footprint=[[0, 0, 0], [28, 0, 0], [28, 0, 18], [0, 0, 18]],
+                        height_m=18, properties={"building:levels": "6"})
+        colours, counts = [], []
+        for style in ("banded_commercial", "sandstone_civic", "olive_residential"):
+            cfg = self.config(style)
+            validate_config(cfg)
+            vertices, faces, materials, report = build(building, cfg)
+            self.assertEqual(report["quality"]["connected_components"], 1)
+            self.assertEqual(report["quality"]["boundary_edges"], 0)
+            self.assertEqual(report["quality"]["nonmanifold_edges"], 0)
+            self.assertGreater(report["quality"]["signed_volume_m3"], 0)
+            self.assertEqual(vertices[:, 1].min(), 0)
+            self.assertEqual(vertices[:, 1].max(), 18)
+            self.assertLessEqual(len(faces), cfg["triangle_budget"])
+            roof = [vertices[face] for face, material in zip(faces, materials)
+                    if material == "roof" and np.ptp(vertices[face, 1]) < 1e-6]
+            self.assertTrue(roof)
+            self.assertTrue(all(np.allclose(face[:, 1], 18-cfg["parapet_height_m"]) for face in roof))
+            colours.append(tuple(cfg["palette"]["wall"]))
+            counts.append(report["feature_count"])
+        self.assertEqual(len(set(colours)), 3)
+        self.assertEqual(len(set(counts)), 3)
+
+    def test_banded_commercial_supports_source_maximum_height_and_storeys(self):
+        building = dict(footprint=[[0, 0, 0], [18, 0, 0], [18, 0, 24], [0, 0, 24]],
+                        height_m=48, properties={"building:levels": "16"})
+        vertices, faces, _, report = build(building, self.config("banded_commercial"))
+        self.assertEqual(report["levels"], 16)
+        self.assertEqual(vertices[:, 1].max(), 48)
+        self.assertEqual(report["quality"]["boundary_edges"], 0)
+        self.assertLess(len(faces), 60000)
+
 
 if __name__ == "__main__":
     unittest.main()

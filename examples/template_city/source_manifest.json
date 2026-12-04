@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "source_type": "synthetic_map_fixture",
+  "origin_lon_lat": [0, 0],
+  "description": "Invented international-template capability fixture. Not a real place or survey.",
+  "contributor": "Open Corners fixture author",
+  "attribution": "Open Corners synthetic template-city fixture",
+  "license": "CC0-1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "source_url": "https://example.invalid/open-corners-template-city",
+  "imagery_used": false
+}

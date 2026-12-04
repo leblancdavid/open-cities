@@ -1,0 +1,27 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "id": "fixture/house", "properties": {"building": "house", "height": "4.5", "building:levels": "1", "roof:shape": "gabled"},
+     "geometry": {"type": "Polygon", "coordinates": [[[-0.00035,0.00012],[-0.00023,0.00012],[-0.00023,0.00021],[-0.00035,0.00021],[-0.00035,0.00012]]]}},
+    {"type": "Feature", "id": "fixture/shop", "properties": {"building": "retail", "shop": "convenience", "height": "4.2", "building:levels": "1"},
+     "geometry": {"type": "Polygon", "coordinates": [[[0.00014,0.00012],[0.00031,0.00012],[0.00031,0.00025],[0.00014,0.00025],[0.00014,0.00012]]]}},
+    {"type": "Feature", "id": "fixture/apartments", "properties": {"building": "apartments", "height": "12", "building:levels": "4"},
+     "geometry": {"type": "Polygon", "coordinates": [[[-0.00045,-0.00012],[-0.00017,-0.00012],[-0.00017,-0.00031],[-0.00045,-0.00031],[-0.00045,-0.00012]]]}},
+    {"type": "Feature", "id": "fixture/condos", "properties": {"building": "apartments", "residential": "condominium", "height": "9", "building:levels": "3"},
+     "geometry": {"type": "Polygon", "coordinates": [[[0.00014,-0.00013],[0.00039,-0.00013],[0.00039,-0.00035],[0.00014,-0.00035],[0.00014,-0.00013]]]}},
+    {"type": "Feature", "id": "fixture/fuel", "properties": {"building": "commercial", "amenity": "fuel", "height": "4"},
+     "geometry": {"type": "Polygon", "coordinates": [[[-0.00064,0.00012],[-0.00047,0.00012],[-0.00047,0.00025],[-0.00064,0.00025],[-0.00064,0.00012]]]}},
+    {"type": "Feature", "id": "fixture/mall", "properties": {"building": "retail", "shop": "mall", "height": "6"},
+     "geometry": {"type": "Polygon", "coordinates": [[[0.00048,-0.00014],[0.00074,-0.00014],[0.00074,-0.00040],[0.00048,-0.00040],[0.00048,-0.00014]]]}},
+    {"type": "Feature", "id": "fixture/canopy", "properties": {"building": "roof", "height": "3.5"},
+     "geometry": {"type": "Polygon", "coordinates": [[[-0.00064,0.00032],[-0.00047,0.00032],[-0.00047,0.00042],[-0.00064,0.00042],[-0.00064,0.00032]]]}},
+    {"type": "Feature", "id": "fixture/parking", "properties": {"amenity": "parking", "parking": "surface"},
+     "geometry": {"type": "Polygon", "coordinates": [[[0.00044,0.00010],[0.00076,0.00010],[0.00076,0.00043],[0.00044,0.00043],[0.00044,0.00010]]]}},
+    {"type": "Feature", "id": "fixture/park", "properties": {"leisure": "park"},
+     "geometry": {"type": "Polygon", "coordinates": [[[-0.00038,0.00032],[-0.00010,0.00032],[-0.00010,0.00061],[-0.00038,0.00061],[-0.00038,0.00032]]]}},
+    {"type": "Feature", "id": "fixture/road/east_west", "properties": {"highway": "residential", "width": "7", "name": "Example Avenue"},
+     "geometry": {"type": "LineString", "coordinates": [[-0.00085,0],[0,0],[0.00085,0]]}},
+    {"type": "Feature", "id": "fixture/road/north_south", "properties": {"highway": "residential", "width": "7", "name": "Template Street"},
+     "geometry": {"type": "LineString", "coordinates": [[0,-0.00070],[0,0],[0,0.00070]]}}
+  ]
+}

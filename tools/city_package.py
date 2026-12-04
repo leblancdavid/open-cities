@@ -107,7 +107,8 @@ def validate_presentation(data):
         spec = data["landscape"]
         if (not isinstance(spec, dict) or spec.get("schema_version") != 1 or
                 not isinstance(spec.get("shoreline"), str) or
-                Path(spec["shoreline"]).suffix != ".png"):
+                Path(spec["shoreline"]).suffix != ".png" or
+                spec.get("backdrop", "basin") not in ("none", "basin")):
             raise ValueError("Invalid landscape presentation.")
         bounds = spec.get("water_bounds")
         if (not isinstance(bounds, list) or len(bounds) != 4 or

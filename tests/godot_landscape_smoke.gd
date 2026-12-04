@@ -49,7 +49,9 @@ func run() -> void:
 			node.set_process(false)
 			node.update_lenses(0)
 	check(controller.edits.size() == 1, "only mapped river surface styled")
-	check(controller.environment.background_mode == Environment.BG_SKY, "distant ridge sky active")
+	check(controller.environment.background_mode == (
+		Environment.BG_SKY if controller.use_backdrop else controller.original_background),
+		"explicit backdrop policy applied; water-only mode retains original sky")
 	check(controller.get_child_count() == 0, "landscape adds no scene geometry or collision")
 	var invalid := {"schema_version": 1, "landscape": {
 		"schema_version": 1, "shoreline": "shoreline.png", "water_bounds": [0, 0, 0, 10]}}

@@ -9,6 +9,21 @@ This workspace also has a private **Reno** city: 50 buildings, 65 road sections,
 a verified ~713 m river-crossing loop and an artist-inferred Masonic façade.
 It remains selected locally, but is not tracked by Git.
 
+## Framework direction
+
+The goal is a location-independent map/reconstruction framework, with very few
+custom modifications when selecting or expanding a place. New common building
+types and props belong in shared registries, generators and placement rules,
+not city-specific code. See [agent rules](AGENTS.md) and the
+[framework architecture and roadmap](docs/FRAMEWORK_ARCHITECTURE.md).
+
+The [generic offline pipeline](docs/CITY_PIPELINE.md) now classifies buildings,
+selects bounded templates, preserves previous feature choices/reviewed overrides,
+and runs eligible shared finish stages. It includes simple house/store shells
+and residential/commercial/civic styles. Gas stations, malls and other unsupported
+cases enter an explicit review queue; worldwide one-click reconstruction is
+still a long-term goal, not a current capability.
+
 ## Run (PowerShell, from this folder)
 
 Use Python **3.12 x64** and Godot **4.6.3 Standard**. If the Python launcher
@@ -61,7 +76,7 @@ to fill the window at any aspect ratio.
 **Current local art pass:** five more buildings and First Street sidewalks,
 curbs, frontage paving and lane/crosswalk markings, now with tuned daylight,
 procedural surface materials and a small street-furniture kit. Normal local play
-selects `cities/reno_occupied_scenery_v3/`, with map-backed intersection markings,
+selects `cities/reno_architecture_completion_v2/`, with map-backed intersection markings,
 traffic controls, varied planter trees, flowers and gentle foliage wind;
 earlier packages remain fallbacks.
 Recent passes add contrasting historic retail, a framed office tower and
@@ -79,6 +94,10 @@ The scenery pass adds mapped parks/parking, 22 more trees, gently flowing river
 shading and an artist-inferred distant ridge backdrop, retaining the typography.
 Five parked compact cars occupy suitable striped lots, and 22 park trees now
 have varied silhouettes, palettes and less uniform positions.
+Selected storefronts have recessed display vignettes; subtle utility covers,
+drain grates, repairs and curb-edge dirt add selective street wear.
+Three more plain buildings now have banded commercial, sandstone civic and
+olive residential identities, with earlier design reports retained unchanged.
 **F6** compares all visuals, **F7** toggles driving / building inspection,
 **N** advances to the next preset building camera, and **F9** compares
 the latest surface/furniture finish with the previous architecture pass.
@@ -93,6 +112,8 @@ the latest surface/furniture finish with the previous architecture pass.
 [Mapped parks/parking, aerial-assisted gap review and scenery previews](docs/CITY_SCENERY.md).
 [Mapped-space completion, river shading and distant ridges](docs/LANDSCAPE_PRESENTATION.md).
 [Parked cars and varied park-tree placement](docs/SCENERY_OCCUPANCY.md).
+[Recessed storefront displays and selective street wear](docs/STREET_LIFE.md).
+[Three more route-side buildings and preserved design history](docs/ARCHITECTURE_COMPLETION.md).
 
 ## Use a real map area
 

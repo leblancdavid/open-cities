@@ -19,6 +19,20 @@
     "georeference": {"type": ["object", "null"]},
     "redistribution_approved": {"type": "boolean"},
     "presentation": {"$ref": "#/$defs/path"},
+    "pipeline": {"$ref": "#/$defs/path"},
+    "design_passes": {
+      "type": "array",
+      "description": "Optional offline design history. Later passes archive their own metadata without overwriting inherited assets.",
+      "items": {
+        "type": "object",
+        "required": ["plan", "report", "attribution"],
+        "properties": {
+          "plan": {"$ref": "#/$defs/path"},
+          "report": {"$ref": "#/$defs/path"},
+          "attribution": {"$ref": "#/$defs/path"}
+        }
+      }
+    },
     "visual_layers": {
       "type": "array",
       "description": "Additive, visual-only geometry; no replacement names or collision.",

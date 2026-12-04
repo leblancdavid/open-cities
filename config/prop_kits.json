@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "description": "Shared capability/ownership catalog, not a dynamic-code plugin loader. Adapters are explicit Python/GDScript integrations.",
+  "kits": {
+    "street_furniture": {"version": 1, "owner": "tools/city_finish.py", "runtime": null, "placement": "Supported exported paving; full footprints, walking strips and junction clearances."},
+    "street_vegetation": {"version": 1, "owner": "tools/city_vegetation.py", "runtime": "game/foliage_wind.gd", "placement": "Planter/well footprints and full wind-displaced canopy envelope."},
+    "park_planting": {"version": 1, "owner": "tools/city_occupancy.py", "runtime": null, "placement": "Full crowns inside reviewed mapped park/woodland and safe-land masks."},
+    "parked_cars": {"version": 1, "owner": "tools/city_occupancy.py", "visual": "game/car_visual.gd", "runtime": null, "placement": "Pairs of existing approved stall stripes; full mirrors/body envelope, no inferred access."},
+    "traffic_controls": {"version": 1, "owner": "tools/city_intersections.py", "runtime": "game/traffic_signal.gd", "placement": "Mapped control evidence or explicit review; safe junction mounts and approach visibility."},
+    "wayfinding": {"version": 1, "owner": "tools/city_wayfinding.py", "runtime": null, "placement": "Mapped street names, supported paving and full sign-board/pole clearances."},
+    "riverbank_landscaping": {"version": 1, "owner": "tools/city_riverfront.py", "runtime": null, "placement": "Mapped water and eligible flat bank; protect bridges, approaches, walking space and existing planting."},
+    "storefront_displays": {"version": 1, "owner": "tools/city_street_life.py", "runtime": null, "placement": "Authored lower panes or shared low-rise opening catalogs; preserve doors, frames and transoms."},
+    "street_wear": {"version": 1, "owner": "tools/city_street_life.py", "runtime": null, "placement": "Actual flat asphalt; exclude markings, crossings, buildings, water, ramps and props."}
+  },
+  "record_contract": {
+    "required_for_new_placements": ["stable source/anchor identity", "inferred or mapped basis", "full conservative footprint/envelope", "support surface/elevation", "kit/profile version"],
+    "note": "Older adapters do not yet emit every field. New adapters must adopt this contract; do not claim old placements are expansion-stable."
+  }
+}

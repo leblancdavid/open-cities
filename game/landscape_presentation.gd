@@ -13,12 +13,14 @@ var water_material: ShaderMaterial
 var edits: Array[Dictionary] = []
 var animated := true
 var elapsed := 0.0
+var use_backdrop := true
 
 
 func configure(world: Node3D, spec: Dictionary) -> void:
 	environment = world.presentation_environment
 	original_sky = environment.sky
 	original_background = environment.background_mode
+	use_backdrop = spec.get("backdrop", "basin") == "basin"
 	styled_sky = Sky.new()
 	var sky_material := ShaderMaterial.new()
 	sky_material.shader = BasinSky
@@ -38,8 +40,8 @@ func configure(world: Node3D, spec: Dictionary) -> void:
 
 
 func set_enabled(enabled: bool) -> void:
-	environment.sky = styled_sky if enabled else original_sky
-	environment.background_mode = Environment.BG_SKY if enabled else original_background
+	environment.sky = styled_sky if enabled and use_backdrop else original_sky
+	environment.background_mode = Environment.BG_SKY if enabled and use_backdrop else original_background
 	for edit: Dictionary in edits:
 		edit.mesh.set_surface_override_material(edit.surface, water_material if enabled else edit.original)
 	set_process(enabled)

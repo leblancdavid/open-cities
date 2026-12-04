@@ -1,0 +1,152 @@
+# Generic offline city pipeline
+
+The pipeline consumes an **already imported city package**, not a location
+picker or unreviewed imagery. It integrates shared generation capabilities and
+records unsupported cases; it is not yet worldwide one-click reconstruction.
+Read [FRAMEWORK_ARCHITECTURE.md](FRAMEWORK_ARCHITECTURE.md) for the long-term
+goal and the rules for adding common templates/props.
+
+## Plan and build
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_pipeline plan `
+  --city examples\demo_city\city.json --output work\my_city_plan.json
+
+.\.venv\Scripts\python.exe -m tools.city_pipeline build `
+  --city examples\demo_city\city.json --output cities\my_automatic_city
+```
+
+An optional `--godot <console executable>` enables offline export of shared
+parked-car visuals when mapped parking and safe stalls exist. Without it, that
+adapter reports the missing requirement. No runtime generation/network is added.
+The build never changes `city.local.json`.
+
+Configuration:
+
+* `config/city_pipeline.json`: explicit stage switches, seed and geometry budgets.
+* `config/building_templates.json`: archetypes, variants, generator capabilities.
+* `config/lowrise_profiles.json`: shared low-rise palettes; variants can select
+  a palette without editing a city or adding a new generator.
+* `config/prop_kits.json`: shared prop owners and placement/runtime contracts.
+* `--profile`, `--registry`: alternate shared or package-local data profiles.
+* `--overrides`: explicit feature reservations or inferred design selections.
+* `--state`: previous generated `choices.json`, preserving building choices.
+
+## Classification and templates
+
+Mapped tags are recorded as evidence, separately from inferred template choices.
+Building names do not establish use. Condo ownership, fuel pumps, public access,
+mall layouts and standalone-node/building associations are not guessed.
+
+| Family | Initial executable coverage |
+|---|---|
+| Apartments / condos | Existing bounded residential facade styles |
+| Office / civic / parking | Existing bounded style-specific shells |
+| Retail / convenience stores | Low-rise shop shell or eligible retail facade |
+| Houses | Simple rectangular gabled/flat shells |
+| Unknown use | Neutral low-rise or generic mid-rise inference, labeled unknown |
+| Gas station / mall / religious | Recognized review items; dedicated template needed |
+| Open roofs / carports | Preserved, never enclosed as buildings |
+
+Regularized shells keep the existing simple-footprint, flat-ground, 8–48 m and
+2–16-level limits. Low-rise shells initially require four rectangular flat
+corners, 16–650 m², 3–12 m height and 1–3 plausible storeys. Roofs fit inside
+the original maximum height. Low-rise windows are opaque facade overlays, not
+cut openings or interiors. Unsupported cases retain source blockouts.
+
+Each candidate is geometry-preflighted. Existing visual overrides, including
+reviewed reconstructions, take precedence over inferred generation.
+
+## Persistent choices and overrides
+
+The final manifest's `pipeline` field references a report; its `choices` path
+references the package-local state file:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_pipeline build `
+  --city cities\expanded_raw_city\city.json --output cities\expanded_finished_city `
+  --state cities\previous_finished_city\pipeline\<run-id>\choices.json
+```
+
+Choices use stable feature IDs and a seed, not spawn distance or processing
+order. Prior variant choices remain pinned when variants are added. Front edges
+are reused for unchanged footprints. Changed classification, removed variants,
+incompatible geometry and exhausted budgets are explicit review/defer cases;
+previously applied buildings cannot silently be dropped to satisfy a new budget.
+Explicit reconstruction reservations and manual archetype choices also persist.
+If a previously reviewed override is missing from a fresh expanded package, the
+feature is flagged for reattachment rather than silently replaced by a template.
+Omitted source-import geometry and warnings remain visible in the plan.
+
+Example package-local overrides (use IDs from that map's plan):
+
+```json
+{
+  "schema_version": 1,
+  "buildings": {
+    "fixture/house": {"archetype": "house", "variant": "house_gable", "note": "Reviewed design choice"},
+    "fixture/landmark": {"action": "preserve", "note": "Reserved for reconstruction"}
+  }
+}
+```
+
+Approved reconstruction assets enter through the existing package/visual-override
+contract. They are not rebuilt from template state. Source IDs must remain stable
+across imports; migrating changed IDs is a separate review operation.
+Rebuild an expanded map from its new raw/reviewed source package plus previous
+choices. State is not an asset database: reviewed reconstructions still need to
+be reattached to that source package. Supplying an already finished package
+protects all of its existing overrides rather than retemplating them.
+
+## Finish adapters and safety
+
+The pipeline can generate flat street paving, furniture/material finish,
+vegetation, mapped-only scenery, parked cars, eligible displays/street wear,
+glazing on **new** templates and water shading. It preserves already applied
+stages rather than doubling them. Optional adapters that cannot satisfy their
+contracts produce review records and do not publish partial output.
+
+Existing source hashes, overrides and source visual layers are protected.
+Legacy attribution-appending adapters are isolated by archiving cumulative
+attribution and restoring inherited bytes. Generated intermediate packages are
+temporary; only a validated final package is copied to a new destination.
+
+The default backdrop is **none**: generic water shading does not install
+Reno/Great Basin ridges. A basin backdrop requires an explicit profile choice.
+Future regional profiles must also account for climate and road conventions.
+The existing street adapter still uses an illustrative road-marking profile,
+not verified country-specific traffic rules.
+
+### Important current limits
+
+* Mapped traffic-control and entrance/site associations still require the
+  dedicated review tools. The pipeline reports that missing adapter explicitly.
+* Mapped scenery is eligible only through an explicit mapped-only policy;
+  image hints/unmapped gaps never become automatically approved lots.
+* Persistent state currently stabilizes **building choices**, not all legacy
+  prop placement. Exact per-anchor prop reuse across fresh expanded-map builds
+  remains a milestone. Existing reviewed layers are protected in-place.
+* A completed build can contain review-required/deferred features and stages.
+  Inspect `choices.json` and the stage report before selecting it.
+* No source downloads, image reconstruction, access validation, navmesh,
+  worldwide terrain or location-picker workflow is implied.
+
+## Synthetic capability fixture
+
+The tracked `examples/template_city/` input includes houses, a convenience
+store, apartments, explicit condominiums and deliberate unsupported fuel/mall/
+roof cases, plus mapped park/parking polygons. Its coordinates are invented CC0
+test data, not a real location:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_layout `
+  --input examples\template_city\layout.geojson `
+  --manifest examples\template_city\source_manifest.json --output work\template_layout
+.\.venv\Scripts\python.exe -m tools.city_package build `
+  --input work\template_layout --output cities\template_raw --id template_fixture --name "Template fixture"
+.\.venv\Scripts\python.exe -m tools.city_pipeline build `
+  --city cities\template_raw\city.json --output cities\template_finished --godot $Godot
+```
+
+The resulting low-rise store uses the shared storefront-display kit through its
+opening catalog. It does not introduce a duplicate prop implementation.
