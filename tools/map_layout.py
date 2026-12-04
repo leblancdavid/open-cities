@@ -12,6 +12,7 @@ import shutil
 import numpy as np
 
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
+from tools.road_metadata import road_facts, traffic_controls
 
 EARTH_RADIUS = 6378137.0
 
@@ -257,7 +258,8 @@ def build_layout(data, manifest, cfg):
                                      [[p[0], .025, p[1]] for p in corners], cfg["road_color"], True))
                 roads.append(dict(id=f"{ident}/line/{component}", source_feature_id=ident,
                                   centerline=[[x, .025, z] for x, z in points],
-                                  width_m=width, width_source=width_source, properties=tags))
+                                  width_m=width, width_source=width_source, properties=tags,
+                                  traffic=road_facts(tags, str(tags.get("oneway", "")) == "-1")))
     if not buildings or not roads:
         raise ValueError("Need at least one supported building and one at-grade drivable road")
 
@@ -307,7 +309,8 @@ def build_layout(data, manifest, cfg):
                         model_ran=False, imagery_used=False),
         attribution=manifest["attribution"], license=manifest["license"],
         license_url=manifest.get("license_url", ""),
-        buildings=buildings, roads=roads, skipped=skipped, spawn=spawn, spawn_yaw=yaw,
+        buildings=buildings, roads=roads, traffic_controls=traffic_controls(features, project),
+        skipped=skipped, spawn=spawn, spawn_yaw=yaw,
         ground=dict(center=[center[0], -.1, center[1]], size=[size[0], .2, size[1]]),
         overview=dict(center=[center[0], 0, center[1]], size_m=float(max(size)*1.15)),
         inferred=["flat ground at y=0", "roof shape", "wall colors", "solid building volumes",

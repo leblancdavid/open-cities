@@ -17,6 +17,7 @@ from tools.city_design import footprint, road_faces, street_design
 from tools.city_package import asset_path, digest, validate, validate_presentation
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.river_layout import network
+from tools.visual_primitives import box_faces
 
 KINDS = ("lamp", "bench", "planter", "bin")
 PALETTE = dict(metal=[0.16, 0.19, 0.20], wood=[0.40, 0.25, 0.14],
@@ -83,6 +84,35 @@ def prop_footprint(kind, p, tangent, outward):
                     [(-half_x, -half_z), (half_x, -half_z), (half_x, half_z), (-half_x, half_z)]])
 
 
+def existing_prop_footprints(manifest_path, manifest):
+    """Use placement records rather than approximating whole batched mesh bounds."""
+    paths = [("finish/report.json", "instances_data"), (manifest.get("pedestrian"), "planter_instances"),
+             (manifest.get("wayfinding"), "instances")]
+    shapes = []
+    for relative, key in paths:
+        if relative and relative in manifest["files"]:
+            for item in read_json(asset_path(manifest_path, relative)).get(key, []):
+                if item.get("footprint"):
+                    shapes.append(Polygon(item["footprint"]))
+    relative = manifest.get("intersections")
+    if relative and relative in manifest["files"]:
+        for junction in read_json(asset_path(manifest_path, relative)).get("junctions", []):
+            shapes.extend(Polygon(item["footprint"]) for item in junction.get("fixtures", []) if item.get("footprint"))
+    return unary_union(shapes)
+
+
+def walking_corridors(map_data, road_ids, offset_m=3.0, width_m=1.8):
+    reserved = []
+    for road in map_data["roads"]:
+        if road["id"] not in road_ids or road.get("is_bridge") or not np.allclose(np.asarray(road["centerline"])[:, 1], 0.025, atol=0.005):
+            continue
+        line = LineString(np.asarray(road["centerline"])[:, [0, 2]])
+        for side in (-1, 1):
+            walking = line.offset_curve(side*(road["width_m"]/2+offset_m), join_style="mitre")
+            reserved.append(walking.buffer(width_m/2, cap_style="flat"))
+    return unary_union(reserved)
+
+
 def place_furniture(map_data, paving, road_ids, cfg, crossings=()):
     validate_furniture(cfg)
     road_area = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in road_faces(map_data)])
@@ -94,17 +124,13 @@ def place_furniture(map_data, paving, road_ids, cfg, crossings=()):
                             for node, edges in network(graph_roads).items()
                             if len({edge[0] for edge in edges}) >= 3])
     crossing_area = unary_union([Point(p).buffer(7) for p in crossings])
-    reserved = []
     selected = []
     for road in sorted(map_data["roads"], key=lambda r: r["id"]):
         if road["id"] not in road_ids or road.get("is_bridge") or not np.allclose(np.asarray(road["centerline"])[:, 1], 0.025, atol=0.005):
             continue
         line = LineString(np.asarray(road["centerline"])[:, [0, 2]])
-        for side in (-1, 1):
-            walking = line.offset_curve(side*(road["width_m"]/2+3.0), join_style="mitre")
-            reserved.append(walking.buffer(cfg["walking_strip_width_m"]/2, cap_style="flat"))
         selected.append((road, line))
-    walking_area = unary_union(reserved)
+    walking_area = walking_corridors(map_data, road_ids, width_m=cfg["walking_strip_width_m"])
     obstacles = unary_union([road_area.buffer(cfg["road_clearance_m"]),
                              building_area.buffer(cfg["building_clearance_m"]), water_area.buffer(cfg["water_clearance_m"]),
                              junctions, crossing_area])
@@ -162,12 +188,8 @@ def furniture_geometry(instances, base_y):
             surfaces.append((f"{material}_{len(surfaces)}", vertices, PALETTE[material], True))
 
         def box(center, size, material):
-            x, y, z = center
-            w, h, d = np.asarray(size)/2
-            v = [[x-w, y-h, z-d], [x+w, y-h, z-d], [x+w, y-h, z+d], [x-w, y-h, z+d],
-                 [x-w, y+h, z-d], [x+w, y+h, z-d], [x+w, y+h, z+d], [x-w, y+h, z+d]]
-            for ids in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
-                face([v[i] for i in reversed(ids)], material)
+            for points in box_faces(center, size):
+                face(points, material)
 
         def cylinder(center, radius, height, material, sides=12):
             x, y, z = center

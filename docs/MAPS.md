@@ -12,6 +12,10 @@ The first layer is a geographic blockout: footprints and road centerlines,
 with simple extruded buildings. Photos can later refine visible façades without
 discarding this top-down layout.
 
+[Mapped traffic controls, one-way streets, lane counts and source coverage](TRAFFIC_MAP_DATA.md)
+now survive normalization/building. Missing tags remain unknown; use source
+node membership rather than proximity guesses for control-road associations.
+
 ## Offline demo
 
 No new dependencies, API tokens or downloads are needed beyond `requirements.txt`.

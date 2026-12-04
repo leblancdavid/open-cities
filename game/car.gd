@@ -12,6 +12,8 @@ var hit_building := false
 var hit_barrier := false
 var reset_count := 0
 var last_reset_reason := ""
+var visual: Node3D
+const CarVisual = preload("res://game/car_visual.gd")
 
 
 func _ready() -> void:
@@ -31,40 +33,10 @@ func _ready() -> void:
 	shape.points = points
 	collision.shape = shape
 	add_child(collision)
-	add_box(Vector3(1.7, 0.55, 3.3), Vector3(0, 0, 0), Color("#df6c42"))
-	add_box(Vector3(1.4, 0.5, 1.6), Vector3(0, 0.49, 0.2), Color("#354b57"))
-	add_box(Vector3(1.5, 0.08, 1.5), Vector3(0, 0.77, 0.2), Color("#f4cc80"))
-	for x in [-0.9, 0.9]:
-		for z in [-1.05, 1.05]:
-			var wheel := MeshInstance3D.new()
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = 0.36
-			cylinder.bottom_radius = 0.36
-			cylinder.height = 0.22
-			cylinder.radial_segments = 10
-			wheel.mesh = cylinder
-			wheel.rotation.z = PI / 2.0
-			wheel.position = Vector3(x, -0.09, z)
-			wheel.material_override = material(Color("#26313a"))
-			add_child(wheel)
+	visual = Node3D.new()
+	visual.set_script(CarVisual)
+	add_child(visual)
 	spawn_transform = transform
-
-
-func material(color: Color) -> StandardMaterial3D:
-	var result := StandardMaterial3D.new()
-	result.albedo_color = color
-	result.roughness = 0.85
-	return result
-
-
-func add_box(size: Vector3, at: Vector3, color: Color) -> void:
-	var instance := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	instance.mesh = box
-	instance.position = at
-	instance.material_override = material(color)
-	add_child(instance)
 
 
 func reset_car(reason: String = "manual") -> void:
@@ -75,6 +47,7 @@ func reset_car(reason: String = "manual") -> void:
 	hit_barrier = false
 	reset_count += 1
 	last_reset_reason = reason
+	visual.reset_motion()
 
 
 func _physics_process(delta: float) -> void:
@@ -104,5 +77,6 @@ func _physics_process(delta: float) -> void:
 		if collision.get_collider().is_in_group("barriers"):
 			hit_barrier = true
 			speed *= 0.8
+	visual.update_motion(speed, steering, throttle, delta)
 	if global_position.y < -10:
 		reset_car("fall")

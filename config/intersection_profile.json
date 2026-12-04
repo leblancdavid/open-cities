@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "crosswalk_depth_m": 2.6,
+  "stripe_width_m": 0.45,
+  "stripe_spacing_m": 0.9,
+  "stop_line_width_m": 0.3,
+  "maximum_junctions": 8,
+  "triangle_budget": 50000,
+  "palette": {
+    "metal": [0.18, 0.20, 0.21],
+    "housing": [0.12, 0.14, 0.15],
+    "border": [0.88, 0.87, 0.79],
+    "stop": [0.65, 0.10, 0.07],
+    "letter": [0.94, 0.93, 0.84],
+    "red": [0.30, 0.04, 0.03],
+    "amber": [0.32, 0.18, 0.03],
+    "green": [0.03, 0.22, 0.12]
+  }
+}

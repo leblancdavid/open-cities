@@ -79,8 +79,8 @@ func run() -> void:
 	# Freeze ONLY after actual driving; both visual variants get identical view/car state.
 	car.set_physics_process(false)
 	world.set_process(false)
-	# Capture-only: remove the large controls panel, but retain source credits
-	# and candidate provenance. Normal interactive driving HUD is unchanged.
+	# Also suppress the large panel if a caller has enabled diagnostic overlays.
+	# Interactive play now defaults to a clean view; H restores HUD and credits.
 	for panel: PanelContainer in world.find_children("*", "PanelContainer", true, false):
 		panel.visible = false
 	world.chase_camera.make_current()

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "description": "Original visual street-name blades and civic/parking plaques; not surveyed traffic controls.",
+  "letter_height_m": 0.18,
+  "road_clearance_m": 0.65,
+  "building_clearance_m": 0.65,
+  "water_clearance_m": 1.0,
+  "prop_clearance_m": 0.9,
+  "maximum_instances": 8,
+  "triangle_budget": 30000,
+  "palette": {
+    "post": [0.18, 0.23, 0.22],
+    "street": [0.16, 0.31, 0.28],
+    "marker": [0.25, 0.30, 0.34],
+    "border": [0.73, 0.77, 0.68],
+    "letter": [0.93, 0.91, 0.81]
+  }
+}

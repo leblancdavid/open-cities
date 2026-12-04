@@ -159,6 +159,9 @@ static func read_package(path: String) -> Dictionary:
 				return {"error": "Visual layer requires hashed " + key}
 		if str(layer.scene).get_extension() not in ["gltf", "glb"]:
 			return {"error": "Visual layers must be glTF/GLB."}
+		if layer.has("signal_axis") and (not layer.signal_axis is int and not layer.signal_axis is float
+				or not float(layer.signal_axis) in [0.0, 1.0]):
+			return {"error": "Visual signal axis must be 0 or 1."}
 	if data.has("presentation"):
 		if not data.presentation is String or not data.presentation in data.files:
 			return {"error": "Presentation profile must be hashed."}

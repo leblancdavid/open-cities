@@ -37,6 +37,11 @@ def vector(value):
              all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in value))
 
 
+def bounded_number(value, low, high):
+    return (isinstance(value, (int, float)) and not isinstance(value, bool) and
+            math.isfinite(value) and low <= value <= high)
+
+
 def validate_glazing(data):
     bounds = dict(reflection_strength=(0, 0.45), roughness=(0.18, 0.65), specular=(0.1, 0.65),
                   interior_band_strength=(0, 0.08), band_spacing_m=(0.25, 0.75))
@@ -46,7 +51,7 @@ def validate_glazing(data):
         raise ValueError("Invalid architectural glazing profile.")
     for key, (low, high) in bounds.items():
         value = data[key]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
+        if not bounded_number(value, low, high):
             raise ValueError("Architectural glazing out of bounds: "+key)
     for key in colors:
         if not vector(data[key]) or any(not 0 <= c <= 1 for c in data[key]):
@@ -151,6 +156,8 @@ def validate(manifest):
                 raise ValueError("Visual layer requires hashed " + key)
         if Path(entry["scene"]).suffix not in (".gltf", ".glb"):
             raise ValueError("Visual layers must be glTF/GLB.")
+        if "signal_axis" in entry and (type(entry["signal_axis"]) is not int or entry["signal_axis"] not in (0, 1)):
+            raise ValueError("Visual signal axis must be integer 0 or 1.")
     if "presentation" in data:
         relative = data["presentation"]
         if not isinstance(relative, str) or relative not in data["files"]:

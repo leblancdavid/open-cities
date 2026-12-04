@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic wayfinding example. Unnamed demo roads receive explicitly artist-authored labels, not real street-name claims.",
+  "junctions": [
+    {
+      "road_ids": ["demo/road/east_west/line/0", "demo/road/north_south/line/0"],
+      "labels": {
+        "demo/road/east_west/line/0": "DEMO EAST ST",
+        "demo/road/north_south/line/0": "DEMO NORTH ST"
+      }
+    }
+  ],
+  "markers": [
+    {"building_id": "demo/building/concave"},
+    {"building_id": "demo/building/north"}
+  ]
+}

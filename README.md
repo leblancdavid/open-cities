@@ -50,11 +50,18 @@ Choose a city without editing game code:
 Existing cached assets were untracked **without deleting local copies**.
 The demo under `examples/demo_city/` is the intentional synthetic exception.
 [City package format, creation and migration](docs/CITY_PACKAGES.md).
+[Mapped traffic controls, lane counts and one-way data](docs/TRAFFIC_MAP_DATA.md).
+
+Play starts maximized with overlays and debug route arrows hidden. **H** toggles
+the HUD/credits and route guide; **F11** toggles fullscreen. The 3D view expands
+to fill the window at any aspect ratio.
+[Shared compact-car visual and checks](docs/VEHICLE_VISUALS.md).
 
 **Current local art pass:** five more buildings and First Street sidewalks,
 curbs, frontage paving and lane/crosswalk markings, now with tuned daylight,
 procedural surface materials and a small street-furniture kit. Normal local play
-selects `cities/reno_finish_v2/`; earlier packages remain fallbacks.
+selects `cities/reno_intersections_mapped_v3/`, with map-backed intersection
+markings and traffic controls; earlier packages remain fallbacks.
 **F6** compares all visuals, **F7** inspects, **F8** cycles views, **F9** compares
 the latest surface/furniture finish with the previous architecture pass.
 [Design pass and reusable tools](docs/CITY_DESIGN.md).
@@ -64,6 +71,7 @@ the latest surface/furniture finish with the previous architecture pass.
 [Civic and parking-building contrast](docs/CIVIC_PARKING.md).
 [Reusable sidewalks and entrance connections](docs/PEDESTRIAN_CONTINUITY.md).
 [Shared architectural glazing](docs/ARCHITECTURAL_GLAZING.md).
+[Reusable street-name signs and markers](docs/STREET_WAYFINDING.md).
 
 ## Use a real map area
 

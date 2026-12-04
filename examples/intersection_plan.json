@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic signalized demo crossroads. No real-location/control claims.",
+  "junctions": [
+    {
+      "road_ids": ["demo/road/east_west/line/0", "demo/road/north_south/line/0"],
+      "control": "signals",
+      "basis": "artist_inferred"
+    }
+  ]
+}

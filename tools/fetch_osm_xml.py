@@ -37,13 +37,16 @@ def to_overpass(records):
         return points
     elements = []
     for (kind, ident), element in sorted(records.items()):
-        if kind == "node":
-            continue
         tags = {t.get("k"): t.get("v") for t in element.findall("tag")}
+        if kind == "node" and not tags:
+            continue
         entry = dict(type=kind, id=ident, tags=tags, version=int(element.get("version", "0")),
                      timestamp=element.get("timestamp"))
-        if kind == "way":
+        if kind == "node":
+            entry.update(lon=float(element.get("lon")), lat=float(element.get("lat")))
+        elif kind == "way":
             entry["geometry"] = geometry(element)
+            entry["nodes"] = [int(nd.get("ref")) for nd in element.findall("nd")]
         else:
             members = []
             for member in element.findall("member"):

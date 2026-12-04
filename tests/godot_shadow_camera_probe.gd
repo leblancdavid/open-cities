@@ -44,6 +44,11 @@ func run() -> void:
 		if arg.begins_with("--probe-output="):
 			output = arg.trim_prefix("--probe-output=")
 	data = JSON.parse_string(FileAccess.get_file_as_string(probe_path))
+	# Keep projected sample coordinates in captured-image pixels. Interactive
+	# maximization/stretch must not change this fixed-resolution regression.
+	root.mode = Window.MODE_WINDOWED
+	root.content_scale_size = Vector2i.ZERO
+	root.size = Vector2i(1280, 720)
 	DirAccess.make_dir_recursive_absolute(output)
 	world = load(data.get("scene", "res://game/main.tscn")).instantiate()
 	root.add_child(world)

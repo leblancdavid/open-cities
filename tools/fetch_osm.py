@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 from shapely.geometry import box, mapping, shape
 
 from tools.reconstruct import read_json, write_json
+from tools.road_metadata import is_control
 
 
 def join_rings(parts):
@@ -70,6 +71,11 @@ def normalize(raw, bbox=None):
         raise ValueError(f"Overpass returned an incomplete/error response: {raw['remark']}")
     features, warnings = [], []
     elements = raw.get("elements", [])
+    memberships = {}
+    for way in elements:
+        if way["type"] == "way" and way.get("tags", {}).get("highway"):
+            for node_id in way.get("nodes", []):
+                memberships.setdefault(node_id, []).append(f"osm/way/{way['id']}")
     # Relation member ways must not also become filled standalone buildings.
     member_ways = {member["ref"] for element in elements if element["type"] == "relation"
                    and (element.get("tags", {}).get("building")
@@ -86,7 +92,13 @@ def normalize(raw, bbox=None):
                       "osm_version": element.get("version"),
                       "osm_timestamp": element.get("timestamp")}
         water = tags.get("natural") == "water" or tags.get("waterway") == "riverbank"
-        if kind == "relation" and (tags.get("building") or water):
+        if kind == "node" and is_control(tags) and "lon" in element and "lat" in element:
+            lon, lat = element["lon"], element["lat"]
+            if bbox and not (bbox[0] <= lon <= bbox[2] and bbox[1] <= lat <= bbox[3]):
+                continue
+            geometry = dict(type="Point", coordinates=[lon, lat])
+            properties["source_way_ids"] = sorted(set(memberships.get(element["id"], [])))
+        elif kind == "relation" and (tags.get("building") or water):
             members = element.get("members", [])
             if any(m["type"] == "way" and not m.get("geometry") for m in members):
                 warnings.append(dict(id=ident, reason="Incomplete multipolygon member geometry; not filled"))
@@ -117,6 +129,7 @@ def normalize(raw, bbox=None):
                     continue
                 geometry = dict(type="Polygon", coordinates=[line])
             elif tags.get("highway"):
+                properties["source_node_ids"] = element.get("nodes", [])
                 if bbox:
                     lines = clip_line(line, bbox)
                     if not lines:
@@ -159,6 +172,8 @@ def bbox_query(bbox):
             f'way["building"]({bounds});'
             f'relation["building"]["type"="multipolygon"]({bounds});'
             f'way["highway"]({bounds});'
+            f'node["highway"~"^(traffic_signals|stop|give_way|crossing)$"]({bounds});'
+            f'node["crossing"]({bounds});node["traffic_sign"]({bounds});'
             f'way["natural"="water"]({bounds});relation["natural"="water"]({bounds});'
             f'way["waterway"="riverbank"]({bounds});'
             f'relation["waterway"="riverbank"]({bounds}););out meta geom;')

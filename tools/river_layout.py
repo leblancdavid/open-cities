@@ -7,6 +7,7 @@ import heapq
 import math
 
 import numpy as np
+from tools.road_metadata import road_facts
 from shapely import constrained_delaunay_triangles
 from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import transform, unary_union
@@ -54,7 +55,7 @@ def network(roads, directed=False):
                 continue
             graph.setdefault(a, []).append((b, length, road["id"]))
             graph.setdefault(b, [])
-            if not directed or str(road["properties"].get("oneway")) not in ("yes", "1", "true"):
+            if not directed or str(road["properties"].get("oneway")) not in ("yes", "1", "true", "-1"):
                 graph[b].append((a, length, road["id"]))
     return graph
 
@@ -206,8 +207,9 @@ def build_river_layout(data, manifest, cfg):
                 continue
             dense.append(points[-1])
             roads.append(dict(id=f"{feature['id']}/line/{component}", source_feature_id=feature["id"],
-                              points=dense, width_m=width, width_source=source,
-                              is_bridge=bridge, properties=tags))
+                               points=dense, width_m=width, width_source=source,
+                               is_bridge=bridge, properties=tags,
+                               traffic=road_facts(feature.get("properties", {}), str(feature.get("properties", {}).get("oneway")) == "-1")))
             accepted.add(feature["id"])
     distances = bridge_distances(roads, river["approach_length_m"])
     for road in roads:

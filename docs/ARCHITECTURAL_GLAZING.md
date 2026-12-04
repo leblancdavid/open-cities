@@ -1,6 +1,7 @@
 # Shared architectural glazing
 
-Selected package: `cities/reno_glazing_v2/`. The approved pedestrian package
+This pass is preserved in `cities/reno_glazing_v2/`; the selected package adds
+[street wayfinding](STREET_WAYFINDING.md) in `cities/reno_wayfinding_v5/`. The approved pedestrian package
 `cities/reno_pedestrian_v2/` remains untouched as the fallback.
 
 ## Visual change and limits

@@ -12,6 +12,10 @@ var map_path: String
 var mesh_path: String
 var minimum_shadow_distance := 180.0
 var shadow_caster_depth := 20.0
+var overlays_visible := false
+var overlay_layers: Array[CanvasLayer] = []
+var route_guides: Array[Dictionary] = []
+var previous_window_mode := Window.MODE_MAXIMIZED
 const CityPackage = preload("res://game/city_package.gd")
 
 
@@ -39,6 +43,9 @@ func _ready() -> void:
 		return
 	imported = packed.instantiate()
 	add_child(imported)
+	for marker: MeshInstance3D in imported.find_children("reference_route_markings", "MeshInstance3D", true, false):
+		route_guides.append({"node": marker, "original": marker.visible})
+	set_overlays_visible(overlays_visible)
 	build_collision()
 	setup_environment()
 	car = load("res://game/car.gd").new()
@@ -76,7 +83,8 @@ func vec(value: Array) -> Vector3:
 
 func configure_input() -> void:
 	var bindings := {"accelerate": KEY_W, "reverse": KEY_S, "steer_left": KEY_A,
-		"steer_right": KEY_D, "reset": KEY_R, "overview": KEY_TAB}
+		"steer_right": KEY_D, "reset": KEY_R, "overview": KEY_TAB,
+		"toggle_overlays": KEY_H, "toggle_fullscreen": KEY_F11}
 	for action: String in bindings:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -238,9 +246,32 @@ func configure_city_shadows(sun: DirectionalLight3D) -> void:
 	sun.directional_shadow_blend_splits = true
 
 
+func register_overlay(layer: CanvasLayer) -> void:
+	add_child(layer)
+	overlay_layers.append(layer)
+	layer.visible = overlays_visible
+
+
+func set_overlays_visible(enabled: bool) -> void:
+	overlays_visible = enabled
+	for layer: CanvasLayer in overlay_layers:
+		layer.visible = enabled
+	for guide: Dictionary in route_guides:
+		guide.node.visible = enabled and bool(guide.original)
+
+
+func toggle_fullscreen() -> void:
+	var window := get_window()
+	if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
+		window.mode = previous_window_mode
+	else:
+		previous_window_mode = window.mode
+		window.mode = Window.MODE_FULLSCREEN
+
+
 func build_hud() -> void:
 	var layer := CanvasLayer.new()
-	add_child(layer)
+	register_overlay(layer)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(24, 24)
 	var style := StyleBoxFlat.new()
@@ -266,7 +297,7 @@ func build_hud() -> void:
 	column.add_child(provenance)
 	var controls := Label.new()
 	var scale_label := "scale unresolved" if str(map_data.scale_status).begins_with("UNRESOLVED") else "1 unit = 1 meter"
-	controls.text = "W S  drive / reverse     A D  steer\nR  reset     TAB  overview\nOffline map · %s · inferred solid collision" % scale_label
+	controls.text = "W S  drive / reverse     A D  steer\nR  reset     TAB  overview\nH  overlays / route guide     F11  fullscreen\nOffline map · %s · inferred solid collision" % scale_label
 	controls.add_theme_font_size_override("font_size", 15)
 	column.add_child(controls)
 	telemetry = Label.new()
@@ -282,7 +313,9 @@ func build_hud() -> void:
 		warning.text = "Synthetic fixture. Not a reconstruction of a real location."
 	else:
 		warning.text = str(map_data.scale_status)
-	warning.position = Vector2(24, 670)
+	warning.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	warning.offset_left = 24
+	warning.offset_top = -50
 	warning.add_theme_color_override("font_color", Color("#f2c580"))
 	warning.add_theme_constant_override("outline_size", 4)
 	warning.add_theme_color_override("font_outline_color", Color("#172329"))
@@ -290,7 +323,9 @@ func build_hud() -> void:
 	if map_data.has("attribution"):
 		var attribution := Label.new()
 		attribution.text = "%s · %s\n%s" % [map_data.attribution, map_data.license, map_data.get("license_url", "")]
-		attribution.position = Vector2(24, 615)
+		attribution.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		attribution.offset_left = 24
+		attribution.offset_top = -105
 		attribution.add_theme_font_size_override("font_size", 13)
 		attribution.add_theme_constant_override("outline_size", 4)
 		attribution.add_theme_color_override("font_outline_color", Color("#172329"))
@@ -300,6 +335,10 @@ func build_hud() -> void:
 func _process(delta: float) -> void:
 	if car == null:
 		return
+	if Input.is_action_just_pressed("toggle_overlays"):
+		set_overlays_visible(not overlays_visible)
+	if Input.is_action_just_pressed("toggle_fullscreen"):
+		toggle_fullscreen()
 	var desired := car.position + car.basis * Vector3(0, 6, 10)
 	chase_camera.position = chase_camera.position.lerp(desired, 1.0 - exp(-5.0 * delta))
 	chase_camera.look_at(car.position + Vector3(0, 0.7, 0))

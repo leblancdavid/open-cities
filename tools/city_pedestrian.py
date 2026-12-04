@@ -13,8 +13,8 @@ from shapely.geometry import LineString, Point, Polygon, mapping
 from shapely.ops import unary_union
 
 from tools.city_design import flat_road_sections, footprint, land_geometry, road_faces
-from tools.city_finish import PALETTE, furniture_geometry, gltf_triangles, prop_footprint
-from tools.city_package import asset_path, digest, validate
+from tools.city_finish import PALETTE, existing_prop_footprints, furniture_geometry, gltf_triangles, prop_footprint
+from tools.city_package import asset_path, bounded_number, digest, validate
 from tools.gltf_mesh import set_mesh_faces
 from tools.paving_uv import bake_scene, refine
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
@@ -23,7 +23,7 @@ from tools.river_layout import polygons, triangles, upward
 
 
 def bounded(value, low, high, label):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or not low <= value <= high:
+    if not bounded_number(value, low, high):
         raise ValueError("Invalid pedestrian setting: "+label)
     return value
 
@@ -72,7 +72,10 @@ def entrance(manifest_path, manifest, map_data, selection):
         raise ValueError("Connection requires exactly one generated entrance on the selected front.")
     door = doors[0]
     return dict(position=a+tangent*(door["left"]+door["right"])/2, tangent=tangent, normal=normal,
-                opening_width_m=door["right"]-door["left"], building_id=bid, side=side)
+                opening_width_m=door["right"]-door["left"], opening_top_m=door["top"],
+                edge_length_m=float(length), center_u_m=(door["left"]+door["right"])/2,
+                facade_program=report.get("facade_program") or cfg.get("facade_program"),
+                building_id=bid, side=side)
 
 
 def rectangle(origin, tangent, normal, width, depth):
@@ -250,10 +253,7 @@ def run(manifest_path, plan_path, output, acknowledge=False):
             raise ValueError("Choose one connection per building.")
         seen.add(spec["building_id"])
         connections.append({**entrance(manifest_path, manifest, map_data, spec), **spec})
-    occupied = unary_union([])
-    if "finish/report.json" in manifest["files"]:
-        finish = read_json(asset_path(manifest_path, "finish/report.json"))
-        occupied = unary_union([Polygon(p["footprint"]) for p in finish.get("instances_data", [])])
+    occupied = existing_prop_footprints(manifest_path, manifest)
     paved, curb, driveways, stats = geometry(map_data, plan["road_ids"], connections, old,
                                            horizontal_area(scene, "curb"), cfg, occupied)
     gltf = read_json(scene)

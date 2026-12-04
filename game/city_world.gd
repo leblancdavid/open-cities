@@ -19,6 +19,7 @@ var presentation_environment: Environment
 var baseline_lighting: Dictionary = {}
 const UrbanSurface = preload("res://game/shaders/urban_surface.gdshader")
 const ArchitecturalGlazing = preload("res://game/shaders/architectural_glazing.gdshader")
+const TrafficSignal = preload("res://game/traffic_signal.gd")
 
 
 func _ready() -> void:
@@ -83,6 +84,11 @@ func _ready() -> void:
 		model.position = vec(entry.get("translation", [0, 0, 0]))
 		add_child(model)
 		detail_layers.append(model)
+		if entry.has("signal_axis"):
+			var controller := Node.new()
+			controller.set_script(TrafficSignal)
+			model.add_child(controller)
+			controller.configure(model, int(entry.signal_axis))
 	if not prepare_presentation():
 		return
 	var bindings := {"city_compare": KEY_F6, "city_inspect": KEY_F7, "city_next_view": KEY_F8, "city_finish_compare": KEY_F9}
@@ -94,7 +100,7 @@ func _ready() -> void:
 			InputMap.action_add_event(action, binding)
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	var layer := CanvasLayer.new()
-	add_child(layer)
+	register_overlay(layer)
 	city_label = Label.new()
 	city_label.position = Vector2(570, 26)
 	city_label.add_theme_font_size_override("font_size", 14)
