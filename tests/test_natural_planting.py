@@ -167,6 +167,23 @@ class NaturalPlantingTests(unittest.TestCase):
             self.assertEqual(current["trees"], read_json(folder/"candidate"/after["occupancy"])["trees"])
             with self.assertRaises(ValueError):
                 build(folder/"candidate/city.json", folder/"repeat")
+            from tools.natural_bulk import build as bulk_build
+            bulk = bulk_build(folder/"candidate/city.json", folder/"bulk")
+            bulk_city = validate(folder/"bulk/city.json")
+            self.assertTrue(any(item["roots"] for item in bulk["objects"]))
+            for relative, sha in after["files"].items():
+                self.assertEqual(digest(folder/"bulk"/relative), sha)
+            for field in ("map", "scene", "visual_overrides"):
+                self.assertEqual(after[field], bulk_city[field])
+            planting = read_json(folder/"bulk"/bulk_city["natural_planting"])
+            self.assertEqual([i["position"] for i in result["trees"]+result["clusters"]],
+                             [i["position"] for i in planting["trees"]+planting["clusters"]])
+            self.assertEqual([r["selection"] for r in new_finish["assignments"]],
+                [r["selection"] for r in read_json(folder/"bulk"/bulk_city["scenery_finish"])["assignments"]])
+            grass = next(i for i in result["clusters"] if i["kind"] == "grass")
+            self.assertEqual(grass, next(i for i in planting["clusters"] if i["kind"] == "grass"))
+            with self.assertRaises(ValueError):
+                bulk_build(folder/"bulk/city.json", folder/"bulk_repeat")
 
 
 if __name__ == "__main__":

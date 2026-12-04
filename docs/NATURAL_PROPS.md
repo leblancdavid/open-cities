@@ -99,3 +99,37 @@ The shared sampler can validate pinned prior choices on synthetic expansions;
 automatic migration from fresh legacy city regeneration remains review-required,
 as does automatic pipeline application. The adapter requires a reviewed
 revision-three package and refuses reapplication.
+
+## Stockier trees, fuller low props and roots
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.natural_bulk `
+  --city cities\reviewed_planting\city.json --output cities\stocky_roots
+```
+
+Revision five consumes the **currently selected revision-four package**, not an
+older source that would discard its reviewed distribution. All anchors, member
+counts, clustering, height variation, materials and animation owners remain
+fixed. Independent per-object bulk choices live in `config/natural_planting.json`.
+
+Trees gain broader crowns, including a bounded width/height correction for
+needle-like silhouettes. Trunks and limbs inflate around each authored tube's
+own axis, so branches do not detach from their attachment centres. The basal
+flare is capped relative to crown width, avoiding an oversized cylinder on a
+small tree. Short tapered buttress roots reuse the static bark material. Their
+paths sample inherited ground support; street roots stay in the authored soil
+polygon at the planter/well's actual soil height, not the terrain below it.
+Roots embed shallowly in support and add no collision or wind.
+
+Bushes and rocks get independent horizontal bulk and additional vertical volume;
+shrub stems thicken too. Earth pads and grass retain their geometry. Whole-object
+envelopes are republished in current occupancy, scenery, riverfront and planting
+reports. Growth is stepped down at fixed anchors when safety reservations would
+be exceeded; fully unsupported changes retain the old visual with a review
+record. Existing clearances are never reduced and clusters are never reshuffled.
+
+`natural_bulk/report.json` records requested/applied bulk, collar radii, root
+paths and constraints. All inherited files are retained byte-identically and
+scenery materials are rebased and audited again. The adapter supports the known
+capped-tube topology only, refuses repeated application and remains an explicit
+offline capability—not automatic pipeline or fresh legacy expansion support.

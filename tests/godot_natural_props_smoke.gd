@@ -82,6 +82,24 @@ func run() -> void:
 			tested += 1
 		check(sidewalk_anchors, "all sidewalk planting anchors remain fixed")
 		check(tested > 0 and supported, "relocated trees/bushes/rocks have native ground support: %d" % tested)
+	if world.city_manifest.has("natural_bulk"):
+		var bulk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_bulk)))
+		var root_count := 0
+		var grounded_roots := true
+		for item: Dictionary in bulk.objects:
+			for tree_root: Dictionary in item.roots:
+				root_count += 1
+				if item.street:
+					continue # Authored planter soil is visual support, not new collision.
+				var point: Vector3 = world.vec(tree_root.end)
+				var query := PhysicsRayQueryParameters3D.create(point+Vector3.UP*.5, point-Vector3.UP*.5)
+				query.exclude = [world.car.get_rid()]
+				var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
+				grounded_roots = grounded_roots and not hit.is_empty()
+				if not hit.is_empty():
+					grounded_roots = grounded_roots and absf(hit.position.y-(point.y+.006)) < .06
+		check(root_count > 0 and grounded_roots, "buttress roots follow native ground support: %d" % root_count)
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(1200, 900)
 		root.content_scale_size = Vector2i.ZERO

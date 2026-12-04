@@ -13,6 +13,16 @@
   "road_clearance_m": 3.0,
   "water_clearance_m": 1.5,
   "junction_clearance_m": 8.0,
+  "bulk": {
+    "crown_width_range": [1.45, 1.85],
+    "minimum_tree_width_to_height": 0.32,
+    "maximum_crown_width_factor": 3.0,
+    "wood_radius_range": [2.8, 3.8],
+    "bush_width_range": [1.35, 1.8],
+    "rock_width_range": [1.3, 1.75],
+    "root_count_range": [4, 7],
+    "maximum_root_spread_m": 1.1
+  },
   "park_forms": [
     {"id": "young", "scale": [0.58, 0.62, 0.58]},
     {"id": "compact", "scale": [0.90, 0.85, 1.10]},

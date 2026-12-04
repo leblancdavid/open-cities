@@ -21,9 +21,11 @@
     "street_wear": {"version": 1, "owner": "tools/city_street_life.py", "runtime": null, "placement": "Actual flat asphalt; exclude markings, crossings, buildings, water, ramps and props."}
   },
   "natural_visual_variation": {
-    "version": 4,
+    "version": 5,
     "adapter": "tools/natural_props.py",
     "distribution_extension": "tools/natural_planting.py",
+    "bulk_extension": "tools/natural_bulk.py",
+    "bulk_contract": "Explicit revision-four retrofit. Wider trees, independent branch/trunk radius inflation and flared collars, surface-following roots in the same static bark kit, fuller shrubs/boulders. Fixed anchors and clustering; whole enlarged envelopes checked against inherited reservations and terrain. Street roots remain in authored soil, crowns in inherited street envelopes. Restricted growth is reported; automatic pipeline integration remains review-required.",
     "extends_kits": ["street_vegetation", "park_planting", "riverbank_landscaping"],
     "status": "explicit_offline_retrofit_only",
     "pipeline": "Review-required for automatic application; inherited reviewed visuals are never silently reshaped.",
