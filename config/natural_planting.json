@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "revision": 1,
+  "basis": "Inferred art direction, not observed age/species or a regional planting policy.",
+  "maximum_trees": 128,
+  "triangle_budget": 300000,
+  "attempts_per_tree": 96,
+  "cluster_count": 3,
+  "cluster_fraction": 0.72,
+  "cluster_spread_m": 4.5,
+  "crown_gap_m": 0.3,
+  "maximum_support_relief_m": 0.7,
+  "road_clearance_m": 3.0,
+  "water_clearance_m": 1.5,
+  "junction_clearance_m": 8.0,
+  "park_forms": [
+    {"id": "young", "scale": [0.58, 0.62, 0.58]},
+    {"id": "compact", "scale": [0.90, 0.85, 1.10]},
+    {"id": "broad", "scale": [1.75, 1.25, 1.50]},
+    {"id": "tall", "scale": [0.95, 1.80, 0.90]},
+    {"id": "mature", "scale": [1.45, 1.65, 1.45]}
+  ]
+}

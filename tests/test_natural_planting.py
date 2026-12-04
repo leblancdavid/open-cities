@@ -1,0 +1,173 @@
+import copy
+import hashlib
+from pathlib import Path
+import tempfile
+import unittest
+
+import numpy as np
+from shapely.geometry import Point, Polygon, box, mapping
+
+from tools.natural_planting import (
+    build, choose_placement, cluster_candidates, detailed_crown, policy, tree_transform)
+from tools.natural_props import build as natural_build
+from tools.city_riverfront import bank_geometry
+from tools.city_elevation import load_scene, accessor
+from tools.city_finish import existing_prop_footprints
+from tools.city_package import digest, validate
+from tools.reconstruct import ROOT, export_gltf, read_json, write_json
+from tools.visual_primitives import box_faces, ellipsoid_faces
+from tests.test_terrain_elevation import fixture
+
+
+class NaturalPlantingTests(unittest.TestCase):
+    def test_whole_envelopes_holes_clearances_and_support(self):
+        cfg = policy()
+        area = box(-25, -20, 25, 20).difference(box(-4, -20, 4, 6))
+        occupied, positions = [], []
+        bounds = [[-1.2, 0, -.9], [1.2, 5, .9]]
+        for i in range(16):
+            record = choose_placement(f"fixture/anchor/{i}", "fixture/park", area,
+                bounds, occupied, lambda x, z: .005*x+.008*z, cfg)
+            self.assertIsNotNone(record)
+            foot = Polygon(record["footprint"])
+            self.assertTrue(area.covers(foot))
+            self.assertTrue(all(foot.distance(old) >= cfg["crown_gap_m"] for old in occupied))
+            x, y, z = record["position"]
+            self.assertAlmostEqual(y, .005*x+.008*z-.025)
+            occupied.append(foot)
+            positions.append([x, z])
+        # A mixture of clearings and nearby crowns, not a perturbed lattice.
+        distances = np.linalg.norm(np.array(positions)[:, None]-np.array(positions)[None, :], axis=2)
+        np.fill_diagonal(distances, np.inf)
+        nearest = distances.min(axis=1)
+        self.assertGreater(nearest.max()/nearest.min(), 1.8)
+
+    def test_determinism_reordering_feature_expansion_and_pinned_choices(self):
+        cfg = policy()
+        area, bounds = box(-30, -30, 30, 30), [[-1, 0, -1], [1, 5, 1]]
+        before = {key: choose_placement(key, "fixture/park", area, bounds, [],
+                  lambda x, z: 2, cfg) for key in ("a", "b", "c")}
+        after = {key: choose_placement(key, "fixture/park", area, bounds, [],
+                 lambda x, z: 2, cfg) for key in ("c", "new", "b", "a")}
+        self.assertEqual(before, {key: after[key] for key in before})
+        expanded = area.union(box(30, 0, 50, 20))
+        pinned = choose_placement("a", "fixture/park", expanded, bounds, [],
+                                 lambda x, z: 2, cfg, previous=before["a"])
+        self.assertEqual(pinned, before["a"])
+        self.assertIsNone(choose_placement("a", "fixture/park", expanded, bounds, [],
+            lambda x, z: 3, cfg, previous=before["a"]))
+
+    def test_finite_failures_never_weaken_clearances_or_fill_quota(self):
+        cfg = policy()
+        bounds = [[-2, 0, -2], [2, 7, 2]]
+        self.assertIsNone(choose_placement("a", "park", box(0, 0, 1, 1), bounds, [],
+                                          lambda x, z: 0, cfg))
+        self.assertIsNone(choose_placement("a", "park", box(-20, -20, 20, 20), bounds, [],
+                                          lambda x, z: x, cfg))
+        self.assertEqual(len(list(cluster_candidates("park", "a", box(0, 0, 10, 10), cfg))),
+                         cfg["attempts_per_tree"])
+
+    def test_multilobed_detail_is_bounded_deterministic_and_non_degenerate(self):
+        points = np.array(ellipsoid_faces([0, 4, 0], [1, 1.3, .9])).reshape(-1, 3)
+        q = detailed_crown(points, "fixture/tree/crown")
+        np.testing.assert_array_equal(q, detailed_crown(points[::-1], "fixture/tree/crown"))
+        self.assertGreater(len(q), len(points)*3)
+        self.assertTrue(np.isfinite(q).all())
+        self.assertTrue((q.min(axis=0) >= points.min(axis=0)).all())
+        self.assertTrue((q.max(axis=0) <= points.max(axis=0)).all())
+        faces = q.reshape(-1, 3, 3)
+        areas = np.linalg.norm(np.cross(faces[:, 1]-faces[:, 0], faces[:, 2]-faces[:, 0]), axis=1)
+        self.assertTrue((areas > 1e-10).all())
+
+    def test_rooted_transforms_have_distinct_scales_and_no_order_dependency(self):
+        cfg = policy()
+        p = np.array([[0, 0, 0], [-1, 2, -.8], [1, 4, .8]])
+        spans = []
+        for i, form in enumerate(cfg["park_forms"]):
+            identity = f"fixture/tree/{i}"
+            transformed = tree_transform(p, np.zeros(3), [p.min(axis=0), p.max(axis=0)],
+                                         form["scale"], identity)
+            np.testing.assert_array_equal(transformed[0], [0, 0, 0])
+            np.testing.assert_array_equal(transformed[::-1], tree_transform(
+                p[::-1], np.zeros(3), [p.min(axis=0), p.max(axis=0)], form["scale"], identity))
+            spans.append(np.ptp(transformed, axis=0))
+        self.assertGreater(np.max(spans, axis=0)[1]/np.min(spans, axis=0)[1], 2.5)
+
+    def test_synthetic_package_tree_bank_preservation_current_reservations_and_repeat(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            source = folder/"source"
+            source.mkdir()
+            city = read_json(ROOT/"examples/demo_city/city.json")
+            for relative in city["files"]:
+                path = source/relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((ROOT/"examples/demo_city"/relative).read_bytes())
+            data = read_json(source/city["map"])
+            data.update(buildings=[], roads=[], water={},
+                road_collision_faces=[], bridge_collision_faces=[],
+                ground_collision_faces=[[[-70, 0, -50], [-70, 0, 50], [70, 0, 50]],
+                                        [[-70, 0, -50], [70, 0, 50], [70, 0, -50]]],
+                terrain=dict(status="applied", source="support.json", support="support.json"))
+            write_json(source/city["map"], data)
+            support = fixture()
+            support["heights_m"] = [[100]*41 for _ in range(41)]
+            write_json(source/"support.json", support)
+            park = box(-30, -30, 30, 10)
+            trees, faces = [], []
+            for x in (-12, 0, 12):
+                trees.append(dict(candidate_id="fixture/park", position=[x, -10],
+                    footprint=list(box(x-2, -12, x+2, -8).exterior.coords)))
+                faces += [("bark", (np.asarray(f)+[x, 0, -10]).tolist(), [.28, .22, .15], True)
+                          for f in box_faces([0, 1.3, 0], [.22, 2.6, .22])]
+                faces += [("leaf", (np.asarray(f)+[x, 0, -10]).tolist(), [.3, .4, .2], True)
+                          for f in ellipsoid_faces([0, 3.3, 0], [1, 1.1, .9])]
+            export_gltf(faces, source/"trees.gltf", batch_prefixes={
+                "bark": "Scenery_bark", "leaf": "Scenery_leaf0"})
+            items = [dict(kind=kind, seed=hashlib.sha256(kind.encode()).hexdigest(),
+                          position=[x, 25], footprint=list(box(x-1.15, 23.85, x+1.15, 26.15).exterior.coords))
+                     for x, kind in ((-15, "shrub"), (0, "stones"), (15, "grass"))]
+            export_gltf(bank_geometry(items), source/"bank.gltf", batch_prefixes={
+                role+"_": "Riverfront_"+role for role in ("rock_light", "earth", "grass", "gold", "shrub", "leaf", "rock")})
+            write_json(source/"riverfront.json", dict(clusters=items, benches=[], connections=[],
+                allowed_bank_geometry=mapping(box(-30, 20, 30, 35)),
+                meadow_geometry=mapping(box(-30, 20, 30, 35))))
+            write_json(source/"occupancy.json", dict(trees=trees, vehicles=[]))
+            write_json(source/"scenery.json", dict(trees=trees, selections=[dict(id="fixture/park",
+                source_id="fixture/mapped_park", kind="park", basis="mapped",
+                area_m2=park.area, geometry=mapping(park))]))
+            city.update(occupancy="occupancy.json", scenery="scenery.json", riverfront="riverfront.json")
+            city["visual_layers"] = [dict(scene=scene, attribution=city["attribution"])
+                                     for scene in ("trees.gltf", "bank.gltf")]
+            for path in source.iterdir():
+                if path.is_file():
+                    city["files"][path.name] = digest(path)
+            write_json(source/"city.json", city)
+            natural_build(source/"city.json", folder/"natural")
+            natural_build(folder/"natural/city.json", folder/"branching", branching=True)
+            before = validate(folder/"branching/city.json")
+            result = build(folder/"branching/city.json", folder/"candidate")
+            after = validate(folder/"candidate/city.json")
+            self.assertEqual(len(result["trees"]), 3)
+            self.assertEqual(len(result["clusters"]), 3)
+            self.assertEqual(before["map"], after["map"])
+            self.assertEqual(before["scene"], after["scene"])
+            for relative, sha in before["files"].items():
+                self.assertEqual(digest(folder/"candidate"/relative), sha)
+            old_finish = read_json(folder/"branching"/before["scenery_finish"])
+            new_finish = read_json(folder/"candidate"/after["scenery_finish"])
+            self.assertEqual([r["selection"] for r in old_finish["assignments"]],
+                             [r["selection"] for r in new_finish["assignments"]
+                              if r["material_name"] != "Riverfront_bark"])
+            self.assertTrue(any(r["material_name"] == "Riverfront_bark" for r in new_finish["assignments"]))
+            reservations = existing_prop_footprints(folder/"candidate/city.json", after)
+            for item in result["trees"]+result["clusters"]:
+                self.assertTrue(reservations.buffer(1e-6).covers(Polygon(item["footprint"])))
+            current = read_json(folder/"candidate"/after["scenery"])
+            self.assertEqual(current["trees"], read_json(folder/"candidate"/after["occupancy"])["trees"])
+            with self.assertRaises(ValueError):
+                build(folder/"candidate/city.json", folder/"repeat")
+
+
+if __name__ == "__main__":
+    unittest.main()

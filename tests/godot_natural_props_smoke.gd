@@ -43,6 +43,45 @@ func run() -> void:
 		for material: ShaderMaterial in controller.materials:
 			check(material.get_shader_parameter("finish_map") is Texture2D,
 				"wind retains leaf texture")
+	if world.city_manifest.has("natural_branching"):
+		var bark_surfaces := 0
+		var static_bark := true
+		for model: Node3D in world.detail_layers:
+			for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+				if str(mesh.name) not in ["Vegetation_bark", "Scenery_bark", "Riverfront_bark"]:
+					continue
+				for surface in mesh.mesh.get_surface_count():
+					bark_surfaces += 1
+					var material := mesh.get_active_material(surface) as ShaderMaterial
+					static_bark = static_bark and material != null
+					if material:
+						static_bark = static_bark and material.shader != load(
+							"res://game/shaders/foliage_wind.gdshader")
+						static_bark = static_bark and material.get_shader_parameter("detail_map") is Texture2D
+		check(bark_surfaces > 0 and static_bark,
+			"branch/trunk surfaces retain bark texture and remain outside wind ownership")
+	if world.city_manifest.has("natural_planting"):
+		var planting: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_planting)))
+		var supported := true
+		var sidewalk_anchors := true
+		var tested := 0
+		var objects: Array = planting.trees.duplicate()
+		objects.append_array(planting.clusters)
+		for item: Dictionary in objects:
+			if item.get("cluster") == "street_unchanged":
+				sidewalk_anchors = sidewalk_anchors and item.position == item.old_position
+				continue
+			var point: Vector3 = world.vec(item.position)
+			var query := PhysicsRayQueryParameters3D.create(point+Vector3.UP, point-Vector3.UP)
+			query.exclude = [world.car.get_rid()]
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
+			supported = supported and not hit.is_empty()
+			if not hit.is_empty():
+				supported = supported and absf(hit.position.y-float(item.support_y_m)) < .06
+			tested += 1
+		check(sidewalk_anchors, "all sidewalk planting anchors remain fixed")
+		check(tested > 0 and supported, "relocated trees/bushes/rocks have native ground support: %d" % tested)
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(1200, 900)
 		root.content_scale_size = Vector2i.ZERO
