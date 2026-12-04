@@ -1,4 +1,4 @@
-# Separate offline map generator: first CLI slice
+# Separate offline map generator
 
 `python -m tools.map_generator` is the first implementation of the
 [unattended-generation plan](AUTOMATED_MAP_GENERATION.md). It is a separate
@@ -18,11 +18,12 @@ desktop application**. The game does not invoke it.
 * Installation into a new game `cities/` revision without selecting it.
   Only manifest-listed files are copied.
 * Fresh hashed detail-coverage JSON/SVG inventory for each new blockout.
+* Explicitly authorized bounded bbox acquisition: OSM -> DEM -> frozen sources
+  -> the same blockout/export workflow, with acquisition checkpoints.
 
-**Not implemented:** live acquisition coordination, location picker, AI/imagery,
+**Not implemented:** location picker, AI/imagery,
 terrain-aware detailing, props/density generation, expansion, automatic native
-quality gates or promotion. The existing acquisition/finish tools remain separate.
-No new provider requests, paid inference or rights approvals occur here.
+quality gates or promotion. No paid inference or rights approvals occur here.
 
 ## Try the network-free synthetic handoff
 
@@ -80,6 +81,49 @@ valid and hash-consistent. Terrain inheritance requests are explicitly rejected:
 this coordinator does not yet preserve reviewed assets during expansion.
 The initial aggregate cached-input budget is 128 MiB.
 
+## Acquire a new bounded area
+
+`acquire` accepts a new selection, not an expansion of a finished map. Replace
+the variables with the desired WGS84 west/south/east/north bounds:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator acquire `
+  --bbox $West $South $East $North --id my_area --name "My area" `
+  --job work\area_job --output work\area_export --allow-download
+```
+
+This performs one default-provider Overpass GET (up to 30 MB, 70-second socket
+timeout), then the shared buffered Terrarium DEM acquisition. Existing limits
+apply: at most 1 km per bbox dimension and 0.5 km²; terrain sample/tile budgets
+and per-tile size/time limits come from the shared elevation adapter.
+Terrain is mandatory. No flat fallback, provider crawling, paging, automatic
+retry or credentials are added. Provider coverage/rights limitations remain.
+The normalizer and terrain implementation are shared with the existing tools,
+not copied into the coordinator.
+
+Without `--allow-download`, the job records an awaiting-download state and
+refuses network access. Continue explicitly with:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator resume `
+  --job work\area_job --output work\area_export --allow-download
+```
+
+The bbox, origin, recipe, configuration and toolchain are frozen before requests.
+Completed OSM acquisition is reused if terrain fails. A failed network stage
+is retried only by an explicit authorized resume; an incomplete terrain attempt
+may refetch tiles, but never reissues a completed OSM request. Completed captures
+and generation checkpoints replay without `--allow-download`.
+Malformed/incomplete responses and changed checkpoints block publication.
+
+`acquisition.json` tracks OSM, elevation and source-assembly stages before the
+generation journal exists. Source assembly produces the cached-input request;
+the existing layout/package/validation stages then run unchanged.
+Exports retain `sources/overpass.json` and its manifest hash when available.
+`generator.json.network_used` describes acquisition in this job; the validation
+receipt's `network_used: false` describes only the network-free validation stage.
+Acquisition remains opt-in even when a pending job is resumed.
+
 ## Jobs and replay
 
 ```powershell
@@ -105,7 +149,8 @@ This is a scoped same-toolchain guarantee, not cross-platform GPU equivalence.
 The journal records failures by exception type, not provider bodies or secrets.
 Initialization failures leave an inspection directory but may have no resumable
 journal; fix the request and use a new job directory.
-This slice has no parallel stage execution, retry loop or network access.
+There is no parallel stage execution or automatic retry loop. Cached-input runs
+and completed-capture replay perform no network access.
 
 ## Output and review boundary
 
@@ -118,8 +163,9 @@ Exports retain the existing version-1 `city.json` package contract, plus:
   canonical generation input already archived by the package builder.
 
 Different raw feature orders intentionally produce different source hashes even
-when canonical geometry and spawn agree. Paths, attempt names and timestamps
-do not enter the deterministic export metadata.
+when canonical geometry and spawn agree. Machine paths, attempt names and
+fresh operational timestamps do not enter deterministic export metadata;
+original source acquisition dates remain frozen provenance.
 
 Completed jobs are marked `completed_with_review`. Export/install **does not**
 approve native behavior, appearance or redistribution. The report explicitly
@@ -160,10 +206,10 @@ without rebuilding or replacing existing geometry.
 
 ## Next increment
 
-Add a bounded, explicitly authorized acquisition stage with source-lock/cache
-replay and failure tests. Next, establish a parent-package expansion contract
-and terrain-aware detail adapters. Do not add AI or a location-picker UI until
-the job, portable handoff and preservation behavior are established.
+Establish a parent-package expansion contract and terrain-aware detail adapters.
+Add generic native quality gates before unattended promotion. Do not add AI or
+a location-picker UI until the job, portable handoff and preservation behavior
+are established.
 
 ## Initial verification (2026-12-04)
 
@@ -180,3 +226,16 @@ the job, portable handoff and preservation behavior are established.
 
 Logs/captures are local under `work/generator_*`; these manually executed checks
 are not an automatic generic native-validation stage or a promotion receipt.
+
+### Acquisition follow-up verification
+
+* Full Python suite: 544 tests passed; latest targeted acquisition/generator/
+  download/coverage run: 36 passed, including interruption at capture handoff.
+* OSM and DEM HTTP fixtures exercised the real normalization/elevation adapters
+  with network responses mocked. No live provider requests were made for this
+  follow-up; production source coverage has not been newly verified.
+* Mocked acquisition exports replayed byte-for-byte offline. Native import,
+  package integration and graded driving in both directions passed.
+* Inspected frozen captures; repeated captures were pixel-identical on this
+  machine. The currently selected local map's 705.63 m reference loop passed
+  unchanged, and selection was retained.

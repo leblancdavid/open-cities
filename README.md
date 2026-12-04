@@ -22,9 +22,9 @@ target workflow, current gaps, optional AI assistance and milestones toward
 one-job generation and stable map expansion.
 
 The first [separate generator CLI](docs/MAP_GENERATOR.md) now supports cached
-inputs, resumable blockout jobs, deterministic exports and package installation
-without changing the selected map. Live acquisition and detailed generation
-are not yet connected to this entry point.
+inputs or explicitly authorized bounded OSM/DEM acquisition, resumable blockout
+jobs, deterministic exports and package installation without changing the
+selected map. Expansion and detailed generation are not yet connected.
 
 The [generic offline pipeline](docs/CITY_PIPELINE.md) now classifies buildings,
 selects bounded templates, preserves previous feature choices/reviewed overrides,

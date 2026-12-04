@@ -1,8 +1,8 @@
 # Deterministic, unattended map generation
 
 Status: **target workflow and implementation plan**. The full workflow is not
-implemented; the first [cached-input generator CLI slice](MAP_GENERATOR.md)
-provides resumable blockout generation and portable package handoff.
+implemented; the first [generator CLI slice](MAP_GENERATOR.md) provides opt-in
+bounded acquisition, resumable blockout generation and portable package handoff.
 Assessment date: 2026-12-04. This complements
 [FRAMEWORK_ARCHITECTURE.md](FRAMEWORK_ARCHITECTURE.md) and
 [CITY_PIPELINE.md](CITY_PIPELINE.md); their preservation and safety contracts apply.
@@ -98,14 +98,14 @@ after the first vertical slice measures stage failures, coverage, time and cost.
 
 | Area | Present foundation | Gap to the target |
 |---|---|---|
-| Location and acquisition | Bounded OSM download/cache adapters; default DEM acquisition on authorized live requests | Location picker, provider selection, larger-area sources, unified job |
+| Location and acquisition | Bounded OSM/DEM acquisition connected to a resumable blockout CLI; cached replay | Location picker, provider selection, larger-area sources, detailed enrichment integration |
 | Streets/buildings/terrain | Map blockouts, inferred heights/widths, terrain/collision support, constrained water/bridge cases | Broader topology/structures, unsupported footprints and reliable connected coverage |
 | Lots and land | Mapped land-use/park/parking handling and source provenance | General parcel adapters, boundary confidence, parcel/site/building associations |
 | Building detail | Shared bounded templates, stable building choices, protected overrides | Broader geometry/regional coverage and automatic terrain-aware template integration |
 | Sidewalks and props | Shared generators, clearance rules, material coverage and some additive adapters | Terrain-aware integration and persistent per-anchor state for every kit |
 | Imagery | Mapillary discovery/private review capture; separate undistortion, pose and depth experiments | Rights-policy ingestion, automated visibility/masking/calibration, reliable map alignment and fusion |
 | Materials and lighting | Semantic material registry/audits, inferred finishes, runtime lighting controls | General image-derived material fitting, exposure/de-lighting and repeatable quality checks |
-| Validation/publication | Package hashes, review queues, native smoke/drive/capture checks | One resumable coordinator, generic route coverage, automatic quality gates |
+| Validation/publication | Resumable blockout coordinator, package hashes, review queues, separate native smoke/drive/capture checks | Generic route coverage and native quality gates integrated with the coordinator |
 | Expansion | Persistent building/material choices, terrain-state inheritance, protected existing layers | Complete asset/placement migration, dependency-based rebuilds, chunking and streaming |
 
 Evidence: `tools/fetch_osm.py`, `tools/fetch_osm_xml.py`,
@@ -349,14 +349,14 @@ opt-in auto-promotion only after repeatable gate performance is demonstrated.
 
 ## Next engineering slice
 
-Implement phase 1 first: a **network-free replay fixture and thin coordinator**
-over existing adapters, followed by explicitly authorized bounded acquisition.
-Prove the job/source-lock/resume contract before adding more generation stages.
-In parallel planning, inventory each DEM-deferred adapter's support requirements;
-phase 2 is the main blocker to the requested detailed unattended experience.
+The **network-free replay fixture, thin coordinator and opt-in bounded acquisition**
+now establish the initial phase-1 path. Next, define preservation-safe
+parent-package expansion and integrate generic native gates. Inventory each
+DEM-deferred adapter's support requirements; phase 2 remains the main blocker
+to the requested detailed unattended experience.
 
 Implementation tracking: `tools.map_generator` now wraps cached-source blockout
-generation, source locks, resume, Python validation and export/install.
-Its synthetic fixture exercises the handoff without selecting it. Live
-acquisition coordination, generic native gates, expansion and detailed generation
+generation and opt-in bounded OSM/DEM acquisition, source locks, resume, Python
+validation and export/install. Its synthetic fixtures exercise the handoff
+without selecting it. Generic native gates, expansion and detailed generation
 remain future work; phase 1 is not complete.

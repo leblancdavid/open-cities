@@ -1,6 +1,6 @@
-"""Offline map-generator CLI: cached request -> resumable job -> portable package.
+"""Offline map-generator CLI: cached inputs or opt-in bbox -> portable package.
 
-No downloads, AI, detailed finish stages, expansion or local-selection changes.
+Downloads require --allow-download. No AI, detail stages, expansion or selection.
 """
 import argparse
 from contextlib import contextmanager
@@ -91,7 +91,7 @@ def tree_hashes(folder):
     return result
 
 
-def snapshot(request_path, job):
+def snapshot(request_path, job, network_used=False):
     """Freeze only declared inputs and known elevation dependencies, never a folder."""
     request_path, job = Path(request_path).resolve(), Path(job)
     request = read_json(request_path)
@@ -131,6 +131,11 @@ def snapshot(request_path, job):
         if not source.get(key):
             raise ValueError("Cached source manifest requires " + key)
     copies = {"inputs/layout.geojson": layout, "source/manifest.json": manifest}
+    raw = manifest.parent / "overpass.json"
+    if source.get("raw_sha256") and raw.is_file():
+        if raw.stat().st_size > MAX_SOURCE_BYTES or digest(raw) != source["raw_sha256"]:
+            raise ValueError("Cached raw OSM hash mismatch.")
+        copies["source/overpass.json"] = raw
     if source.get("elevation"):
         elevation_path = asset_path(manifest, source["elevation"])
         copies["source/" + source["elevation"]] = elevation_path
@@ -164,7 +169,7 @@ def snapshot(request_path, job):
     files["inputs/normalized.geojson"] = digest(job / "inputs/normalized.geojson")
     lock = dict(schema_version=1, kind="MAP_GENERATOR_SOURCE_LOCK", files=files,
                 recipe=dict(id=request["id"], name=request["name"], seed=seed, quality="blockout"),
-                toolchain=toolchain(), network_used=False)
+                toolchain=toolchain(), network_used=network_used)
     atomic_json(job / "source-lock.json", lock)
     journal = dict(schema_version=1, kind="MAP_GENERATOR_JOB", source_lock_sha256=signature(lock),
                    status="pending", stages={name: dict(status="pending", attempts=0) for name in STAGES})
@@ -234,10 +239,13 @@ def execute_stage(name, job, state, lock, output):
         atomic_json(output / "generator.json", dict(
             schema_version=1, kind="MAP_GENERATOR_BUILD", recipe=recipe,
             source_lock_sha256=signature(lock), source_files=lock["files"],
-            toolchain=lock["toolchain"], network_used=False,
+            toolchain=lock["toolchain"], network_used=lock["network_used"],
             seed_usage="Reserved for future scenery; blockout geometry is not randomized."))
         for relative in ("generator.json", "sources/original_layout.geojson"):
             city["files"][relative] = digest(output / relative)
+        if "source/overpass.json" in lock["files"]:
+            shutil.copyfile(job / "source/overpass.json", output / "sources/overpass.json")
+            city["files"]["sources/overpass.json"] = digest(output / "sources/overpass.json")
         atomic_json(city_path, city)
         from tools.city_coverage import publish
         publish(city_path)
@@ -247,9 +255,12 @@ def execute_stage(name, job, state, lock, output):
         atomic_json(output / "validation.json", validation_report(source / "city.json"))
 
 
-def resume(job):
+def resume(job, allow_download=False):
     job = Path(job).resolve()
     with exclusive(job):
+        if not (job / "job.json").exists() and (job / "acquisition.json").exists():
+            from tools.map_acquisition import prepare
+            snapshot(prepare(job, allow_download), job, network_used=True)
         state, lock = load_job(job)
         for name in STAGES:
             if state["stages"][name]["status"] == "succeeded":
@@ -286,6 +297,15 @@ def run(request, job):
     with exclusive(job):
         snapshot(request, job)
     return resume(job)
+
+
+def acquire(bbox, job, city_id, name, config=None, seed="open-corners-v1", allow_download=False):
+    job = Path(job).resolve()
+    job.mkdir(parents=True, exist_ok=False)
+    from tools.map_acquisition import initialize
+    with exclusive(job):
+        initialize(job, bbox, city_id, name, config, seed)
+    return resume(job, allow_download=allow_download)
 
 
 def copy_package(manifest, output, receipt=None):
@@ -370,9 +390,21 @@ def main():
     start.add_argument("--request", type=Path, required=True)
     start.add_argument("--job", type=Path, required=True)
     start.add_argument("--output", type=Path, required=True)
+    capture = commands.add_parser("acquire")
+    capture.add_argument("--bbox", type=float, nargs=4, required=True,
+                         metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    capture.add_argument("--id", required=True)
+    capture.add_argument("--name", required=True)
+    capture.add_argument("--config", type=Path)
+    capture.add_argument("--seed", default="open-corners-v1")
+    capture.add_argument("--job", type=Path, required=True)
+    capture.add_argument("--output", type=Path, required=True)
+    capture.add_argument("--allow-download", action="store_true")
     again = commands.add_parser("resume")
     again.add_argument("--job", type=Path, required=True)
     again.add_argument("--output", type=Path, required=True)
+    again.add_argument("--allow-download", action="store_true",
+                       help="Explicitly authorize missing acquisition stages; no automatic retries")
     status = commands.add_parser("status")
     status.add_argument("--job", type=Path, required=True)
     transfer = commands.add_parser("install")
@@ -385,15 +417,22 @@ def main():
             print("Installed without changing selection:", install(args.package, args.output, args.game_root))
         elif args.command == "status":
             with exclusive(args.job):
-                state, _ = load_job(args.job)
+                if (args.job / "job.json").exists():
+                    state, _ = load_job(args.job)
+                else:
+                    from tools.map_acquisition import load
+                    state = load(args.job)
                 print(json.dumps(state, indent=2))
         else:
             if Path(args.output).exists():
                 raise ValueError("Export output already exists; use a new destination.")
             if args.command == "run":
                 run(args.request, args.job)
+            elif args.command == "acquire":
+                acquire(args.bbox, args.job, args.id, args.name, args.config, args.seed,
+                        allow_download=args.allow_download)
             else:
-                resume(args.job)
+                resume(args.job, allow_download=args.allow_download)
             print("Exported blockout; native/visual review pending:", export(args.job, args.output))
     except (ValueError, OSError, KeyError, TypeError) as error:
         raise SystemExit(str(error)) from None

@@ -187,6 +187,30 @@ def bbox_query(bbox):
             f'nwr["highway"="pedestrian"]["area"="yes"]({bounds}););out meta geom;')
 
 
+def download_bbox(bbox, *, allow_download=False,
+                  endpoint="https://overpass-api.de/api/interpreter", http_method="GET"):
+    """One bounded request; caller must authorize it explicitly. Does not cache."""
+    import json
+    query = bbox_query(bbox)
+    if not allow_download:
+        raise ValueError("Network is disabled by default. Add --allow-download to fetch this bbox.")
+    if urlparse(endpoint).scheme != "https" or http_method not in ("GET", "POST"):
+        raise ValueError("Use an HTTPS Overpass endpoint and GET or POST.")
+    encoded = urlencode({"data": query})
+    request_url = (endpoint + ("&" if "?" in endpoint else "?") + encoded
+                   if http_method == "GET" else endpoint)
+    request = Request(request_url, data=encoded.encode() if http_method == "POST" else None,
+                      headers={"User-Agent": "OpenCorners/0.1", "Accept": "application/json"})
+    with urlopen(request, timeout=70) as response:
+        payload = response.read(30_000_001)
+        content_type = response.headers.get_content_type()
+    if content_type != "application/json":
+        raise ValueError(f"Overpass returned {content_type}, not JSON. Try a different endpoint.")
+    if len(payload) > 30_000_000:
+        raise ValueError("Response exceeds 30 MB; choose a smaller block")
+    return query, payload, json.loads(payload)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -220,23 +244,9 @@ def main():
             raise SystemExit("Network is disabled by default. Add --allow-download to fetch this bbox.")
         if urlparse(args.endpoint).scheme != "https":
             raise SystemExit("Use an HTTPS Overpass endpoint")
-        encoded = urlencode({"data": query})
-        request_url = (args.endpoint + ("&" if "?" in args.endpoint else "?") + encoded
-                       if args.http_method == "GET" else args.endpoint)
-        request = Request(request_url,
-                          data=encoded.encode() if args.http_method == "POST" else None,
-                          headers={"User-Agent": "OpenCorners/0.1",
-                                   "Accept": "application/json"})
         # One bounded request, no automatic retries against a shared public API.
-        with urlopen(request, timeout=70) as response:
-            payload = response.read(30_000_001)
-            content_type = response.headers.get_content_type()
-        if content_type != "application/json":
-            raise ValueError(f"Overpass returned {content_type}, not JSON. Try a different endpoint.")
-        if len(payload) > 30_000_000:
-            raise ValueError("Response exceeds 30 MB; choose a smaller block")
-        import json
-        raw = json.loads(payload)
+        query, payload, raw = download_bbox(args.bbox, allow_download=True,
+                                           endpoint=args.endpoint, http_method=args.http_method)
     else:
         query = None
         payload = args.input.read_bytes()

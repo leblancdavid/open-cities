@@ -27,7 +27,9 @@ class FetchOsmTests(unittest.TestCase):
         }]}).encode()
         opener = MagicMock()
         opener.return_value.__enter__.return_value = response
-        with patch("sys.argv", argv), patch("tools.fetch_osm.urlopen", opener):
+        # Exercise the OSM HTTP contract without accidentally downloading live DEM tiles.
+        with patch("sys.argv", argv), patch("tools.fetch_osm.urlopen", opener), \
+                patch("tools.terrain_elevation.acquire_for_area"):
             if content_type != "application/json":
                 with self.assertRaisesRegex(ValueError, "not JSON"):
                     main()
