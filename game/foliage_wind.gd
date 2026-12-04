@@ -7,9 +7,10 @@ const ROLES := ["Vegetation_leaf", "Vegetation_leaf_light", "Vegetation_leaf_dar
 var materials: Array[ShaderMaterial] = []
 var elapsed := 0.0
 var animated := true
+static var _spray_shader: Shader
 
 
-func configure(model: Node3D, settings: Dictionary) -> void:
+func configure(model: Node3D, settings: Dictionary, leaf_sprays := false) -> void:
 	name = "FoliageWind"
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if not str(mesh.name) in ROLES:
@@ -22,6 +23,14 @@ func configure(model: Node3D, settings: Dictionary) -> void:
 				continue
 			var styled := ShaderMaterial.new()
 			styled.shader = WindShader
+			if leaf_sprays and not low:
+				if _spray_shader == null:
+					_spray_shader = Shader.new()
+					_spray_shader.code = WindShader.code.replace(
+						"render_mode cull_back;", "render_mode cull_disabled;").replace(
+						"ALBEDO = base_color.rgb;",
+						"ALBEDO = base_color.rgb;\n\tif (!FRONT_FACING) { NORMAL = -NORMAL; }")
+				styled.shader = _spray_shader
 			styled.set_shader_parameter("base_color", source.albedo_color)
 			styled.set_shader_parameter("amplitude_m", float(settings.amplitude_m)*(0.3 if low else 1.0))
 			styled.set_shader_parameter("wind_speed", float(settings.speed))

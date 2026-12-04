@@ -193,6 +193,8 @@ static func read_package(path: String) -> Dictionary:
 			return {"error": "Visual signal axis must be 0 or 1."}
 		if layer.has("foliage_wind") and not valid_foliage_wind(layer.foliage_wind):
 			return {"error": "Invalid bounded foliage wind settings."}
+		if layer.has("leaf_sprays") and (not layer.leaf_sprays is bool or not layer.has("foliage_wind")):
+			return {"error": "Leaf-spray rendering requires explicit bounded wind ownership."}
 	if data.has("presentation"):
 		if not data.presentation is String or not data.presentation in data.files:
 			return {"error": "Presentation profile must be hashed."}

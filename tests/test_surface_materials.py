@@ -18,7 +18,7 @@ from tools.visual_primitives import box_faces
 class SurfaceLibraryTests(unittest.TestCase):
     def test_catalog_and_shipped_assets_are_complete_and_reproducible(self):
         data = catalog()
-        self.assertEqual(len(data["materials"]), 44)
+        self.assertEqual(len(data["materials"]), 45)
         hashes = set()
         manifest = read_json(ASSETS / "manifest.json")
         for name, spec in data["materials"].items():
@@ -32,7 +32,7 @@ class SurfaceLibraryTests(unittest.TestCase):
             self.assertIn("mipmaps/generate=true", settings)
             self.assertIn("process/fix_alpha_border=false", settings)
             hashes.add(hashlib.sha256(pixels.tobytes()).hexdigest())
-        self.assertEqual(len(hashes), 44)
+        self.assertEqual(len(hashes), 45)
         self.assertEqual(data["capability"]["pipeline_status"], "available_new_templates")
 
     def test_periodic_edges_do_not_have_an_artificial_wrap_seam(self):

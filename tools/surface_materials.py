@@ -13,7 +13,7 @@ CATALOG = ROOT / "config/surface_materials.json"
 ASSETS = ROOT / "assets/materials/surfaces"
 PATTERNS = {"grain", "aggregate", "brushed", "boards", "mottled", "brick",
             "brick_long", "block", "stone", "woodgrain", "corrugated", "panels", "shingles", "grass",
-            "bark", "leaf", "weave", "paper", "rubber", "prism", "meadow", "earth"}
+             "bark", "bark_fissured", "leaf", "weave", "paper", "rubber", "prism", "meadow", "earth"}
 STANDARD_TEXTURES = ("vehicle_paint", "glass_clean", "plastic_molded", "rubber_fine",
                      "metal_brushed", "lamp_prismatic")
 
@@ -123,6 +123,16 @@ def bake(spec, size=512):
         ridge = np.sin(x*2*np.pi*18+np.sin(y*2*np.pi*3)*.7)
         height = .5+ridge*.24+medium*.1
         tone += ridge*.15
+    elif pattern == "bark_fissured":
+        # Irregular longitudinal plates, branching fissures and fine fractures.
+        # Periodic source noise keeps every packed map seamless.
+        warped = x+.012*periodic_noise(rng, size, 8)+.005*medium
+        grain = np.sin(warped*2*np.pi*23+np.sin(y*2*np.pi*5)*.65)
+        fissure = np.maximum(0, .22-np.abs(grain))/.22
+        cross_break = np.maximum(0, .13-np.abs(np.sin(y*2*np.pi*17+medium*3)))/.13
+        cross_break *= np.clip(medium+.45, 0, 1)
+        height = .54+medium*.15+fine*.07-fissure*.27-cross_break*.15
+        tone += broad*.08+medium*.10-fissure*.19-cross_break*.10
     elif pattern == "leaf":
         veins = np.cos((x+y)*2*np.pi*16)*np.cos((x-y)*2*np.pi*16)
         height = .5+veins*.12+fine*.06

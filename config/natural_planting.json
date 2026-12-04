@@ -13,6 +13,13 @@
   "road_clearance_m": 3.0,
   "water_clearance_m": 1.5,
   "junction_clearance_m": 8.0,
+  "canopy": {
+    "width_range": [1.15, 1.32],
+    "leaf_count_range": [500, 1900],
+    "spray_count_range": [18, 28],
+    "leaf_half_length_m": [0.08, 0.13],
+    "bark_material": "bark_fissured_v1"
+  },
   "bulk": {
     "crown_width_range": [1.45, 1.85],
     "minimum_tree_width_to_height": 0.32,

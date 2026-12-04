@@ -1,6 +1,6 @@
 # Shared scenery materials
 
-The library has **44 original, stylized procedural materials**: plaster,
+The library has **45 original, stylized procedural materials**: plaster,
 stucco, concrete, brick/block/stone, wood, painted/corrugated/panel metal,
 shingles/membrane, asphalt, gravel, soil, short grass, bark, leaves, petals,
 canvas, paper, rubber, molded plastic, brushed metal, paint, optical glass and
@@ -45,11 +45,11 @@ UVs or tangents. Derivative bump mapping adds lighting response, not geometry.
 Broad low-amplitude world-space variation reduces obvious repetition.
 Colors, metallic response and sidedness come from the original material.
 Textures are shared; shader materials are cached per source material/selection.
-All 44 packed maps together require about 59 MiB uncompressed with mipmaps,
+All 45 packed maps together require about 60 MiB uncompressed with mipmaps,
 excluding driver overhead; individual packages load only selected maps. Six
 controller-owned standard material families additionally have baked color/normal
 maps (up to about 16 MiB). These keep signal/brake/emission controllers on the
-same StandardMaterial3D objects. There are 56 PNG maps in total.
+same StandardMaterial3D objects. There are 57 PNG maps in total.
 
 ### Ground alignment and texture aliasing
 

@@ -183,6 +183,8 @@ def validate(manifest):
             raise ValueError("Visual signal axis must be integer 0 or 1.")
         if "foliage_wind" in entry and not valid_foliage_wind(entry["foliage_wind"]):
             raise ValueError("Invalid bounded foliage wind settings.")
+        if "leaf_sprays" in entry and (type(entry["leaf_sprays"]) is not bool or "foliage_wind" not in entry):
+            raise ValueError("Leaf-spray rendering requires explicit bounded wind ownership.")
     if "presentation" in data:
         relative = data["presentation"]
         if not isinstance(relative, str) or relative not in data["files"]:

@@ -184,6 +184,24 @@ class NaturalPlantingTests(unittest.TestCase):
             self.assertEqual(grass, next(i for i in planting["clusters"] if i["kind"] == "grass"))
             with self.assertRaises(ValueError):
                 bulk_build(folder/"bulk/city.json", folder/"bulk_repeat")
+            canopy = bulk_build(folder/"bulk/city.json", folder/"canopy", canopy=True)
+            canopy_city = validate(folder/"canopy/city.json")
+            for relative, sha in bulk_city["files"].items():
+                self.assertEqual(digest(folder/"canopy"/relative), sha)
+            for field in ("map", "scene", "visual_overrides", "riverfront", "natural_bulk"):
+                self.assertEqual(bulk_city[field], canopy_city[field])
+            canopy_planting = read_json(folder/"canopy"/canopy_city["natural_planting"])
+            self.assertEqual([i["position"] for i in planting["trees"]],
+                             [i["position"] for i in canopy_planting["trees"]])
+            self.assertTrue(all(i["opaque_crown_solids"] == 0 for i in canopy["objects"]))
+            canopy_finish = read_json(folder/"canopy"/canopy_city["scenery_finish"])
+            self.assertGreater(canopy_finish["counts"].get("explicit_material_migration", 0), 0)
+            # Existing bank geometry/materials are outside this tree-only scope.
+            before_scenes = set(planting["scenes"].values())
+            after_scenes = set(canopy_planting["scenes"].values())
+            self.assertTrue(before_scenes & after_scenes)
+            with self.assertRaises(ValueError):
+                bulk_build(folder/"canopy/city.json", folder/"canopy_repeat", canopy=True)
 
 
 if __name__ == "__main__":

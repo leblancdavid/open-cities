@@ -100,6 +100,25 @@ func run() -> void:
 				if not hit.is_empty():
 					grounded_roots = grounded_roots and absf(hit.position.y-(point.y+.006)) < .06
 		check(root_count > 0 and grounded_roots, "buttress roots follow native ground support: %d" % root_count)
+	if world.city_manifest.has("natural_canopy"):
+		var canopy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_canopy)))
+		check(canopy.objects.all(func(item: Dictionary) -> bool:
+			return item.get("opaque_crown_solids", -1) == 0),
+			"all tree crowns use leaf sprays rather than opaque solids")
+		var two_sided := true
+		var spray_surfaces := 0
+		for controller: Node in world.foliage_controllers:
+			for mesh: MeshInstance3D in controller.get_parent().find_children("*", "MeshInstance3D", true, false):
+				if str(mesh.name) not in ["Vegetation_leaf", "Vegetation_leaf_light", "Vegetation_leaf_dark"]:
+					continue
+				for surface in mesh.mesh.get_surface_count():
+					spray_surfaces += 1
+					var material := mesh.get_active_material(surface) as ShaderMaterial
+					two_sided = two_sided and material != null
+					if material:
+						two_sided = two_sided and material.shader.code.contains("cull_disabled")
+		check(spray_surfaces > 0 and two_sided, "authored leaf sprays retain two-sided wind rendering")
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(1200, 900)
 		root.content_scale_size = Vector2i.ZERO

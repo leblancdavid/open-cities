@@ -4,6 +4,7 @@
   "size": 512,
   "channels": "R luminance, G chroma, B height, A roughness (linear)",
   "files": {
+    "bark_fissured_v1.png": "31c0fd16863b4ab15544c86aafaeb86f316eacdb2019be7efbecf9b553a1f6b8",
     "foliage_dense_v1.png": "7f739d34e01aac90bfb1aec2890453f9b0319d507faca4b3e998b03c3c56fc0c",
     "stone_natural_v1.png": "c8c8d3bdc5c275a2dfcd9ae4d257077486a7b11f4fbdd2811c488e6f4a749c35",
     "plaster_smooth.png": "cf36140c711b62ffe64f734e4cf7b4480001a4d870afe6304c25cf1fc41ffaa2",

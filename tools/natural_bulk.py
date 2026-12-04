@@ -26,6 +26,9 @@ from tools.terrain_elevation import SupportGrid, load_city_state
 TREE_WOOD = {"Vegetation_bark", "Scenery_bark"}
 BANK_ROLES = {"Riverfront_earth", "Riverfront_bark", "Riverfront_shrub",
               "Riverfront_leaf", "Riverfront_rock", "Riverfront_rock_light"}
+BUDGET_ROLES = BANK_ROLES | TREE_WOOD | {
+    "Riverfront_grass", "Riverfront_gold", "Vegetation_ground_leaf",
+    "Vegetation_flower", "Vegetation_flower_center"}
 
 
 def bulk_policy(cfg):
@@ -200,19 +203,31 @@ def assign_triangles(points, triangles, records):
     return result
 
 
-def build(city_path, output):
+def build(city_path, output, canopy=False):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Choose a new separate bulk/roots package")
-    if city.get("natural_bulk") or not city.get("natural_planting"):
+    if canopy:
+        if not city.get("natural_bulk") or city.get("natural_canopy"):
+            raise ValueError("Leaf-spray crowns require a reviewed bulk/roots package, without a previous canopy pass")
+    elif city.get("natural_bulk") or not city.get("natural_planting"):
         raise ValueError("Bulk/roots require a reviewed, not-yet-bulked natural-planting package")
     old_report = read_json(asset_path(city_path, city["natural_planting"]))
     if old_report.get("kind") != "DETAILED_CLUSTERED_NATURAL_PLANTING" or old_report.get("revision") != 4:
         raise ValueError("Unsupported natural-planting revision")
     cfg, data = policy(), read_json(asset_path(city_path, city["map"]))
-    settings = bulk_policy(cfg)
+    if canopy:
+        from tools.natural_canopy import canopy_policy, natural_crown
+        settings = canopy_policy(cfg)
+        previous_bulk = read_json(asset_path(city_path, city["natural_bulk"]))
+        if previous_bulk.get("kind") != "NATURAL_BULK_AND_ROOTS" or previous_bulk.get("revision") != 5:
+            raise ValueError("Unsupported bulk/roots revision")
+        root_counts = {o["identity"]: len(o["roots"]) for o in previous_bulk["objects"]}
+    else:
+        settings = bulk_policy(cfg)
+    folder = "natural_canopy" if canopy else "natural_bulk"
     _, support = load_city_state(city_path)
     grid = SupportGrid(support)
     park_allowed = planting_area(city_path, city, data)
@@ -237,6 +252,8 @@ def build(city_path, output):
         offsets = node_offsets(gltf)
         translation = np.asarray(layers[scene].get("translation", [0, 0, 0]))
         is_bank = any(n.get("name") == "Riverfront_earth" for n in gltf["nodes"])
+        if canopy and is_bank:
+            continue  # This iteration is tree-only; reviewed low props stay exact.
         records = report["clusters"] if is_bank else [
             t for t in report["trees"] if old_report["scenes"].get(t["source_scene"]) == scene]
         if not records:
@@ -288,13 +305,21 @@ def build(city_path, output):
                 height = grid.height
             selected = None
             for strength in (1., .75, .5, .25, 0.):
-                grown, detail = grow_parts(parts[index], item, strength, settings, height, root_mask)
+                if canopy:
+                    grown, detail = natural_crown(parts[index], item, strength, settings, root_counts[key])
+                else:
+                    grown, detail = grow_parts(parts[index], item, strength, settings, height, root_mask)
                 p = np.concatenate([p for _, p in grown])
                 lo, hi = p.min(axis=0), p.max(axis=0)
                 candidate = box(lo[0], lo[2], hi[0], hi[2])
                 foot = candidate if street else candidate.buffer(.08)
                 neighbors = [v for k, v in reservations.items() if k != key]
-                if (not allowed.covers(foot) or any(foot.distance(f) < cfg["crown_gap_m"] for f in neighbors)):
+                # Reimported float32 vertices differ by a few micrometres from
+                # pre-export report bounds. This is numeric replay tolerance,
+                # not a reduction of the centimetre/metre placement policy.
+                tolerance = .00001 if canopy else 0.
+                if (not allowed.buffer(tolerance).covers(foot)
+                        or any(foot.distance(f)+tolerance < cfg["crown_gap_m"] for f in neighbors)):
                     continue
                 if not street:
                     relief = [grid.height(x, z) for x, z in foot.exterior.coords]
@@ -316,7 +341,7 @@ def build(city_path, output):
                 outputs[name].append(p-translation)
             reservations[key] = foot
             item.update(footprint=list(map(list, foot.exterior.coords)),
-                        bounds=dict(minimum=lo.tolist(), maximum=hi.tolist()), kit_version=5)
+                        bounds=dict(minimum=lo.tolist(), maximum=hi.tolist()), kit_version=6 if canopy else 5)
             results.append(dict(identity=key, position=item["position"], street=street,
                                 support_surface="authored_soil" if street else "inherited_ground", **detail))
         for node, offset in meshes:
@@ -324,13 +349,24 @@ def build(city_path, output):
             ids = np.arange(len(p))
             smooth = node["name"] not in ("Riverfront_rock", "Riverfront_rock_light", "Riverfront_earth")
             set_mesh(gltf, node["name"], p-offset, normals(p, ids, smooth), ids)
+            if canopy and "leaf" in node["name"]:
+                material = gltf["meshes"][node["mesh"]]["primitives"][0]["material"]
+                gltf["materials"][material]["doubleSided"] = True
         changes[scene] = gltf
     if not results:
         raise ValueError("No eligible natural props")
     triangles = sum(g["accessors"][p["indices"]]["count"]//3 for g in changes.values()
-        for n in g["nodes"] if n.get("name") in BANK_ROLES | TREE_WOOD or
+        for n in g["nodes"] if n.get("name") in BUDGET_ROLES or
         n.get("name", "").startswith(("Scenery_leaf", "Vegetation_leaf"))
         for p in g["meshes"][n["mesh"]]["primitives"])
+    if canopy:
+        # The pass is tree-only, but its budget includes preserved bank props.
+        for scene in set(old_report["scenes"].values())-set(changes):
+            inherited, _ = load_scene(asset_path(city_path, scene))
+            triangles += sum(inherited["accessors"][p["indices"]]["count"]//3
+                for node in inherited["nodes"] if node.get("name") in BUDGET_ROLES
+                or node.get("name", "").startswith(("Scenery_leaf", "Vegetation_leaf"))
+                for p in inherited["meshes"][node["mesh"]]["primitives"])
     if triangles > cfg["triangle_budget"]:
         raise ValueError("Bulk/roots triangle budget exceeded")
     output.mkdir(parents=True)
@@ -341,50 +377,71 @@ def build(city_path, output):
         shutil.copyfile(asset_path(city_path, relative), target)
     paths = {}
     for old, gltf in changes.items():
-        relative = "natural_bulk/"+hashlib.sha256(old.encode()).hexdigest()[:20]+".gltf"
+        relative = folder+"/"+hashlib.sha256(old.encode()).hexdigest()[:20]+".gltf"
         write_json(output/relative, gltf)
         result["files"][relative] = digest(output/relative)
         paths[old] = relative
     for entry in result["visual_layers"]:
+        changed = entry["scene"] in paths
         entry["scene"] = paths.get(entry["scene"], entry["scene"])
+        if canopy and changed and entry.get("foliage_wind"):
+            entry["leaf_sprays"] = True
     for key, value in report["scenes"].items():
         report["scenes"][key] = paths.get(value, value)
-    report["visual_revision"] = 5
+    report["visual_revision"] = 6 if canopy else 5
     report["natural_triangles"] = triangles
-    report["bulk_report"] = "natural_bulk/report.json"
+    report["canopy_report" if canopy else "bulk_report"] = folder+"/report.json"
     for field, rows in (("occupancy", report["trees"]), ("riverfront", report["clusters"])):
+        if canopy and field == "riverfront":
+            continue
         if not city.get(field):
             continue
         current = copy.deepcopy(read_json(asset_path(city_path, city[field])))
         for old in current["trees" if field == "occupancy" else "clusters"]:
             row = next((r for r in rows if r["identity"] == old.get("stable_id")), None)
             if row:
-                old.update(footprint=row["footprint"], envelope=row["bounds"], kit_version=5)
-        relative = f"natural_bulk/{field}.json"
+                old.update(footprint=row["footprint"], envelope=row["bounds"], kit_version=6 if canopy else 5)
+        relative = f"{folder}/{field}.json"
         write_json(output/relative, current)
         result[field] = relative
         result["files"][relative] = digest(output/relative)
     current_scenery = copy.deepcopy(scenery)
     current_scenery["trees"] = read_json(output/result["occupancy"])["trees"]
-    current_scenery["planting_report"] = "natural_bulk/planting.json"
-    write_json(output/"natural_bulk/scenery.json", current_scenery)
-    result["scenery"] = "natural_bulk/scenery.json"
+    current_scenery["planting_report"] = folder+"/planting.json"
+    write_json(output/folder/"scenery.json", current_scenery)
+    result["scenery"] = folder+"/scenery.json"
     result["files"][result["scenery"]] = digest(output/result["scenery"])
-    write_json(output/"natural_bulk/planting.json", report)
-    result["natural_planting"] = "natural_bulk/planting.json"
+    write_json(output/folder/"planting.json", report)
+    result["natural_planting"] = folder+"/planting.json"
     result["files"][result["natural_planting"]] = digest(output/result["natural_planting"])
-    rebase_scene_paths(output, city, result, "natural_bulk/inherited_finish.json")
-    bulk_report = dict(schema_version=1, kind="NATURAL_BULK_AND_ROOTS", revision=5,
+    rebase_scene_paths(output, city, result, folder+"/inherited_finish.json")
+    bulk_report = dict(schema_version=1, kind="NATURAL_LEAF_SPRAY_CROWNS" if canopy else "NATURAL_BULK_AND_ROOTS",
+        revision=6 if canopy else 5,
         source_manifest_sha256=digest(city_path), profile=settings, objects=results,
         review=review, natural_triangles=triangles, anchors_changed=False,
         collision_changed=False, terrain_changed=False, scenes=paths)
-    write_json(output/"natural_bulk/report.json", bulk_report)
-    result["natural_bulk"] = "natural_bulk/report.json"
-    result["files"][result["natural_bulk"]] = digest(output/result["natural_bulk"])
+    write_json(output/folder/"report.json", bulk_report)
+    result[folder] = folder+"/report.json"
+    result["files"][result[folder]] = digest(output/result[folder])
     write_json(output/"city.json", result)
     coverage = audit(output/"city.json")
-    write_json(output/"natural_bulk/coverage.json", coverage)
-    result["scenery_finish"] = "natural_bulk/coverage.json"
+    if canopy:
+        from tools.surface_policy import signature
+        migrated = set()
+        for row in coverage["assignments"]:
+            if row["scene"] in paths.values() and row["mesh"] in TREE_WOOD:
+                row["selection"] = dict(material=settings["bark_material"], strength=.85)
+                row["definition_sha256"] = signature(row["selection"])
+                row["basis"] = "explicit_natural_canopy_bark_refinement"
+                migrated.add((row["scope"], row["scene"], row["mesh"], row["surface"]))
+        for row in coverage["coverage"]:
+            if (row["scope"], row["scene"], row["mesh"], row["surface"]) in migrated:
+                row.update(status="explicit_material_migration", texture=settings["bark_material"],
+                           reason="Explicit tree-bark refinement; inherited source selection archived.")
+        coverage["counts"] = {status: sum(r["status"] == status for r in coverage["coverage"])
+                              for status in sorted({r["status"] for r in coverage["coverage"]})}
+    write_json(output/folder/"coverage.json", coverage)
+    result["scenery_finish"] = folder+"/coverage.json"
     result["files"][result["scenery_finish"]] = digest(output/result["scenery_finish"])
     write_json(output/"city.json", result)
     validate(output/"city.json")

@@ -102,7 +102,7 @@ func _ready() -> void:
 			var controller := Node.new()
 			controller.set_script(FoliageWind)
 			model.add_child(controller)
-			controller.configure(model, entry.foliage_wind)
+			controller.configure(model, entry.foliage_wind, entry.get("leaf_sprays", false))
 			foliage_controllers.append(controller)
 	if not prepare_presentation():
 		return

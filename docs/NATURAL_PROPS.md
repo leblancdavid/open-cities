@@ -133,3 +133,38 @@ paths and constraints. All inherited files are retained byte-identically and
 scenery materials are rebased and audited again. The adapter supports the known
 capped-tube topology only, refuses repeated application and remains an explicit
 offline capability—not automatic pipeline or fresh legacy expansion support.
+
+## Leaf-spray crowns and natural bark
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.natural_canopy `
+  --city cities\reviewed_roots\city.json --output cities\leaf_spray_candidate
+```
+
+Revision six is tree-only. Opaque ellipsoid crown solids are replaced by layered,
+irregular sprays of individually folded leaf blades. Leaf angles vary so trees
+remain leafy from ground level, with branch glimpses and broken outlines rather
+than a few large green blobs. Crowns request a further 15–32% width increase,
+limited by whole-object reservations, and use a lower, broader vertical profile.
+Per-tree blade and spray budgets live in the existing natural-planting profile.
+
+Body tubes are resampled into smoother, gently curved, slightly irregular rings.
+All root vertices and root paths remain unchanged. The explicit tree-bark finish
+migrates to original `bark_fissured_v1`: irregular longitudinal plates and small
+cross-fractures, not photographic reconstruction. The baked packed map and its
+hash are covered by the existing surface-library attribution.
+
+Wind-bearing spray layers explicitly opt into `leaf_sprays: true`. This renders
+the new leaf blades double-sided while retaining the existing wind function,
+amplitude, phase, clocks and texture ownership. Legacy solid foliage and flowers
+keep their previous culling behavior. The offline and native package validators
+reject malformed flags. Static leaves retain their authored double-sided glTF
+contract through the existing surface-material renderer.
+
+Current planting/occupancy/scenery envelopes are updated, without moving anchors
+or reshuffling clusters. Rocks, shrubs, grass, beds, planters, terrain, collision,
+buildings and other reviewed layers remain unchanged. All source files are
+archived byte-identically. Canopy bounds replay uses a documented 10-micrometre
+float32 import tolerance, not reduced placement clearances. The 300,000-triangle
+budget includes inherited bank props, and all materials are audited again.
+Automatic pipeline use and fresh legacy identity migration remain review-required.
