@@ -9,7 +9,7 @@
     "traffic_controls": {"version": 1, "owner": "tools/city_intersections.py", "runtime": "game/traffic_signal.gd", "placement": "Mapped control evidence or explicit review; safe junction mounts and approach visibility."},
     "wayfinding": {"version": 1, "owner": "tools/city_wayfinding.py", "runtime": null, "placement": "Mapped street names, supported paving and full sign-board/pole clearances."},
     "riverbank_landscaping": {"version": 1, "owner": "tools/city_riverfront.py", "runtime": null, "placement": "Mapped water and eligible flat bank; protect bridges, approaches, walking space and existing planting."},
-    "storefront_displays": {"version": 1, "owner": "tools/city_street_life.py", "runtime": null, "placement": "Authored lower panes or shared low-rise opening catalogs; preserve doors, frames and transoms."},
+    "storefront_displays": {"version": 2, "owner": "tools/city_street_life.py", "runtime": null, "extension_themes": ["books", "ceramics", "prints", "plants"], "placement": "Authored lower panes or shared low-rise opening catalogs; preserve doors, frames, transoms and inherited displays. Additive adapter for undecorated template buildings; no repeated street wear."},
     "street_wear": {"version": 1, "owner": "tools/city_street_life.py", "runtime": null, "placement": "Actual flat asphalt; exclude markings, crossings, buildings, water, ramps and props."}
   },
   "record_contract": {

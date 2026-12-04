@@ -11,7 +11,7 @@ from shapely.ops import unary_union
 
 from tools.city_finish import existing_prop_footprints, gltf_triangles
 from tools.city_package import asset_path, digest, validate
-from tools.reconstruct import export_gltf, read_json, write_json
+from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.regularized_building import wall_features
 from tools.river_layout import network, triangles, upward
 from tools.visual_primitives import box_faces, ellipsoid_faces
@@ -20,15 +20,20 @@ from tools.visual_primitives import box_faces, ellipsoid_faces
 PALETTE = dict(backing=[.17, .23, .24], shelf=[.43, .35, .26], paper=[.72, .68, .56],
                ochre=[.59, .43, .26], teal=[.26, .43, .42], coral=[.56, .32, .26],
                metal=[.25, .28, .29], seam=[.235, .245, .25], patch=[.30, .305, .31],
-               cover=[.29, .31, .32], slot=[.17, .20, .21], dirt=[.255, .26, .26])
+               cover=[.29, .31, .32], slot=[.17, .20, .21], dirt=[.255, .26, .26],
+               leaf=[.29, .43, .28], pot=[.60, .40, .28], soil=[.24, .22, .18])
 
 
 def batch_export(surfaces, path):
     export_gltf(surfaces, path, batch_prefixes={role+"_": "StreetLife_"+role for role in PALETTE})
 
 
-def display_geometry(building, report, obstacles=(), max_displays=4):
+def display_geometry(building, report, obstacles=(), max_displays=4, theme_choices=None):
     """Opaque shallow vignettes in the lower panes, never hidden behind opaque glass."""
+    stable_choices = theme_choices is not None
+    themes = list(theme_choices) if stable_choices else ["books", "ceramics", "prints"]
+    if not themes or any(theme not in ("books", "ceramics", "prints", "plants") for theme in themes):
+        raise ValueError("Unsupported storefront display themes.")
     lowrise = report.get("generator") == "lowrise" and report.get("layout") == "shop"
     if report.get("generator") == "lowrise" and not lowrise:
         return [], []
@@ -52,7 +57,7 @@ def display_geometry(building, report, obstacles=(), max_displays=4):
                           right=o["center_u_m"]+o["width_m"]/2, bottom=o["bottom"], top=o["top"])
                      for o in report["openings"] if o["side"] == side]
                     if lowrise else wall_features(np.linalg.norm(b-a), height, report["levels"], True, cfg)[0])
-        for feature in features:
+        for feature in sorted(features, key=lambda f: (f["left"], f["bottom"], f["right"])):
             if len(displays) >= max_displays:
                 break
             if feature["kind"] != "window" or feature["top"] >= ground:
@@ -81,8 +86,8 @@ def display_geometry(building, report, obstacles=(), max_displays=4):
             anchor = a+tangent*mid-np.asarray(Polygon(ring).centroid.coords[0])
             identity = f"{building['id']}:{anchor[0]:.4f}:{anchor[1]:.4f}:{normal[0]:.4f}:{normal[1]:.4f}:{bottom:.3f}:{top:.3f}"
             anchor_hash = hashlib.sha256(identity.encode()).hexdigest()
-            theme_index = int(anchor_hash[:8], 16) % 3 if lowrise else len(displays) % 3
-            theme = ["books", "ceramics", "prints"][theme_index]
+            theme_index = int(anchor_hash[:8], 16) % len(themes) if lowrise or stable_choices else len(displays) % len(themes)
+            theme = themes[theme_index]
             # Leave a clear central strip and glass border, including the original reflection.
             panes = [(left+.045, mid-.09), (mid+.09, right-.045)]
             for pane_index, (lo, hi) in enumerate(panes):
@@ -109,6 +114,17 @@ def display_geometry(building, report, obstacles=(), max_displays=4):
                              "teal" if jar else "ochre")
                     block([center, top-.24, depth+.034], [pw*.54, .25, .025], "paper")
                     block([center, top-.24, depth+.050], [pw*.28, .055, .012], "coral")
+                elif theme == "plants":
+                    y = bottom+.12
+                    block([center, y, depth+.033], [pw-.06, .045, .025], "shelf")
+                    for plant in range(2):
+                        u = lo+pw*(.28+.44*plant)
+                        radius = min(.13, pw*.14)
+                        block([u, y+.12, depth+.039], [radius*1.6, .19, .022], "pot")
+                        block([u, y+.22, depth+.040], [radius*1.35, .018, .020], "soil")
+                        for branch in (-1, 0, 1):
+                            emit(ellipsoid_faces([u+branch*radius*.55, y+.34+(.10 if branch == 0 else 0),
+                                                  depth+.048], [radius*.63, .15, .011], 8, 4), "leaf")
                 else:
                     block([center, (bottom+top)/2, depth+.035], [pw*.74, (top-bottom)*.72, .025], "paper")
                     block([center-pw*.09, bottom+(top-bottom)*.59, depth+.053],
@@ -127,8 +143,8 @@ def display_geometry(building, report, obstacles=(), max_displays=4):
             surfaces.extend(world)
             displays.append(dict(building_id=building["id"], side=side, theme=theme,
                                  anchor_id="storefront_display/"+anchor_hash[:20],
-                                 kit="storefront_displays", kit_version=1, placement="artist_inferred",
-                                 choice_basis="stable_opening_id" if lowrise else "legacy_per_build_sequence",
+                                  kit="storefront_displays", kit_version=2 if stable_choices else 1, placement="artist_inferred",
+                                  choice_basis="stable_opening_id" if lowrise or stable_choices else "legacy_per_build_sequence",
                                  support=dict(kind="window_pane", bottom_y=float(bottom), top_y=float(top)),
                                  mode="opaque_mounted_vignette" if lowrise else "opaque_recessed_vignette",
                                  bounds_min=points.min(0).tolist(), bounds_max=points.max(0).tolist(),
@@ -249,6 +265,43 @@ def street_geometry(data, masks, origin):
     return surfaces, records
 
 
+def display_jobs(city_path, city, data, eligible_ids=None, excluded_ids=(), theme_choices=None):
+    """Shared eligibility/obstacle contract for initial and additive display passes."""
+    lookup = {building["id"]: building for building in data["buildings"]}
+    spawn = np.asarray(data["spawn"])[[0, 2]]
+    candidates = []
+    for entry in city["visual_overrides"]:
+        ident = entry.get("building_id")
+        if ident in excluded_ids or eligible_ids is not None and ident not in eligible_ids:
+            continue
+        relative = (Path(entry["scene"]).parent / "design.json").as_posix()
+        if entry.get("building_id") in lookup and relative in city["files"]:
+            report = read_json(asset_path(city_path, relative))
+            if (report.get("config", {}).get("frontage_layout") in ("retail", "gallery") or
+                    report.get("generator") == "lowrise" and report.get("layout") == "shop"):
+                candidates.append((entry, relative, report))
+    candidates.sort(key=lambda candidate: candidate[0]["building_id"] if theme_choices is not None else (
+        Polygon(np.asarray(lookup[candidate[0]["building_id"]]["footprint"])[:, [0, 2]]).distance(Point(spawn)),
+        candidate[0]["building_id"]))
+    reserved = existing_prop_footprints(city_path, city)
+    jobs, all_displays = [], []
+    for entry, relative, report in candidates:
+        building = lookup[entry["building_id"]]
+        obstacles = [Polygon(np.asarray(b["footprint"])[:, [0, 2]]).buffer(.03)
+                     for b in data["buildings"] if b["id"] != building["id"]]
+        obstacles += [LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(r["width_m"]/2+.1)
+                      for r in data["roads"]]
+        obstacles += [Polygon(np.asarray(face)[:, [0, 2]]) for face in data.get("water", {}).get("triangles", [])]
+        obstacles.append(reserved.buffer(.02))
+        geometry, displays = display_geometry(building, report, obstacles, theme_choices=theme_choices)
+        if geometry:
+            jobs.append((entry, geometry, displays))
+            all_displays.extend(displays)
+        if len(jobs) >= 4:
+            break
+    return jobs, all_displays
+
+
 def build(city_path, output, require_displays=True):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
@@ -260,30 +313,7 @@ def build(city_path, output, require_displays=True):
     data = read_json(asset_path(city_path, city["map"]))
     lookup = {building["id"]: building for building in data["buildings"]}
     spawn = np.asarray(data["spawn"])[[0, 2]]
-    candidates = []
-    for entry in city["visual_overrides"]:
-        relative = (Path(entry["scene"]).parent / "design.json").as_posix()
-        if entry.get("building_id") in lookup and relative in city["files"]:
-            report = read_json(asset_path(city_path, relative))
-            if (report.get("config", {}).get("frontage_layout") in ("retail", "gallery") or
-                    report.get("generator") == "lowrise" and report.get("layout") == "shop"):
-                candidates.append((entry, relative, report))
-    candidates.sort(key=lambda candidate: (Polygon(np.asarray(lookup[candidate[0]["building_id"]]["footprint"])[
-        :, [0, 2]]).distance(Point(spawn)), candidate[0]["building_id"]))
-    jobs, all_displays = [], []
-    for entry, relative, report in candidates:
-        building = lookup[entry["building_id"]]
-        obstacles = [Polygon(np.asarray(b["footprint"])[:, [0, 2]]).buffer(.03)
-                     for b in data["buildings"] if b["id"] != building["id"]]
-        obstacles += [LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(r["width_m"]/2+.1)
-                      for r in data["roads"]]
-        obstacles += [Polygon(np.asarray(face)[:, [0, 2]]) for face in data.get("water", {}).get("triangles", [])]
-        geometry, displays = display_geometry(building, report, obstacles)
-        if geometry:
-            jobs.append((entry, geometry, displays))
-            all_displays.extend(displays)
-        if len(jobs) >= 4:
-            break
+    jobs, all_displays = display_jobs(city_path, city, data)
     masks = flat_street_masks(city_path, city, data)
     street, details = street_geometry(data, masks, spawn)
     count = sum(len(face)-2 for _, face, _, _ in street)+sum(
@@ -340,12 +370,71 @@ def build(city_path, output, require_displays=True):
     return summary
 
 
+def extend_displays(city_path, output, eligible_ids=None):
+    """Append displays to undecorated template buildings, retaining every inherited byte."""
+    city_path, output = Path(city_path), Path(output)
+    city = validate(city_path)
+    source = city_path.resolve().parent
+    if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
+        raise ValueError("Street-life output must be new and separate.")
+    if not city.get("street_life"):
+        raise ValueError("Display extension requires an existing street-life report.")
+    previous = read_json(asset_path(city_path, city["street_life"]))
+    excluded = {d["building_id"] for d in previous["displays"]}
+    kit = read_json(ROOT / "config/prop_kits.json")["kits"]["storefront_displays"]
+    data = read_json(asset_path(city_path, city["map"]))
+    jobs, displays = display_jobs(city_path, city, data, eligible_ids, excluded, kit["extension_themes"])
+    added_triangles = sum(len(face)-2 for _, geometry, _ in jobs for _, face, _, _ in geometry)
+    if not jobs or previous["triangles"]+added_triangles > 18000:
+        raise ValueError("No eligible undecorated storefronts or cumulative 18,000-triangle budget exceeded.")
+    relative_folder = "street_life/extensions/"+digest(city_path)[:16]
+    if any(relative.startswith(relative_folder+"/") for relative in city["files"]):
+        raise ValueError("Display extension already exists.")
+    output.mkdir(parents=True)
+    for relative in city["files"]:
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(asset_path(city_path, relative), target)
+    folder = output / relative_folder
+    folder.mkdir(parents=True)
+    lookup = {b["id"]: b for b in data["buildings"]}
+    for index, (entry, geometry, _) in enumerate(jobs):
+        center = np.asarray(lookup[entry["building_id"]]["footprint"]).mean(0)
+        center[1] = 0
+        localized = [(name, (np.asarray(face)-center).tolist(), color, inferred)
+                     for name, face, color, inferred in geometry]
+        batch_export(localized, folder / f"display_{index}.gltf")
+        city["visual_layers"].append(dict(scene=f"{relative_folder}/display_{index}.gltf",
+                                         attribution=f"{relative_folder}/ATTRIBUTION.md", translation=center.tolist()))
+    summary = copy.deepcopy(previous)
+    summary.update(source_city_sha256=digest(city_path), previous_report=city["street_life"],
+                   added_displays=len(displays), added_triangles=added_triangles,
+                   extension_policy="New template panes only; inherited displays and street wear preserved.")
+    summary["displays"] += displays
+    summary["triangles"] += added_triangles
+    write_json(folder / "report.json", summary)
+    (folder / "ATTRIBUTION.md").write_text(
+        "# Additional storefront vignettes\n\nOriginal procedural books, ceramics, geometric prints and potted "
+        "plant silhouettes. Artist-inferred opaque window displays, not observed businesses or interiors. "
+        "No new street wear, collision, lights or animation. Inherited layers remain unchanged.\n", encoding="utf-8")
+    for path in folder.iterdir():
+        city["files"][f"{relative_folder}/"+path.name] = digest(path)
+    city["street_life"] = relative_folder+"/report.json"
+    city["redistribution_approved"] = False
+    city["name"] += " / additional storefront vignettes"
+    city["credits"] += "\nOriginal inferred additional storefront displays, including plant silhouettes."
+    write_json(output / "city.json", city)
+    validate(output / "city.json")
+    return summary
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--city", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--extend-displays", action="store_true", help="Append to undecorated shops without regenerating street wear.")
     args = parser.parse_args()
-    report = build(args.city, args.output)
+    report = extend_displays(args.city, args.output) if args.extend_displays else build(args.city, args.output)
     print(f"Street life: {len(report['displays'])} displays, {len(report['details'])} street details / {report['triangles']} triangles.")
 
 

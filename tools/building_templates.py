@@ -35,6 +35,23 @@ def lowrise_profiles():
     return data
 
 
+def template_signature(variant):
+    """Fingerprint resolved design inputs; bump revision when generator behavior changes."""
+    recipe = dict(variant=variant, generator_revision=2 if variant["generator"] == "lowrise" else 1)
+    if variant["generator"] == "lowrise":
+        profiles = lowrise_profiles()
+        name = variant.get("palette", profiles["defaults"][variant["layout"]])
+        recipe["palette"] = profiles["palettes"][name]
+    elif variant["generator"] == "regularized":
+        cfg = read_json(ROOT / "config/regularized_building.json")
+        cfg.update(read_json(ROOT / "config/architecture_styles.json")["styles"][variant["style"]])
+        recipe["config"] = cfg
+    else:
+        raise ValueError("Unknown template generator.")
+    return hashlib.sha256(json.dumps(recipe, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=False).encode()).hexdigest()
+
+
 def registry(path=ROOT / "config/building_templates.json"):
     data = read_json(path)
     if data.get("schema_version") != 1 or not isinstance(data.get("archetypes"), dict):
@@ -54,7 +71,7 @@ def registry(path=ROOT / "config/building_templates.json"):
                 if variant.get("style") not in styles:
                     raise ValueError("Unknown architectural style.")
             elif variant.get("generator") == "lowrise":
-                if variant.get("roof") not in ("flat", "gable") or variant.get("layout") not in ("residential", "shop", "neutral"):
+                if variant.get("roof") not in ("flat", "gable", "hip") or variant.get("layout") not in ("residential", "shop", "neutral"):
                     raise ValueError("Invalid low-rise template.")
                 if variant.get("palette", lowrise["defaults"][variant["layout"]]) not in lowrise["palettes"]:
                     raise ValueError("Unknown low-rise palette.")
@@ -129,7 +146,7 @@ def lowrise_build(building, variant, front):
             min(lengths) < 3 or not 3 <= height <= 12 or
             any(abs(edges[i] @ edges[(i+1) % 4])/(lengths[i]*lengths[(i+1) % 4]) > .015 for i in range(4))):
         raise ValueError("Low-rise template requires a rectangular 16–650 m², 3–12 m envelope.")
-    rise = min(height*.20, min(lengths)*.28) if variant["roof"] == "gable" else 0
+    rise = min(height*.20, min(lengths)*.28) if variant["roof"] in ("gable", "hip") else 0
     eaves = height-rise
     levels = (levels_for(building, True) if building.get("properties", {}).get("building:levels")
               else max(1, min(3, round(eaves/3))))
@@ -163,20 +180,27 @@ def lowrise_build(building, variant, front):
         start = 0 if lengths[0] >= lengths[1] else 1
         ids = [(start+i) % 4 for i in range(4)]
         a, b, c, d = ids
-        for first, second in ((a, d), (b, c)):
-            xz = (local[first]+local[second])/2
-            vertices.append([xz[0], height, xz[1]])
-        cap([a+4, b+4, 9, 8], "roof")
-        cap([c+4, d+4, 8, 9], "roof")
-        cap([b+4, c+4, 9], "wall")
-        cap([d+4, a+4, 8], "wall")
+        if variant["roof"] == "hip" and abs(max(lengths)-min(lengths)) < .02:
+            vertices.append([0, height, 0])
+            for side in range(4):
+                cap([side+4, (side+1) % 4+4, 8], "roof")
+        else:
+            direction = (local[b]-local[a])/lengths[start]
+            inset = min(lengths)/2 if variant["roof"] == "hip" else 0
+            for first, second, sign in ((a, d, 1), (b, c, -1)):
+                xz = (local[first]+local[second])/2+direction*inset*sign
+                vertices.append([xz[0], height, xz[1]])
+            cap([a+4, b+4, 9, 8], "roof")
+            cap([c+4, d+4, 8, 9], "roof")
+            cap([b+4, c+4, 9], "roof" if variant["roof"] == "hip" else "wall")
+            cap([d+4, a+4, 8], "roof" if variant["roof"] == "hip" else "wall")
     else:
         cap([4, 5, 6, 7], "roof")
     vertices, faces = np.asarray(vertices), np.asarray(faces)
     quality = mesh_quality(vertices, faces)
     surfaces = [(material+"_"+str(i), vertices[face].tolist(), palette[material], True)
                 for i, (face, material) in enumerate(zip(faces, materials))]
-    openings = []
+    openings, details = [], []
     for side, (a, edge, length) in enumerate(zip(local, edges, lengths)):
         tangent = edge/length
         normal = np.array([tangent[1], -tangent[0]])
@@ -202,13 +226,31 @@ def lowrise_build(building, variant, front):
                             transformed.append([float(xz[0]), float(y), float(xz[1])])
                         surfaces.append((role+"_"+str(len(surfaces)), list(reversed(transformed)), palette[role], True))
                 openings.append(dict(side=side, kind="door" if is_door else "window",
-                                     center_u_m=u, bottom=bottom, top=top, width_m=width))
+                                      center_u_m=u, bottom=bottom, top=top, width_m=width))
+        # Shallow facade-mounted bands; base segments never cross an entrance.
+        segments = [(0.06, length-.06)]
+        for opening in openings:
+            if opening["side"] == side and opening["kind"] == "door":
+                left = opening["center_u_m"]-opening["width_m"]/2-.08
+                right = opening["center_u_m"]+opening["width_m"]/2+.08
+                segments = [(lo, min(hi, left)) for lo, hi in segments if lo < left] + [
+                    (max(lo, right), hi) for lo, hi in segments if hi > right]
+        bands = [(lo, hi, .02, .26, "plinth") for lo, hi in segments]
+        bands.append((.06, length-.06, eaves-.10, eaves, "trim"))
+        for lo, hi, bottom, top, role in bands:
+            if hi-lo < .08:
+                continue
+            for face in box_faces([(lo+hi)/2, (bottom+top)/2, .01], [hi-lo, top-bottom, .02]):
+                transformed = [[float((a+tangent*x+normal*z)[0]), float(y),
+                                float((a+tangent*x+normal*z)[1])] for x, y, z in face]
+                surfaces.append((role+"_"+str(len(surfaces)), list(reversed(transformed)), palette[role], True))
+            details.append(dict(side=side, role=role, left=lo, right=hi, bottom=bottom, top=top))
     report = dict(generator="lowrise", source_center_xz=center.tolist(), height_m=height,
                   levels=levels, levels_basis="mapped" if building.get("properties", {}).get("building:levels") else "inferred",
                   roof=variant["roof"], roof_basis="artist_inferred", layout=variant["layout"],
                   front_edge=front, palette_name=palette_name, palette=copy.deepcopy(palette),
                   shell_quality=quality,
-                  openings=openings, opaque_facade_overlays=True,
+                  openings=openings, facade_details=details, opaque_facade_overlays=True,
                   triangles=sum(len(face)-2 for _, face, _, _ in surfaces))
     return surfaces, report
 

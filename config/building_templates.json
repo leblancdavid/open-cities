@@ -6,6 +6,7 @@
       "status": "available",
       "variants": [
         {"id": "house_gable", "generator": "lowrise", "roof": "gable", "layout": "residential"},
+        {"id": "house_hip", "generator": "lowrise", "roof": "hip", "layout": "residential"},
         {"id": "house_flat", "generator": "lowrise", "roof": "flat", "layout": "residential"}
       ]
     },
@@ -52,6 +53,7 @@
       "variants": [
         {"id": "neutral_lowrise", "generator": "lowrise", "roof": "flat", "layout": "neutral"},
         {"id": "neutral_gable", "generator": "lowrise", "roof": "gable", "layout": "neutral"},
+        {"id": "neutral_hip", "generator": "lowrise", "roof": "hip", "layout": "neutral"},
         {"id": "banded_commercial", "generator": "regularized", "style": "banded_commercial"}
       ]
     },
@@ -59,6 +61,7 @@
       "status": "available",
       "variants": [
         {"id": "house_gable", "generator": "lowrise", "roof": "gable", "layout": "residential"},
+        {"id": "house_hip", "generator": "lowrise", "roof": "hip", "layout": "residential"},
         {"id": "house_flat", "generator": "lowrise", "roof": "flat", "layout": "residential"},
         {"id": "olive_residential", "generator": "regularized", "style": "olive_residential"}
       ]
@@ -79,6 +82,7 @@
       "variants": [
         {"id": "neutral_lowrise", "generator": "lowrise", "roof": "flat", "layout": "neutral"},
         {"id": "neutral_gable", "generator": "lowrise", "roof": "gable", "layout": "neutral"},
+        {"id": "neutral_hip", "generator": "lowrise", "roof": "hip", "layout": "neutral"},
         {"id": "banded_commercial", "generator": "regularized", "style": "banded_commercial"}
       ]
     },

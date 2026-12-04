@@ -43,7 +43,7 @@ mall layouts and standalone-node/building associations are not guessed.
 | Apartments / condos | Existing bounded residential facade styles |
 | Office / civic / parking | Existing bounded style-specific shells |
 | Retail / convenience stores | Low-rise shop shell or eligible retail facade |
-| Houses | Simple rectangular gabled/flat shells |
+| Houses | Simple rectangular gabled/hipped/flat shells |
 | Unknown use | Neutral low-rise or generic mid-rise inference, labeled unknown |
 | Gas station / mall / religious | Recognized review items; dedicated template needed |
 | Open roofs / carports | Preserved, never enclosed as buildings |
@@ -53,6 +53,9 @@ Regularized shells keep the existing simple-footprint, flat-ground, 8–48 m and
 corners, 16–650 m², 3–12 m height and 1–3 plausible storeys. Roofs fit inside
 the original maximum height. Low-rise windows are opaque facade overlays, not
 cut openings or interiors. Unsupported cases retain source blockouts.
+Hipped roofs include a pyramid form for square footprints. Low-rise facades
+include shallow base courses (split around doors) and roof-edge bands. These are
+inferred visual details, with no added collision, interiors or access claims.
 
 Each candidate is geometry-preflighted. Existing visual overrides, including
 reviewed reconstructions, take precedence over inferred generation.
@@ -77,6 +80,12 @@ Explicit reconstruction reservations and manual archetype choices also persist.
 If a previously reviewed override is missing from a fresh expanded package, the
 feature is flagged for reattachment rather than silently replaced by a template.
 Omitted source-import geometry and warnings remain visible in the plan.
+Resolved template definitions (including palettes/style settings and generator
+revision) are fingerprinted. Reusing a variant ID after changing its definition
+requires explicit per-feature `variant` approval; older state without these
+fingerprints also requires review. Adding unrelated variants does not invalidate
+existing choices. Generator behavior changes must increment the revision in
+`tools/building_templates.py`.
 
 Example package-local overrides (use IDs from that map's plan):
 
@@ -105,6 +114,11 @@ vegetation, mapped-only scenery, parked cars, eligible displays/street wear,
 glazing on **new** templates and water shading. It preserves already applied
 stages rather than doubling them. Optional adapters that cannot satisfy their
 contracts produce review records and do not publish partial output.
+When new templates are added to a package with existing street-life scenery,
+the pipeline can append window vignettes on those newly generated buildings.
+Inherited displays and street wear are not regenerated. Additive displays use
+stable opening identities, the versioned shared kit and cumulative geometry
+budgets; blocked panes are skipped.
 
 Existing source hashes, overrides and source visual layers are protected.
 Legacy attribution-appending adapters are isolated by archiving cumulative
@@ -127,7 +141,10 @@ not verified country-specific traffic rules.
   prop placement. Exact per-anchor prop reuse across fresh expanded-map builds
   remains a milestone. Existing reviewed layers are protected in-place.
 * A completed build can contain review-required/deferred features and stages.
-  Inspect `choices.json` and the stage report before selecting it.
+  Inspect `choices.json` and the stage report before selecting it. The report's
+  `review_required` flag and `review_queue` consolidate unsupported/deferred
+  buildings, adapter failures and removed feature IDs. Source-import warnings
+  also flag the source-geometry stage for review.
 * No source downloads, image reconstruction, access validation, navmesh,
   worldwide terrain or location-picker workflow is implied.
 

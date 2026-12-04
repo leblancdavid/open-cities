@@ -2,6 +2,7 @@ import copy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools.city_package import build as package_city, digest, validate
 from tools.city_pipeline import build, plan, profile, prop_catalog
@@ -50,6 +51,17 @@ class CityPipelineTests(unittest.TestCase):
         self.assertEqual(rows["fixture/canopy"]["status"], "preserved")
         self.assertFalse(self.first["network_used"])
 
+    def test_mapped_hipped_roof_selects_shared_hip_template(self):
+        def hip(layout):
+            next(f for f in layout["features"] if f["id"] == "fixture/house")["properties"]["roof:shape"] = "hipped"
+        with tempfile.TemporaryDirectory() as temp:
+            source = self.make_city(Path(temp) / "hipped", hip)
+            choices = plan(source, self.arch_profile)
+        house = next(r for r in choices["buildings"] if r["id"] == "fixture/house")
+        self.assertEqual(house["status"], "ready")
+        self.assertEqual(house["variant"], "house_hip")
+        self.assertEqual(house["observed_roof_shape"], "hipped")
+
     def test_expansion_and_feature_order_preserve_cached_choices(self):
         state = self.folder / "expansion_state.json"
         first = copy.deepcopy(self.first)
@@ -88,6 +100,54 @@ class CityPipelineTests(unittest.TestCase):
         for row in later["buildings"]:
             if row["status"] == "ready":
                 self.assertEqual(row["variant"], first[row["id"]]["variant"])
+
+    def test_changed_palette_requires_explicit_variant_approval(self):
+        from tools.building_templates import lowrise_profiles
+        state = self.folder / "palette_state.json"
+        write_json(state, self.first)
+        palettes = lowrise_profiles()
+        palettes["palettes"]["warm_residential"]["wall"] = [.2, .3, .4]
+        with patch("tools.building_templates.lowrise_profiles", return_value=palettes):
+            later = plan(self.source, self.arch_profile, state_path=state)
+            house = next(r for r in later["buildings"] if r["id"] == "fixture/house")
+            self.assertEqual(house["status"], "review_required")
+            self.assertIn("definition changed", house["reason"])
+            approval = self.folder / "palette_approval.json"
+            write_json(approval, dict(schema_version=1, buildings={
+                "fixture/house": dict(variant="house_gable", note="Reviewed new palette")}))
+            approved = plan(self.source, self.arch_profile, state_path=state, overrides_path=approval)
+        new_house = next(r for r in approved["buildings"] if r["id"] == "fixture/house")
+        old_house = next(r for r in self.first["buildings"] if r["id"] == "fixture/house")
+        self.assertEqual(new_house["status"], "ready")
+        self.assertNotEqual(new_house["template_sha256"], old_house["template_sha256"])
+        self.assertTrue(all(r["status"] == "ready" for r in later["buildings"]
+                            if r["id"] in ("fixture/apartments", "fixture/condos", "fixture/shop")))
+
+    def test_legacy_state_cannot_silently_accept_current_template_definitions(self):
+        legacy = copy.deepcopy(self.first)
+        for row in legacy["buildings"]:
+            row.pop("template_sha256", None)
+        state = self.folder / "legacy_state.json"
+        write_json(state, legacy)
+        later = plan(self.source, self.arch_profile, state_path=state)
+        for row in later["buildings"]:
+            if row["id"] in ("fixture/house", "fixture/shop", "fixture/apartments", "fixture/condos"):
+                self.assertEqual(row["status"], "review_required")
+                self.assertIn("signature is missing", row["reason"])
+
+    def test_changed_variant_definition_does_not_reuse_its_old_identity(self):
+        state = self.folder / "definition_state.json"
+        write_json(state, self.first)
+        catalog = copy.deepcopy(self.first["registry"])
+        for variant in catalog["archetypes"]["house"]["variants"]:
+            if variant["id"] == "house_gable":
+                variant["palette"] = "neutral"
+        path = self.folder / "changed_definition.json"
+        write_json(path, catalog)
+        later = plan(self.source, self.arch_profile, registry_path=path, state_path=state)
+        house = next(r for r in later["buildings"] if r["id"] == "fixture/house")
+        self.assertEqual(house["status"], "review_required")
+        self.assertIn("definition changed", house["reason"])
 
     def test_reservations_persist_and_bad_overrides_are_not_ignored(self):
         path = self.folder / "reserved.json"
@@ -194,8 +254,45 @@ class CityPipelineTests(unittest.TestCase):
             self.assertEqual(stages["occupancy"]["status"], "review_required")
             self.assertEqual(stages["finish"]["status"], "applied")
             self.assertEqual(stages["water"]["status"], "not_applicable")
+            self.assertTrue(report["review_required"])
+            self.assertEqual({r["feature_id"] for r in report["review_queue"] if r["kind"] == "building"},
+                             {"fixture/fuel", "fixture/mall"})
             for relative, sha in validate(self.source)["files"].items():
                 self.assertEqual(digest(output / relative), sha)
+
+    def test_optional_planning_failure_is_reported_and_later_stages_continue(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "optional_failure"
+            with patch("tools.city_scenery.plan", side_effect=ValueError("Synthetic unsupported region")):
+                report = build(self.source, output)
+            city = validate(output / "city.json")
+            self.assertNotIn("scenery", city)
+            self.assertIn("street_life", city)
+            self.assertTrue(any(r.get("stage") == "mapped_scenery" and
+                                r["reason"] == "Synthetic unsupported region" for r in report["review_queue"]))
+            for relative, sha in validate(self.source)["files"].items():
+                self.assertEqual(digest(output / relative), sha)
+
+    def test_new_shop_extends_existing_street_life_without_replacing_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            cfg = copy.deepcopy(self.cfg)
+            for key in ("streets", "finish", "street_life"):
+                cfg["stages"][key] = True
+            write_json(folder / "profile.json", cfg)
+            write_json(folder / "reserve.json", dict(schema_version=1, buildings={
+                "fixture/shop": dict(action="preserve", note="Await shop design")}))
+            build(self.source, folder / "first", folder / "profile.json", overrides_path=folder / "reserve.json")
+            original = validate(folder / "first/city.json")
+            old_life = read_json(folder / "first" / original["street_life"])
+            report = build(folder / "first/city.json", folder / "next", folder / "profile.json")
+            result = validate(folder / "next/city.json")
+            new_life = read_json(folder / "next" / result["street_life"])
+            self.assertTrue(any(s["stage"] == "storefront_extension" and s["status"] == "applied" for s in report["stages"]))
+            self.assertGreater(new_life["added_displays"], 0)
+            self.assertEqual(new_life["details"], old_life["details"])
+            for relative, sha in original["files"].items():
+                self.assertEqual(digest(folder / "next" / relative), sha)
 
     def test_shared_prop_catalog_has_real_shared_owners(self):
         data = prop_catalog()

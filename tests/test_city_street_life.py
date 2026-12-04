@@ -3,6 +3,7 @@ from collections import Counter
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from shapely.geometry import Point, Polygon, box
@@ -12,7 +13,7 @@ from tools.city_design import run as design_city
 from tools.city_finish import existing_prop_footprints, run as finish_city
 from tools.city_frontage import run as frontage_city
 from tools.city_package import digest, validate
-from tools.city_street_life import build, display_geometry, flat_street_masks, street_geometry
+from tools.city_street_life import build, display_geometry, display_jobs, extend_displays, flat_street_masks, street_geometry
 from tools.reconstruct import ROOT, read_json
 
 
@@ -93,7 +94,9 @@ class StreetLifeTests(unittest.TestCase):
         self.assertEqual(display_geometry(building, house), ([], []))
 
     def test_actual_vertex_projections_stay_in_selected_panes(self):
-        geometry, records = display_geometry(self.building, self.design)
+        geometry, records = display_geometry(self.building, self.design, theme_choices=["plants"])
+        self.assertTrue(records)
+        self.assertTrue(all(r["theme"] == "plants" and r["kit_version"] == 2 for r in records))
         ring = np.asarray(self.building["footprint"])[:, [0, 2]]
         for _, face, _, _ in geometry:
             for x, y, z in face:
@@ -109,6 +112,60 @@ class StreetLifeTests(unittest.TestCase):
                     matches.append(left-1e-6 <= u <= right+1e-6 and bottom-1e-6 <= y <= top+1e-6
                                    and low-1e-6 <= depth <= high+1e-6)
                 self.assertTrue(any(matches))
+
+    def test_new_theme_choices_are_stable_under_reordering_and_exclusions(self):
+        choices = ["books", "ceramics", "prints", "plants"]
+        _, original = display_jobs(self.source, self.city, self.data, theme_choices=choices)
+        city, data = copy.deepcopy(self.city), copy.deepcopy(self.data)
+        city["visual_overrides"].reverse()
+        data["buildings"].reverse()
+        _, reordered = display_jobs(self.source, city, data, theme_choices=choices)
+        self.assertEqual(original, reordered)
+        first = original[0]["building_id"]
+        _, later = display_jobs(self.source, city, data, excluded_ids={first}, theme_choices=choices)
+        self.assertEqual(later, [d for d in original if d["building_id"] != first])
+        self.assertTrue(all(d["choice_basis"] == "stable_opening_id" for d in original))
+
+    def test_additive_extension_preserves_assets_and_never_repeats_street_wear(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            first_id = self.entry["building_id"]
+            with patch("tools.city_street_life.display_jobs", side_effect=lambda a, b, c:
+                       display_jobs(a, b, c, eligible_ids={first_id})):
+                initial_report = build(self.source, folder / "initial")
+            initial = validate(folder / "initial/city.json")
+            initial_report = read_json(folder / "initial" / initial["street_life"])
+            jobs, records = display_jobs(folder / "initial/city.json", initial, self.data,
+                                         excluded_ids={first_id}, theme_choices=["plants"])
+            over_budget = [(entry, geometry*200, displays) for entry, geometry, displays in jobs]
+            with patch("tools.city_street_life.display_jobs", return_value=(over_budget, records)):
+                with self.assertRaisesRegex(ValueError, "budget exceeded"):
+                    extend_displays(folder / "initial/city.json", folder / "over_budget")
+            self.assertFalse((folder / "over_budget").exists())
+            report = extend_displays(folder / "initial/city.json", folder / "extended")
+            result = validate(folder / "extended/city.json")
+            self.assertGreater(report["added_displays"], 0)
+            self.assertEqual(report["details"], initial_report["details"])
+            self.assertEqual(report["displays"][:len(initial_report["displays"])], initial_report["displays"])
+            self.assertEqual(report["triangles"], initial_report["triangles"]+report["added_triangles"])
+            self.assertEqual(result["visual_overrides"], initial["visual_overrides"])
+            self.assertEqual(result["visual_layers"][:len(initial["visual_layers"])], initial["visual_layers"])
+            for relative, sha in initial["files"].items():
+                self.assertEqual(digest(folder / "extended" / relative), sha)
+            old_ids = {d["building_id"] for d in initial_report["displays"]}
+            self.assertTrue(all(d["building_id"] not in old_ids for d in report["displays"][len(initial_report["displays"]):]))
+            occupied = existing_prop_footprints(folder / "extended/city.json", result)
+            self.assertTrue(all(occupied.covers(Polygon(d["footprint"])) for d in report["displays"]))
+            with self.assertRaisesRegex(ValueError, "No eligible"):
+                extend_displays(folder / "extended/city.json", folder / "repeat")
+            self.assertFalse((folder / "repeat").exists())
+
+    def test_extension_requires_inherited_pass_and_valid_themes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "existing street-life"):
+                extend_displays(self.source, Path(temp) / "missing")
+        with self.assertRaisesRegex(ValueError, "themes"):
+            display_geometry(self.building, self.design, theme_choices=["unknown"])
 
     def street_fixture(self):
         data = dict(roads=[dict(id="synthetic", centerline=[[0, .025, 0], [0, .025, 200]], width_m=10)])

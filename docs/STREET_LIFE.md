@@ -1,6 +1,6 @@
 # Storefront displays and selective street wear
 
-Selected local candidate: `cities/reno_street_life_v2/`, based on
+Original scenery candidate: `cities/reno_street_life_v2/`, based on
 `cities/reno_occupied_scenery_v3/`. Earlier packages remain unchanged.
 
 ## Visible changes
@@ -51,6 +51,45 @@ Input requires reusable retail/gallery design reports and the generated finished
 street mesh. It must offer both eligible display panes and safe street-detail
 space. Already-detailed sources and existing/nested outputs are rejected.
 The tool never changes the saved selection during generation.
+
+### Additive storefront scenery
+
+The shared kit also supports shallow plant-window silhouettes. These are
+opaque decorative vignettes, not living/animated vegetation, observed shops or
+modeled interiors. Books, ceramics and geometric prints remain available.
+`config/prop_kits.json` owns the extension theme list and kit version.
+
+For a package with existing street life and additional authored shop templates:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_street_life `
+  --city cities\my_expanded_finished_city\city.json `
+  --output cities\my_additional_displays --extend-displays
+```
+
+This appends displays on eligible **undecorated** template buildings only. It
+preserves inherited files, overrides, display records and street-detail records,
+and never repeats road wear. A new cumulative report references its predecessor.
+There is no saved-selection change. Automatic pipeline extension is restricted
+to newly generated building IDs; the standalone command considers all eligible
+undecorated templates. Entire buildings with existing displays are skipped rather
+than silently infilling or replacing reviewed panes.
+
+New extension records use stable feature/opening identities and themes,
+whole-object envelopes, support elevations and kit version 2. Furniture, other
+buildings, roads/water and existing display footprints are reserved. At most four
+buildings and four windows per building are added per extension, with an
+18,000-triangle **cumulative** street-life budget. No fit means no output; budgets
+and exclusions are never relaxed. Version-1 inherited geometry stays unchanged.
+
+Validated extension candidate: `cities/reno_storefront_scenery_v1/`, based on
+`cities/reno_shared_building_finish_v1/`. It adds nine displays across three
+previously undecorated template shops (three plant vignettes), for 3,456 new
+triangles. All 274 inherited assets and all 68 street-wear records are retained;
+the cumulative display count is 25. It is not selected automatically.
+Native evidence is in `work/storefront_scenery_capture_v1/` and
+`work/storefront_scenery_runtime_v1.log`; integration and the 705.71 m driving
+loop pass. The Python suite currently has 377 passing tests.
 
 ## Verification
 

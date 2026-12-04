@@ -10,7 +10,7 @@ import tempfile
 
 import numpy as np
 
-from tools.building_templates import classify, fingerprint, generate, registry, stable_key
+from tools.building_templates import classify, fingerprint, generate, registry, stable_key, template_signature
 from tools.city_design import road_front, street_camera, run as design_city
 from tools.city_package import asset_path, digest, validate
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
@@ -134,14 +134,19 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
                 # Keep mapped roofs separate from inferred choices; changed evidence needs review.
                 roof = b.get("properties", {}).get("roof:shape")
                 if roof and not override.get("variant"):
-                    if roof in ("flat", "gabled", "gable"):
-                        roof = "flat" if roof == "flat" else "gable"
+                    if roof in ("flat", "gabled", "gable", "hipped", "hip"):
+                        roof = {"gabled": "gable", "hipped": "hip"}.get(roof, roof)
                         variants = [v for v in variants if v.get("roof", "flat") == roof]
                     else:
                         variants = []
                 failures = []
                 for variant in variants:
                     try:
+                        signature = template_signature(variant)
+                        if (previous and previous.get("variant") and not override.get("variant") and
+                                previous.get("template_sha256") != signature):
+                            raise ValueError("Template definition changed or prior signature is missing; "
+                                             "review and explicitly approve a variant override.")
                         same_footprint = previous and previous.get("footprint_sha256") == row["footprint_sha256"]
                         front = override.get("front_edge", previous.get("front_edge") if same_footprint else None)
                         if front is None:
@@ -154,7 +159,8 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
                         if any(nodes.count(name) != 1 for name in names):
                             raise ValueError("Source visual naming is not supported by the package adapter.")
                         row.update(status="ready", reason="Bounded inferred template; source envelope/collision retained.",
-                                   variant=variant["id"], template=copy.deepcopy(variant), front_edge=front,
+                                    variant=variant["id"], template=copy.deepcopy(variant), front_edge=front,
+                                    template_sha256=signature,
                                    triangles=triangles, original_visual_names=names,
                                    choice_basis="manual_override" if override else "previous_state" if requested else "stable_feature_id")
                         break
@@ -234,7 +240,7 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
     data = read_json(asset_path(city_path, original["map"]))
     stages = []
     stages.append(dict(stage="source_geometry",
-                       status="review_required" if choices["source_import_skips"] else "validated",
+                       status="review_required" if choices["source_import_skips"] or choices["source_import_warnings"] else "validated",
                        reason="Source importer omissions are retained in choices.json, never hidden by template generation."))
     # Python-only intermediate packages need no Godot imports. Never alter the saved selection.
     with tempfile.TemporaryDirectory(prefix="open_corners_pipeline_") as temp:
@@ -343,6 +349,10 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         if cfg["stages"]["street_life"] and has_streets and not validate(current).get("street_life"):
             from tools.city_street_life import build as street_life
             stage("street_life", lambda source, dest: street_life(source, dest, require_displays=False))
+        elif cfg["stages"]["street_life"] and original.get("street_life") and ready:
+            from tools.city_street_life import extend_displays
+            new_ids = {r["id"] for r in ready}
+            stage("storefront_extension", lambda source, dest: extend_displays(source, dest, eligible_ids=new_ids))
         if cfg["stages"]["water"] and data.get("water") and validate(current).get("presentation"):
             presentation = read_json(asset_path(current, validate(current)["presentation"]))
             if not presentation.get("landscape"):
@@ -385,7 +395,15 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
                                "applied" if name == "streets" and architecture_plan.get("streets") else "not_applicable",
                                reason="Existing capability retained or no supported input for this adapter."))
         write_json(folder / "choices.json", choices)
+        review_queue = [dict(kind="building", feature_id=r["id"], status=r["status"], reason=r["reason"])
+                        for r in choices["buildings"] if r["status"] in ("review_required", "deferred")]
+        review_queue += [dict(kind="removed_feature", feature_id=feature_id, status="review_required",
+                              reason="Previously tracked feature is absent; review source removal or ID migration.")
+                         for feature_id in choices["removed_feature_ids"]]
+        review_queue += [dict(kind="stage", stage=s["stage"], status=s["status"], reason=s.get("reason", ""))
+                         for s in stages if s["status"] == "review_required"]
         report = dict(schema_version=1, kind="CITY_PIPELINE_BUILD", stages=stages,
+                      review_queue=review_queue, review_required=bool(review_queue),
                       source_city_sha256=choices["source_city_sha256"],
                       choices=f"pipeline/{run_id}/choices.json",
                       network_used=False, collision_changed=False,

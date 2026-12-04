@@ -37,7 +37,7 @@ class BuildingTemplateTests(unittest.TestCase):
             self.assertFalse(catalog["archetypes"][kind]["variants"])
 
     def test_lowrise_roofs_have_closed_outward_source_height_shells(self):
-        for roof in ("flat", "gable"):
+        for roof in ("flat", "gable", "hip"):
             for angle in (0, .45, 1.57):
                 b = self.building()
                 c, s = np.cos(angle), np.sin(angle)
@@ -60,6 +60,32 @@ class BuildingTemplateTests(unittest.TestCase):
                 self.assertEqual(report["levels"], 1)
                 self.assertTrue(report["opaque_facade_overlays"])
                 self.assertTrue(any(o["kind"] == "door" for o in report["openings"]))
+
+    def test_hip_roofs_cover_square_near_square_and_rotated_footprints(self):
+        for width, depth in ((8, 8), (8, 8.01), (8, 8.03), (8, 14), (14, 8)):
+            for offset in range(4):
+                ring = [[0, 0, 0], [width, 0, 0], [width, 0, depth], [0, 0, depth]]
+                b = self.building(footprint=ring[offset:]+ring[:offset])
+                surfaces, report = lowrise_build(b, dict(roof="hip", layout="residential"), 0)
+                self.assertEqual(report["shell_quality"]["boundary_edges"], 0)
+                self.assertEqual(report["shell_quality"]["nonmanifold_edges"], 0)
+                self.assertGreater(report["shell_quality"]["signed_volume_m3"], 0)
+                for _, face, _, _ in surfaces:
+                    self.assertGreater(np.linalg.norm(np.cross(np.subtract(face[1], face[0]),
+                                                               np.subtract(face[2], face[0]))), 1e-8)
+
+    def test_base_bands_leave_doors_clear_and_details_stay_below_roof(self):
+        for roof in ("flat", "gable", "hip"):
+            _, report = lowrise_build(self.building(), dict(roof=roof, layout="residential"), 0)
+            self.assertTrue(report["facade_details"])
+            for detail in report["facade_details"]:
+                self.assertGreaterEqual(detail["bottom"], 0)
+                self.assertLessEqual(detail["top"], report["height_m"])
+                if detail["role"] == "plinth":
+                    for opening in report["openings"]:
+                        if opening["side"] == detail["side"] and opening["kind"] == "door":
+                            self.assertTrue(detail["right"] < opening["center_u_m"]-opening["width_m"]/2 or
+                                            detail["left"] > opening["center_u_m"]+opening["width_m"]/2)
 
     def test_lowrise_rejects_unsafe_or_unsupported_envelopes(self):
         for change in [

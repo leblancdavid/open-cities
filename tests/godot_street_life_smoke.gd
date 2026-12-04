@@ -53,12 +53,16 @@ func run() -> void:
 		"source map, collision and building shells unchanged")
 	check(not report.interiors_modeled, "opaque vignette limitation recorded")
 	var additions: Array[Node3D] = []
+	var extension_additions: Array[Node3D] = []
 	var triangles := 0
 	for index in range(world.city_manifest.visual_layers.size()):
 		if not str(world.city_manifest.visual_layers[index].scene).begins_with("street_life/"):
 			continue
 		var model: Node3D = world.detail_layers[index]
 		additions.append(model)
+		if report.has("previous_report") and str(world.city_manifest.visual_layers[index].scene).begins_with(
+			str(world.city_manifest.street_life).get_base_dir()+"/"):
+			extension_additions.append(model)
 		check(model.find_children("*", "CollisionObject3D", true, false).is_empty(), "new layer adds no collision")
 		check(model.find_children("*", "Light3D", true, false).is_empty(), "new layer adds no runtime lights")
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -68,6 +72,9 @@ func run() -> void:
 				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				triangles += indices.size()/3 if indices is PackedInt32Array and not indices.is_empty() else vertices.size()/3
 	check(not additions.is_empty() and triangles == int(report.triangles), "all budgeted detail triangles imported")
+	check(triangles <= 18000, "cumulative scenery stays inside triangle budget")
+	if report.has("previous_report"):
+		check(not extension_additions.is_empty() and int(report.added_displays) > 0, "additive display extension loaded")
 	world.set_replacement_enabled(false)
 	check(additions.all(func(layer: Node3D) -> bool: return not layer.visible), "F6 hides street-life layers")
 	world.set_replacement_enabled(true)
@@ -85,8 +92,19 @@ func run() -> void:
 		world.add_child(camera)
 		camera.make_current()
 		var views: Array[Dictionary] = []
-		for index in range(mini(3, report.displays.size())):
+		var first_display: int = report.displays.size()-int(report.get("added_displays", report.displays.size()))
+		for index in range(first_display, mini(first_display+3, report.displays.size())):
 			views.append({"name": "display_"+str(index), "view": report.displays[index].camera})
+		var mounted_index := -1
+		for index in range(first_display, report.displays.size()):
+			if report.displays[index].get("mode") == "opaque_mounted_vignette":
+				if mounted_index < 0:
+					mounted_index = index
+				if report.displays[index].theme == "plants":
+					mounted_index = index
+					break
+		if mounted_index >= first_display+3:
+			views.append({"name": "display_"+str(mounted_index), "view": report.displays[mounted_index].camera})
 		for kind: String in ["cover", "drain", "patch"]:
 			for detail: Dictionary in report.details:
 				if detail.kind != kind:
@@ -99,10 +117,12 @@ func run() -> void:
 		for record: Dictionary in views:
 			camera.position = world.vec(record.view.position)
 			camera.look_at(world.vec(record.view.target))
-			for model: Node3D in additions:
+			var highlighted: Array[Node3D] = extension_additions if (
+				record.name.begins_with("display_") and not extension_additions.is_empty()) else additions
+			for model: Node3D in highlighted:
 				model.visible = false
 			var before := await render(capture_output.path_join(record.name+"_before.png"))
-			for model: Node3D in additions:
+			for model: Node3D in highlighted:
 				model.visible = true
 			var after := await render(capture_output.path_join(record.name+"_after.png"))
 			check(before.get_data() != after.get_data(), record.name+" details visibly affect native render")
