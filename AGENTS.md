@@ -62,6 +62,27 @@ changes. Reno is a private test input, **not** the framework's architecture.
 * Batch materials and keep small geometry local enough for Godot compression.
   New collision/lights/animation must be deliberate, opt-in and tested.
 
+## Apply changes to the current map
+
+* For every change, automatically attempt to make the result viewable on the
+  currently selected local map; do not stop at shared code, tests or an unselected
+  candidate. Documentation-only changes need no map rebuild.
+* Read `city.local.json` at the start of application. Build from that selected
+  package, not an older test candidate, preserving all newer improvements,
+  reviewed overrides, terrain, collision and placements outside the requested scope.
+* If generated data/assets must change, build a new package, run the relevant
+  validation and native visual/integration checks, review the result, then update
+  the local selection to the validated package. Runtime-only changes can be
+  verified against the selected package without rebuilding it.
+* Recheck the local selection before switching it. If another task has changed
+  it, incorporate that newer package rather than overwriting its progress.
+* If application is unsafe, unsupported or blocked, retain the current selection
+  and explicitly explain what is not applied and why. Never imply that an
+  unselected candidate is visible in the running map.
+* Report which map is selected, what was applied, and whether restarting/reloading
+  the game is needed to see it. Keep this local preview workflow separate from
+  shared location-independent generation rules.
+
 ## Verification and local content
 
 * Add synthetic classification, geometry, placement, preservation and expansion
