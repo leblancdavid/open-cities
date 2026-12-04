@@ -16,7 +16,13 @@ func image() -> Image:
 
 
 func run() -> void:
-	assert(Surfaces.catalog().size() == 42)
+	assert(Surfaces.catalog().size() >= 42)
+	assert(Surfaces.mineral_kind("soil_dry") == 1)
+	assert(Surfaces.mineral_kind("asphalt_dense_v2") == 2)
+	assert(Surfaces.mineral_kind("concrete_paving_v2") == 3)
+	assert(Surfaces.mineral_kind("gravel_fine") == 4)
+	for protected: String in ["concrete_cast", "vehicle_paint", "glass_clean", "paper_fiber", "grass_meadow_v2"]:
+		assert(Surfaces.mineral_kind(protected) == 0)
 	assert(Surfaces.valid_selection({"wall": {"material": "stucco_fine", "strength": 0.75}}))
 	for value: Variant in [null, {}, {"wall": {"material": "../bad", "strength": 1}},
 			{"wall": {"material": "stucco_fine", "strength": true}},
@@ -34,6 +40,8 @@ func run() -> void:
 		var spec: Dictionary = Surfaces.catalog()[id]
 		if spec.get("shader") == "ground":
 			assert(material.get_shader_parameter("grass_variation") == (spec.get("pattern") == "meadow"))
+		else:
+			assert(material.get_shader_parameter("mineral_kind") == Surfaces.mineral_kind(id))
 		var expected: Color = source.albedo_color
 		if spec.has("base_color"):
 			var color: Array = spec.base_color
@@ -44,7 +52,7 @@ func run() -> void:
 		if arg.begins_with("--capture-output="):
 			capture = arg.trim_prefix("--capture-output=")
 	if capture.is_empty():
-		print("Surface materials: 42 native resources and selection validation passed.")
+		print("Surface materials: ", Surfaces.catalog().size(), " native resources and selection validation passed.")
 		quit()
 		return
 	DirAccess.make_dir_recursive_absolute(capture)

@@ -5,12 +5,13 @@ No network, imagery, inference, collision changes or random runtime placement.
 import argparse
 import base64
 import copy
+import hashlib
 import math
 from pathlib import Path
 import shutil
 
 import numpy as np
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, shape
 from shapely.ops import unary_union
 
 from tools.city_design import footprint, road_faces, street_design
@@ -19,7 +20,7 @@ from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.river_layout import network
 from tools.visual_primitives import box_faces
 
-KINDS = ("lamp", "bench", "planter", "bin")
+KINDS = ("lamp", "bench", "planter", "bin", "bike_rack")
 PALETTE = dict(metal=[0.16, 0.19, 0.20], wood=[0.40, 0.25, 0.14],
                stone=[0.46, 0.43, 0.36], soil=[0.20, 0.16, 0.10],
                foliage=[0.25, 0.40, 0.25], lamp_glass=[0.83, 0.76, 0.57])
@@ -79,7 +80,8 @@ def validate_furniture(cfg):
 def prop_footprint(kind, p, tangent, outward):
     if kind in ("lamp", "bin"):
         return Point(p).buffer(0.25 if kind == "lamp" else 0.34, quad_segs=4)
-    half_x, half_z = (1.02, 0.36) if kind == "bench" else (0.53, 0.53)
+    # Reserve parked-bicycle space, not merely the narrow metal rack.
+    half_x, half_z = (1.65, .65) if kind == "bike_rack" else (1.02, 0.36) if kind == "bench" else (0.53, 0.53)
     return Polygon([p+tangent*x+outward*z for x, z in
                     [(-half_x, -half_z), (half_x, -half_z), (half_x, half_z), (-half_x, half_z)]])
 
@@ -90,7 +92,8 @@ def existing_prop_footprints(manifest_path, manifest):
               (manifest.get("wayfinding"), "instances"), (manifest.get("vegetation"), "trees"),
               (manifest.get("riverfront"), "clusters"), (manifest.get("riverfront"), "benches"),
               (manifest.get("occupancy"), "vehicles"), (manifest.get("occupancy"), "trees"),
-              (manifest.get("street_life"), "details"), (manifest.get("street_life"), "displays")]
+              (manifest.get("street_life"), "details"), (manifest.get("street_life"), "displays"),
+              (manifest.get("furniture_extension"), "instances_data")]
     shapes = []
     for relative, key in paths:
         if relative and relative in manifest["files"]:
@@ -116,7 +119,7 @@ def walking_corridors(map_data, road_ids, offset_m=3.0, width_m=1.8):
     return unary_union(reserved)
 
 
-def place_furniture(map_data, paving, road_ids, cfg, crossings=()):
+def place_furniture(map_data, paving, road_ids, cfg, crossings=(), reserved=None):
     validate_furniture(cfg)
     road_area = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in road_faces(map_data)])
     building_area = unary_union([footprint(b) for b in map_data["buildings"]])
@@ -136,7 +139,7 @@ def place_furniture(map_data, paving, road_ids, cfg, crossings=()):
     walking_area = walking_corridors(map_data, road_ids, width_m=cfg["walking_strip_width_m"])
     obstacles = unary_union([road_area.buffer(cfg["road_clearance_m"]),
                              building_area.buffer(cfg["building_clearance_m"]), water_area.buffer(cfg["water_clearance_m"]),
-                             junctions, crossing_area])
+                             junctions, crossing_area, reserved if reserved is not None else Polygon()])
     placed = []
     footprints = []
     rejected = 0
@@ -150,8 +153,8 @@ def place_furniture(map_data, paving, road_ids, cfg, crossings=()):
                 tangent = np.array(line.interpolate(along+0.15).coords[0])-np.array(line.interpolate(along-0.15).coords[0])
                 tangent /= np.linalg.norm(tangent)
                 outward = np.array([-tangent[1], tangent[0]])*side
-                anchor = p+outward*(road["width_m"]/2+1.2)
                 kind = cfg["pattern"][(index+(1 if side == 1 else 0)) % len(cfg["pattern"])]
+                anchor = p+outward*(road["width_m"]/2+(1.4 if kind == "bike_rack" else 1.2))
                 shape = prop_footprint(kind, anchor, tangent, outward)
                 walking_clearance = Point(p+outward*(road["width_m"]/2+3.0)).buffer(cfg["walking_strip_width_m"]/2)
                 if (not paving.covers(shape.buffer(0.10)) or not paving.buffer(0.02).covers(walking_clearance) or
@@ -166,6 +169,8 @@ def place_furniture(map_data, paving, road_ids, cfg, crossings=()):
                     building_clearance_m=float(shape.distance(building_area)), water_clearance_m=(
                         float(shape.distance(water_area)) if not water_area.is_empty else None),
                     walking_strip_overlap_m2=float(shape.intersection(walking_area).area)))
+                if kind == "bike_rack":
+                    placed[-1].update(source_distance_m=float(along), source_side=side)
     return placed, dict(rejected_candidates=rejected, instances=len(placed),
         counts={kind: sum(p["kind"] == kind for p in placed) for kind in KINDS},
         reserved_walking_strip_width_m=cfg["walking_strip_width_m"],
@@ -247,9 +252,153 @@ def furniture_geometry(instances, base_y):
             box([0, 0.548, 0], [0.86, 0.015, 0.86], "soil")
             cylinder([0, 1.6, 0], 0.075, 2.1, "wood")
             crown()
+        elif item["kind"] == "bike_rack":
+            for center in (-.70, .70):
+                for x in (center-.40, center+.40):
+                    box([x, .015, 0], [.14, .03, .18], "metal")
+                    box([x, .43, 0], [.06, .80, .06], "metal")
+                box([center, .83, 0], [.86, .06, .06], "metal")
         else:
             raise ValueError("Unknown furniture geometry.")
     return surfaces
+
+
+def entrance_reservations(manifest_path, manifest, map_data):
+    """Keep space in front of authored doors; these exclusions are not access claims."""
+    from tools.regularized_building import wall_features
+    lookup = {b["id"]: b for b in map_data["buildings"]}
+    areas = []
+    for entry in manifest["visual_overrides"]:
+        building = lookup.get(entry.get("building_id"))
+        relative = (Path(entry["scene"]).parent / "design.json").as_posix()
+        if building is None or relative not in manifest["files"]:
+            continue
+        report = read_json(asset_path(manifest_path, relative))
+        ring = np.asarray(building["footprint"])[:, [0, 2]]
+        if report.get("generator") == "lowrise":
+            openings = [dict(side=o["side"], center=o["center_u_m"], width=o["width_m"])
+                        for o in report["openings"] if o["kind"] == "door"]
+        elif "config" in report:
+            cfg = report["config"]
+            openings = []
+            for side in cfg.get("front_edges", [cfg["front_edge"]]):
+                length = np.linalg.norm(ring[(side+1) % len(ring)]-ring[side])
+                features = wall_features(length, building["height_m"], report["levels"], True, cfg)[0]
+                openings += [dict(side=side, center=(f["left"]+f["right"])/2, width=f["right"]-f["left"])
+                             for f in features if f["kind"] == "door"]
+        else:
+            continue
+        for opening in openings:
+            side = opening["side"]
+            a, b = ring[side], ring[(side+1) % len(ring)]
+            tangent = (b-a)/np.linalg.norm(b-a)
+            normal = np.array([tangent[1], -tangent[0]])
+            center = a+tangent*opening["center"]
+            areas.append(LineString([center, center+normal*30]).buffer(
+                max(1, opening["width"]/2+.4), cap_style="flat"))
+    if manifest.get("pedestrian"):
+        report = read_json(asset_path(manifest_path, manifest["pedestrian"]))
+        areas += [shape(connection["route"]).buffer(.5) for connection in report.get("connections", [])]
+        if report.get("geometry", {}).get("driveway"):
+            areas.append(shape(report["geometry"]["driveway"]).buffer(1))
+    return unary_union(areas)
+
+
+def extend_furniture(manifest_path, output, profile_path=ROOT / "config/city_finish.json"):
+    """Opt-in additive bicycle racks using the shared furniture geometry/placement kit."""
+    manifest_path, output = Path(manifest_path), Path(output)
+    manifest = validate(manifest_path)
+    source = manifest_path.resolve().parent
+    if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
+        raise ValueError("Furniture extension output must be new and separate.")
+    if manifest.get("furniture_extension"):
+        raise ValueError("Furniture extension already applied.")
+    if "finish/report.json" not in manifest["files"]:
+        raise ValueError("Furniture extension requires an existing reviewed finish.")
+    streets = [e for e in manifest["visual_overrides"] if any(
+        n == "mapped_roads" or n.startswith("road_") for n in e["original_visual_names"])]
+    if len(streets) != 1:
+        raise ValueError("Expected one shared street replacement.")
+    street = streets[0]
+    if not np.allclose(street.get("translation", [0, 0, 0]), [0, 0, 0]):
+        raise ValueError("Furniture adapter requires an untranslated street replacement.")
+    faces = gltf_triangles(asset_path(manifest_path, street["scene"]), "sidewalk")
+    levels = np.asarray(faces)[:, :, 1] if faces else np.array([])
+    if not faces or np.ptp(levels) > .002:
+        raise ValueError("Bicycle racks require supported flat sidewalk paving.")
+    base_y = float(np.median(levels))
+    paving = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in faces])
+    relative = (Path(street["scene"]).parent / "design.json").as_posix()
+    if relative not in manifest["files"]:
+        raise ValueError("Street design report must be hashed.")
+    street_report = read_json(asset_path(manifest_path, relative))
+    cfg = copy.deepcopy(read_json(profile_path)["furniture"])
+    cfg.update(pattern=["bike_rack"], max_instances=8, slot_spacing_m=24, building_clearance_m=2)
+    data = read_json(asset_path(manifest_path, manifest["map"]))
+    slopes = [LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(r["width_m"]/2+4)
+              for r in data["roads"] if r.get("is_bridge") or
+              not np.allclose(np.asarray(r["centerline"])[:, 1], .025, atol=.005)]
+    reserved = unary_union([existing_prop_footprints(manifest_path, manifest).buffer(.5),
+                            entrance_reservations(manifest_path, manifest, data), *slopes])
+    if manifest.get("intersections"):
+        junctions = read_json(asset_path(manifest_path, manifest["intersections"]))
+        reserved = unary_union([reserved, *[shape(crossing["area"]).buffer(3)
+                               for junction in junctions["junctions"] for crossing in junction["crossings"]]])
+    crossings = street_report.get("crosswalk_centers",
+                                 read_json(asset_path(manifest_path, "finish/report.json")).get("source_crossings"))
+    if crossings is None:
+        raise ValueError("Bicycle racks require recorded crosswalk centers; review legacy street metadata.")
+    instances, report = place_furniture(data, paving, street_report["decorated_road_ids"], cfg,
+                                        crossings, reserved)
+    if not instances:
+        raise ValueError("No safe bicycle-rack envelopes; clearances were not relaxed.")
+    for item in instances:
+        identity = f"{item['source_road_id']}:{item['source_side']}:{item['source_distance_m']:.4f}"
+        item.update(anchor_id="bike_rack/"+hashlib.sha256(identity.encode()).hexdigest()[:20],
+                    kit="street_furniture", kit_version=2, placement="artist_inferred",
+                    support=dict(kind="exported_sidewalk", elevation_m=base_y),
+                    reserved_bicycle_envelope=True,
+                    camera=dict(position=[item["position"][0]+4, base_y+2, item["position"][1]+4],
+                                target=[item["position"][0], base_y+.4, item["position"][1]], fov=55))
+    geometry = furniture_geometry(instances, base_y)
+    report.update(kind="INFERRED_ADDITIVE_BICYCLE_RACKS", instances_data=instances,
+                  source_manifest_sha256=digest(manifest_path), source_paving_y=base_y,
+                  geometry_triangles=sum(len(face)-2 for _, face, _, _ in geometry),
+                  collision_changed=False, network_used=False,
+                  policy="Illustrative visual racks; no mapped facility, legal access or cycling-route claim.")
+    if report["geometry_triangles"] > 4000:
+        raise ValueError("Bicycle-rack triangle budget exceeded.")
+    output.mkdir(parents=True)
+    for relative in manifest["files"]:
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(asset_path(manifest_path, relative), target)
+    folder = output / "furniture_extension"
+    folder.mkdir()
+    # Small local batches keep metal rails readable after native mesh compression.
+    for index, item in enumerate(instances):
+        center = np.array([item["position"][0], 0, item["position"][1]])
+        local = [(name, (np.asarray(face)-center).tolist(), color, inferred)
+                 for name, face, color, inferred in furniture_geometry([item], base_y)]
+        export_gltf(local, folder / f"rack_{index}.gltf",
+                    batch_prefixes={m+"_": "Furniture_"+m for m in PALETTE})
+        manifest["visual_layers"].append(dict(scene=f"furniture_extension/rack_{index}.gltf",
+                                             attribution="furniture_extension/ATTRIBUTION.md",
+                                             translation=center.tolist()))
+    write_json(folder / "report.json", report)
+    (folder / "ATTRIBUTION.md").write_text(
+        "# Bicycle racks\n\nOriginal shared low-poly street furniture. Artist-inferred positions, not mapped "
+        "facilities or access claims. Reserved footprints include bicycle space. Visual only: no bicycles, "
+        "collision, lights or animation. All inherited assets are unchanged.\n", encoding="utf-8")
+    for path in folder.iterdir():
+        manifest["files"]["furniture_extension/"+path.name] = digest(path)
+    manifest["furniture_extension"] = "furniture_extension/report.json"
+    manifest["redistribution_approved"] = False
+    manifest["name"] += " / bicycle racks"
+    manifest["credits"] += "\nOriginal shared bicycle-rack kit; inferred visual placement only."
+    write_json(output / "city.json", manifest)
+    validate(output / "city.json")
+    return report
 
 
 def run(manifest_path, output, profile_path=ROOT / "config/city_finish.json", acknowledge=False):
@@ -347,9 +496,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", type=Path, default=ROOT / "config/city_finish.json")
     parser.add_argument("--allow-private-finish", action="store_true")
+    parser.add_argument("--add-bicycle-racks", action="store_true", help="Opt-in additive racks, preserving existing finish.")
     args = parser.parse_args()
     try:
-        report = run(args.city, args.output, args.profile, args.allow_private_finish)
+        report = extend_furniture(args.city, args.output, args.profile) if args.add_bicycle_racks else run(
+            args.city, args.output, args.profile, args.allow_private_finish)
         print("City finish built:", report["counts"], "collision unchanged.")
     except (ValueError, OSError, KeyError) as error:
         raise SystemExit(str(error)) from None

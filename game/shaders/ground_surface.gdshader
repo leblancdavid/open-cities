@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://game/shaders/mineral_variation.gdshaderinc"
 
 uniform sampler2D detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 base_color : source_color = vec4(0.28, 0.36, 0.20, 1.0);
@@ -11,6 +12,7 @@ uniform float source_roughness = 0.96;
 uniform float source_metallic = 0.0;
 uniform float source_specular = 0.18;
 uniform bool grass_variation = false;
+uniform bool mineral_variation_enabled = true;
 varying vec3 world_position;
 
 float ground_hash(vec2 p) {
@@ -62,6 +64,11 @@ void fragment() {
 		ALBEDO *= vec3(1.0 + tone) + vec3(0.045, 0.012, -0.025) * dry;
 	}
 	ROUGHNESS = mix(source_roughness, detail.a, 0.25 * strength);
+	if (!grass_variation && mineral_variation_enabled) {
+		vec2 mineral = mineral_detail(world_position.xz, 1) * strength;
+		ALBEDO *= 1.0 + mineral.x;
+		ROUGHNESS = clamp(ROUGHNESS + mineral.y, 0.0, 1.0);
+	}
 	METALLIC = 0.0;
 	SPECULAR = 0.12;
 	// Texture relief stays tiny; the inherited geometric terrain normal wins.

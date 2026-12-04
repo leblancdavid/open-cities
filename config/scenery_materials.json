@@ -1,5 +1,9 @@
 {
   "schema_version": 1,
+  "natural_visual_recipes": {
+    "leaf": "foliage_dense_v1",
+    "rock": "stone_natural_v1"
+  },
   "version": 1,
   "description": "Shared semantic material-role contracts. No color/name-of-place guessing. Unrecognized roles produce review records. Text is deliberately clean.",
   "roles": {

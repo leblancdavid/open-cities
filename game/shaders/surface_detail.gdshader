@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://game/shaders/mineral_variation.gdshaderinc"
 
 uniform sampler2D detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 base_color : source_color = vec4(0.6, 0.6, 0.6, 1.0);
@@ -10,6 +11,8 @@ uniform float strength = 1.0;
 uniform float source_roughness = 0.9;
 uniform float source_metallic = 0.0;
 uniform float source_specular = 0.5;
+uniform int mineral_kind = 0;
+uniform bool mineral_variation_enabled = true;
 varying vec3 world_position;
 varying vec3 world_normal;
 
@@ -35,6 +38,13 @@ void fragment() {
 	ALBEDO = clamp(base_color.rgb * (1.0 + (detail.r - 0.5) * 0.6 * strength
 		+ broad * 0.015 * strength) + tint * base_color.rgb, vec3(0.0), vec3(1.0));
 	ROUGHNESS = mix(source_roughness, detail.a, strength);
+	if (mineral_kind > 0 && mineral_variation_enabled) {
+		// Do not project ground weathering onto vertical structural surfaces.
+		float horizontal = smoothstep(0.65, 0.95, abs(normalize(world_normal).y));
+		vec2 mineral = mineral_detail(world_position.xz, mineral_kind) * strength * horizontal;
+		ALBEDO *= 1.0 + mineral.x;
+		ROUGHNESS = clamp(ROUGHNESS + mineral.y, 0.0, 1.0);
+	}
 	METALLIC = source_metallic;
 	SPECULAR = source_specular;
 	// Derivative bump mapping uses view-space geometry and metric height.

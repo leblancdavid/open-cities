@@ -185,6 +185,11 @@ the pipeline can append window vignettes on those newly generated buildings.
 Inherited displays and street wear are not regenerated. Additive displays use
 stable opening identities, the versioned shared kit and cumulative geometry
 budgets; blocked panes are skipped.
+An optional `bicycle_racks` stage (disabled in the default profile) extends the
+shared furniture kit on supported flat sidewalks. Its envelopes include bicycle
+space; authored door approaches, walking strips and inherited props are reserved.
+Enable it explicitly for an inferred scenery candidate, not as evidence of a
+mapped cycling facility. Custom profiles must include the explicit stage switch.
 
 Existing source hashes, overrides and source visual layers are protected.
 Legacy attribution-appending adapters are isolated by archiving cumulative

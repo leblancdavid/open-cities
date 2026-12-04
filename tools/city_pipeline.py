@@ -390,6 +390,9 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
             from tools.city_street_life import extend_displays
             new_ids = {r["id"] for r in ready}
             stage("storefront_extension", lambda source, dest: extend_displays(source, dest, eligible_ids=new_ids))
+        if cfg["stages"]["bicycle_racks"] and not validate(current).get("furniture_extension"):
+            from tools.city_finish import extend_furniture
+            stage("bicycle_racks", extend_furniture)
         if cfg["stages"]["water"] and data.get("water") and validate(current).get("presentation"):
             presentation = read_json(asset_path(current, validate(current)["presentation"]))
             if not presentation.get("landscape"):
@@ -477,7 +480,7 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
                 stages.append(dict(stage="ground_finish", status="review_required", reason=str(error)))
         represented = {s["stage"] for s in stages}
         fields = dict(finish="presentation", vegetation="vegetation", mapped_scenery="scenery",
-                       occupancy="occupancy", street_life="street_life")
+                       occupancy="occupancy", street_life="street_life", bicycle_racks="furniture_extension")
         for name, enabled in cfg["stages"].items():
             if name in represented:
                 continue

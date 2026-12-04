@@ -4,6 +4,8 @@
   "size": 512,
   "channels": "R luminance, G chroma, B height, A roughness (linear)",
   "files": {
+    "foliage_dense_v1.png": "7f739d34e01aac90bfb1aec2890453f9b0319d507faca4b3e998b03c3c56fc0c",
+    "stone_natural_v1.png": "c8c8d3bdc5c275a2dfcd9ae4d257077486a7b11f4fbdd2811c488e6f4a749c35",
     "plaster_smooth.png": "cf36140c711b62ffe64f734e4cf7b4480001a4d870afe6304c25cf1fc41ffaa2",
     "stucco_fine.png": "5e189b19f0f9846b0b17ae6dcb8d22bcfe5c74c45914e212008fcae3acfc6fc9",
     "stucco_coarse.png": "dbb469a69c6cc1413b736e80df96374068dbcf58063997b2d32e2e97f0426a74",

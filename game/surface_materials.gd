@@ -55,6 +55,8 @@ static func create(source: StandardMaterial3D, selection: Dictionary) -> ShaderM
 	material.shader = _shaders[shader_key]
 	if spec.get("shader") == "ground":
 		material.set_shader_parameter("grass_variation", spec.get("pattern") == "meadow")
+	else:
+		material.set_shader_parameter("mineral_kind", mineral_kind(selection.material))
 	material.set_shader_parameter("detail_map", load("res://assets/materials/surfaces/%s.png" % selection.material))
 	material.set_shader_parameter("base_color", source.albedo_color)
 	if spec.has("base_color"):
@@ -67,6 +69,19 @@ static func create(source: StandardMaterial3D, selection: Dictionary) -> ShaderM
 	for key: String in ["tile_m", "relief_m", "chroma"]:
 		material.set_shader_parameter(key, float(spec[key]))
 	return material
+
+
+static func mineral_kind(id: String) -> int:
+	# Explicit existing ground recipes, never a color/name guess at arbitrary meshes.
+	if id == "soil_dry":
+		return 1
+	if id in ["asphalt_fine", "asphalt_coarse", "asphalt_dense_v2"]:
+		return 2
+	if id == "concrete_paving_v2":
+		return 3
+	if id == "gravel_fine":
+		return 4
+	return 0
 
 
 static func configure_special(material: ShaderMaterial, selection: Dictionary) -> void:

@@ -4,11 +4,13 @@ import tempfile
 import unittest
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, mapping
 from shapely.ops import unary_union
 
 from tools.city_design import run as design_city
-from tools.city_finish import KINDS, furniture_geometry, gltf_triangles, place_furniture, run, validate_furniture
+from tools.city_finish import (KINDS, entrance_reservations, existing_prop_footprints, extend_furniture,
+                               furniture_geometry, gltf_triangles, place_furniture, prop_footprint,
+                               run, validate_furniture, walking_corridors)
 from tools.city_package import digest, validate, validate_presentation
 from tools.reconstruct import ROOT, read_json, write_json
 
@@ -97,6 +99,84 @@ class CityFinishTests(unittest.TestCase):
                 self.assertGreaterEqual(v[:, 1].min(), 0.11999)
                 self.assertLessEqual(v[:, 1].max(), 5.5)
                 self.assertGreater(np.linalg.norm(np.cross(v[1]-v[0], v[2]-v[0])), 1e-8)
+
+    def test_bicycle_rack_reserves_more_than_the_visible_metal(self):
+        for outward in ([0, 1], [0, -1]):
+            item = dict(kind="bike_rack", position=[17, 23], tangent=[1, 0], outward=outward)
+            envelope = prop_footprint("bike_rack", np.array(item["position"]), np.array(item["tangent"]),
+                                      np.array(outward))
+            geometry = furniture_geometry([item], .12)
+            for _, face, _, _ in geometry:
+                self.assertTrue(envelope.covers(Polygon(np.asarray(face)[:, [0, 2]]).buffer(1e-7)))
+            self.assertAlmostEqual(envelope.area, 3.3*1.3)
+
+    def test_bicycle_slots_reserve_walking_space_existing_props_and_order(self):
+        cfg = copy.deepcopy(self.profile["furniture"])
+        cfg.update(pattern=["bike_rack"], max_instances=8, slot_spacing_m=24, building_clearance_m=2)
+        reserved = existing_prop_footprints(self.output / "city.json", validate(self.output / "city.json")).buffer(.5)
+        a, _ = place_furniture(self.map, self.paving, self.roads, cfg, reserved=reserved)
+        data = copy.deepcopy(self.map)
+        data["roads"].reverse()
+        b, _ = place_furniture(data, self.paving, self.roads[::-1], cfg, reserved=reserved)
+        self.assertTrue(a)
+        self.assertEqual(a, b)
+        walking = walking_corridors(data, self.roads)
+        for item in a:
+            area = Polygon(item["footprint"])
+            self.assertTrue(area.disjoint(walking))
+            self.assertTrue(area.disjoint(reserved))
+            self.assertTrue(self.paving.covers(area.buffer(.1)))
+            self.assertIn("source_distance_m", item)
+        blocked, _ = place_furniture(data, self.paving, self.roads, cfg, reserved=self.paving)
+        self.assertEqual(blocked, [])
+
+    def test_additive_bicycle_package_preserves_all_inherited_content(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "racks"
+            report = extend_furniture(self.output / "city.json", output)
+            old, result = validate(self.output / "city.json"), validate(output / "city.json")
+            self.assertTrue(report["instances_data"])
+            self.assertLessEqual(report["instances"], 8)
+            self.assertLess(report["geometry_triangles"], 4000)
+            self.assertFalse(report["collision_changed"])
+            self.assertEqual(result["visual_overrides"], old["visual_overrides"])
+            self.assertEqual(result["visual_layers"][:len(old["visual_layers"])], old["visual_layers"])
+            for relative, sha in old["files"].items():
+                self.assertEqual(digest(output / relative), sha)
+            occupied = existing_prop_footprints(output / "city.json", result)
+            doors = entrance_reservations(self.output / "city.json", old, self.map)
+            for item in report["instances_data"]:
+                area = Polygon(item["footprint"])
+                self.assertTrue(occupied.covers(area))
+                self.assertTrue(doors.disjoint(area))
+                self.assertEqual(item["support"]["elevation_m"], report["source_paving_y"])
+            with self.assertRaisesRegex(ValueError, "already applied"):
+                extend_furniture(output / "city.json", Path(temp) / "repeat")
+
+    def test_generic_pipeline_requires_explicit_bicycle_rack_opt_in(self):
+        from tools.city_pipeline import build, profile
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            cfg = profile()
+            self.assertFalse(cfg["stages"]["bicycle_racks"])
+            cfg["stages"] = {key: key == "bicycle_racks" for key in cfg["stages"]}
+            write_json(folder / "profile.json", cfg)
+            report = build(self.output / "city.json", folder / "candidate", folder / "profile.json")
+            self.assertTrue(any(s["stage"] == "bicycle_racks" and s["status"] == "applied" for s in report["stages"]))
+            self.assertIn("furniture_extension", validate(folder / "candidate/city.json"))
+
+    def test_recorded_access_paths_and_driveway_aprons_are_reserved(self):
+        path = Polygon([(0, 0), (3, 0), (3, 20), (0, 20)])
+        apron = Polygon([(10, 0), (16, 0), (16, 6), (10, 6)])
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            write_json(folder / "pedestrian.json", dict(connections=[dict(route=mapping(path))],
+                                                        geometry=dict(driveway=mapping(apron))))
+            manifest = dict(visual_overrides=[], pedestrian="pedestrian.json",
+                            files={"pedestrian.json": digest(folder / "pedestrian.json")})
+            reserved = entrance_reservations(folder / "city.json", manifest, self.map)
+            self.assertTrue(reserved.covers(path.buffer(.49)))
+            self.assertTrue(reserved.covers(apron.buffer(.99)))
 
     def test_foreign_or_sparse_geometry_does_not_silently_change_coordinates(self):
         gltf = read_json(self.source / "design/streets/streets.gltf")

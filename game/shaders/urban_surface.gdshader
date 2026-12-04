@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 #include "res://game/shaders/scenery_detail.gdshaderinc"
+#include "res://game/shaders/mineral_variation.gdshaderinc"
 
 uniform vec4 base_color : source_color = vec4(0.3, 0.3, 0.3, 1.0);
 uniform int surface_kind = 0; // 0 asphalt, 1 concrete slabs, 2 curb
@@ -9,6 +10,7 @@ uniform float joint_spacing = 1.6;
 uniform float joint_width = 0.012;
 uniform vec2 paving_axis = vec2(1.0, 0.0);
 uniform bool use_paving_uv = false;
+uniform bool mineral_variation_enabled = true;
 varying vec3 world_position;
 
 float hash21(vec2 p) {
@@ -33,6 +35,7 @@ void fragment() {
 	float fine_filter = 1.0 - smoothstep(0.3, 1.0, length(fwidth(xz * 20.0)));
 	float grain = (noise2(xz * 20.0) * 2.0 - 1.0) * fine_filter;
 	vec3 color = base_color.rgb * (1.0 + broad * variation + grain * 0.008);
+	float slab_variation = 0.0;
 	if (surface_kind == 1) {
 		vec2 p = vec2(dot(xz, paving_axis), dot(xz, vec2(-paving_axis.y, paving_axis.x)));
 		if (use_paving_uv) {
@@ -47,6 +50,9 @@ void fragment() {
 		// Fade subpixel joints rather than drawing a noisy distant grid.
 		joint *= 1.0 - smoothstep(0.08, 0.4, aa);
 		color *= 1.0 - joint * 0.22;
+		// Whole-slab tone follows the SAME coordinates as the existing joints.
+		slab_variation = (mineral_hash(floor(p / joint_spacing)) * 2.0 - 1.0)
+			* 0.018 * (1.0 - smoothstep(0.08, 0.4, aa));
 	}
 	ALBEDO = color;
 	ROUGHNESS = surface_kind == 0 ? 0.96 : 0.9;
@@ -59,6 +65,12 @@ void fragment() {
 		vec4 detail = finish_sample(detail_position, vec3(0.0, 1.0, 0.0));
 		ALBEDO = finish_color(ALBEDO, detail);
 		ROUGHNESS = mix(ROUGHNESS, detail.a, finish_strength * 0.5);
+		if (mineral_variation_enabled) {
+			vec2 mineral = mineral_detail(xz, surface_kind == 0 ? 2 : 3) * finish_strength;
+			float amount = surface_kind == 2 ? 0.5 : 1.0;
+			ALBEDO *= 1.0 + (mineral.x + slab_variation * finish_strength) * amount;
+			ROUGHNESS = clamp(ROUGHNESS + mineral.y * amount, 0.0, 1.0);
+		}
 		NORMAL = finish_normal(NORMAL, VERTEX, detail.b * finish_relief_m * finish_strength);
 	}
 }

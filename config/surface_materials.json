@@ -42,6 +42,8 @@
     "grass_short": {"family": "ground", "pattern": "grass", "seed": 75, "tile_m": 2, "grain": 0.6, "relief_m": 0.003, "roughness": 0.96, "chroma": 0.035},
     "bark_ridged": {"family": "wood", "pattern": "bark", "seed": 81, "tile_m": 1, "grain": 0.65, "relief_m": 0.006, "roughness": 0.95, "chroma": 0.03},
     "foliage_leaf": {"family": "foliage", "pattern": "leaf", "seed": 82, "tile_m": 0.5, "grain": 0.35, "relief_m": 0.001, "roughness": 0.87, "chroma": 0.025},
+    "foliage_dense_v1": {"family": "foliage", "pattern": "leaf", "seed": 182, "tile_m": 0.25, "grain": 0.7, "relief_m": 0.003, "roughness": 0.94, "chroma": 0.04},
+    "stone_natural_v1": {"family": "masonry", "pattern": "mottled", "seed": 183, "tile_m": 0.7, "grain": 0.8, "relief_m": 0.007, "roughness": 0.96, "chroma": 0.04},
     "petal_satin": {"family": "foliage", "pattern": "brushed", "seed": 83, "tile_m": 0.25, "grain": 0.15, "relief_m": 0.0002, "roughness": 0.76, "chroma": 0.015},
     "fabric_canvas": {"family": "fabric", "pattern": "weave", "seed": 84, "tile_m": 0.5, "grain": 0.35, "relief_m": 0.0006, "roughness": 0.94, "chroma": 0.018},
     "paper_fiber": {"family": "paper", "pattern": "paper", "seed": 85, "tile_m": 0.5, "grain": 0.2, "relief_m": 0.0002, "roughness": 0.9, "chroma": 0.01},

@@ -1,6 +1,6 @@
 # Shared scenery materials
 
-The library has **42 original, stylized procedural materials**: plaster,
+The library has **44 original, stylized procedural materials**: plaster,
 stucco, concrete, brick/block/stone, wood, painted/corrugated/panel metal,
 shingles/membrane, asphalt, gravel, soil, short grass, bark, leaves, petals,
 canvas, paper, rubber, molded plastic, brushed metal, paint, optical glass and
@@ -45,11 +45,11 @@ UVs or tangents. Derivative bump mapping adds lighting response, not geometry.
 Broad low-amplitude world-space variation reduces obvious repetition.
 Colors, metallic response and sidedness come from the original material.
 Textures are shared; shader materials are cached per source material/selection.
-All 42 packed maps together require about 56 MiB uncompressed with mipmaps,
+All 44 packed maps together require about 59 MiB uncompressed with mipmaps,
 excluding driver overhead; individual packages load only selected maps. Six
 controller-owned standard material families additionally have baked color/normal
 maps (up to about 16 MiB). These keep signal/brake/emission controllers on the
-same StandardMaterial3D objects. There are 54 PNG maps in total.
+same StandardMaterial3D objects. There are 56 PNG maps in total.
 
 ### Ground alignment and texture aliasing
 
@@ -80,6 +80,18 @@ mottling, with restrained warm/dry color variation. These cross mesh boundaries
 without seams and fade by pixel footprint to avoid procedural-detail shimmer;
 soil keeps its separate, quieter treatment. This is visual variation only,
 not an inference of vegetation condition or added grass geometry.
+Shared `mineral_variation.gdshaderinc` now adds filtered earth/gravel mottling
+and lighter asphalt/concrete tone and roughness variation. Only explicit ground
+recipes participate; structural concrete, paint, lettering and authored textures
+are not blanket-weathered. Generic ground materials restrict this treatment to
+horizontal/sloped ground-facing surfaces. Finished urban paving retains its
+existing joints and UVs, with small whole-slab tone differences using those same
+coordinates; curbs receive half-strength variation. No cracks, potholes, stains,
+road markings, collision or placements are generated.
+This runtime shader update applies to already selected recipes without a city
+rebuild. The native aliasing smoke test includes earth, gravel, asphalt, concrete
+and both world-axis/road-UV paving, verifies visible but bounded A/B differences,
+and writes isolated comparisons to `work/mineral_variation_fixture/`.
 The native `tests/godot_ground_aliasing_smoke.gd` checks a small camera translation
 over isolated grazing-angle surfaces. It is a regression check, not a guarantee
 against every distance, GPU or scene artifact.
