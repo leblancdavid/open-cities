@@ -3,6 +3,8 @@ extends SceneTree
 
 var capture_directory := "res://docs"
 var active_project := false
+var maximum_drive_steps := 2500
+var capture_distance_m := 18.0
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -45,7 +47,7 @@ func run() -> void:
 		await physics_frame
 	var start_resets: int = car.reset_count
 	var lookahead := maxi(1, ceili(float(route.test_config.lookahead_m) / float(route.test_config.route_sample_spacing_m)))
-	for step in range(2500):
+	for step in range(maximum_drive_steps):
 		var closest := INF
 		var nearest := cursor
 		for index in range(maxi(0, cursor - 1), mini(points.size() - 1, cursor + 9)):
@@ -70,7 +72,7 @@ func run() -> void:
 		previous = car.position
 		if car.hit_building or car.hit_barrier or car.reset_count != start_resets:
 			break
-		if driven > 35 and Vector2(car.position.x - front.x, car.position.z - front.z).length() < 18:
+		if driven > 35 and Vector2(car.position.x - front.x, car.position.z - front.z).length() < capture_distance_m:
 			captured = true
 			break
 	assert(captured, "Did not reach a clear driven inspection point.")

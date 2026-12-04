@@ -1,8 +1,8 @@
 # Entrance and storefront variety
 
 This pass is preserved in `cities/reno_frontage_v3/`; the selected package now
-includes the [first building-identity pass](CITY_IDENTITY.md) in
-`cities/reno_identity_v1/`. The approved
+includes [building identity](CITY_IDENTITY.md) and
+[civic/parking contrast](CIVIC_PARKING.md) in `cities/reno_civic_parking_v2/`. The approved
 `cities/reno_render_fixed_v1/` remains intact as the fallback. Generated assets,
 package-specific selections and screenshots stay ignored by Git.
 

@@ -46,6 +46,10 @@ def validate_config(cfg):
         raise ValueError("Unknown architectural profile mode.")
     if cfg.get("frontage_layout") not in (None, "retail", "gallery", "lobby"):
         raise ValueError("Unknown frontage layout.")
+    if cfg.get("facade_program") not in (None, "civic", "parking"):
+        raise ValueError("Unknown facade program.")
+    if cfg.get("facade_program") and cfg.get("profile_mode") != "storey":
+        raise ValueError("Facade programs require the storey profile.")
     for name, low, high in (("upper_window_pair_gap_m", 0.12, 0.5),
                             ("parapet_height_m", 0.3, 1.2), ("parapet_thickness_m", 0.12, 0.25)):
         if name in cfg:
@@ -56,8 +60,13 @@ def validate_config(cfg):
         raise ValueError("Parapet height and thickness are required together.")
     if "storey_band_interval" in cfg:
         value = cfg["storey_band_interval"]
-        if isinstance(value, bool) or not isinstance(value, int) or not 2 <= value <= 6 or cfg.get("profile_mode") != "storey":
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 6 or cfg.get("profile_mode") != "storey":
             raise ValueError("Invalid storey band interval.")
+    if "storey_band_height_m" in cfg:
+        value = cfg["storey_band_height_m"]
+        if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or
+                not 0.24 <= value <= 0.5 or "storey_band_interval" not in cfg):
+            raise ValueError("Invalid storey band height.")
     for name in ("pilasters", "sign_bands"):
         if name in cfg and not isinstance(cfg[name], bool):
             raise ValueError("Expected boolean style setting: " + name)
@@ -67,7 +76,8 @@ def validate_config(cfg):
             raise ValueError("Window ratios exceed the bounded style profile.")
     if "max_window_width_m" in cfg:
         value = cfg["max_window_width_m"]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 1 <= value <= 4:
+        maximum = 8 if cfg.get("facade_program") == "parking" else 4
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 1 <= value <= maximum:
             raise ValueError("Window width exceeds the bounded style profile.")
 
 
@@ -89,8 +99,9 @@ def rect_depth(feature, u, y, cfg):
     clear = min(u-feature["left"], feature["right"]-u, y-feature["bottom"], feature["top"]-y)
     if clear <= 0:
         return 0.0
-    if feature["kind"] == "sign":
-        return 0.055*min(1, clear/cfg["frame_bevel_m"])
+    if feature["kind"] in ("sign", "trim"):
+        depth = 0.055 if feature["kind"] == "sign" else cfg["pilaster_outset_m"]
+        return depth*min(1, clear/cfg["frame_bevel_m"])
     if clear <= cfg["frame_bevel_m"]:
         return cfg["frame_outset_m"]*clear/cfg["frame_bevel_m"]
     if clear < cfg["frame_width_m"]:
@@ -106,6 +117,20 @@ def wall_features(length, height, levels, front, cfg):
     pitch = length/bays
     ground = min(cfg["ground_floor_height_m"], height*0.4)
     features = []
+    program = cfg.get("facade_program")
+    if program == "civic" and front:
+        # A centred portal independent of odd/even bay count. Flanking
+        # windows are omitted only when they would touch the portal surround.
+        width = min(2.8, length*0.28)
+        top = min(3.1, ground-0.6)
+        features.append(feature_rect(length/2, (0.12+top)/2, width, top-0.12, "door"))
+        for x in (length/2-width/2-0.28, length/2+width/2+0.28):
+            features.append(feature_rect(x, (0.12+top+0.3)/2, 0.32, top+0.18, "trim"))
+        features.append(feature_rect(length/2, top+0.27, width+0.88, 0.3, "trim"))
+        features.append(feature_rect(length/2, top/2, 0.07, top-0.3, "trim"))
+        features.append(feature_rect(length/2, top-0.45, width-0.3, 0.065, "trim"))
+        for x in (length/2-0.16, length/2+0.16):
+            features.append(feature_rect(x, 1.12, 0.045, 0.34, "trim"))
     for bay in range(bays):
         u = (bay+0.5)*pitch
         door = front and bay == bays//2
@@ -116,9 +141,23 @@ def wall_features(length, height, levels, front, cfg):
             bottom = 0.12 if door else (0.48 if cfg["frontage_layout"] == "gallery" else 0.32)
             top = min(2.95, ground-0.8)
             width = min(2.0, pitch*0.55) if door else pitch*0.78
-        features.append(feature_rect(u, (bottom+top)/2, width,
-                                     top-bottom, "door" if door else "window"))
-        if front and cfg.get("sign_bands", True):
+        if program == "parking":
+            bottom = 0.12 if door else 1.0
+            top = ground-(0.85 if door else 0.65)
+            width = min(5.2, pitch*0.74) if door else pitch*0.85
+        if program == "civic":
+            bottom, top, width = 0.85, min(3.0, ground-0.7), min(2.2, pitch*0.4)
+        if not (program == "civic" and front and abs(u-length/2) < width/2+min(2.8, length*0.28)/2+0.5):
+            features.append(feature_rect(u, (bottom+top)/2, width,
+                                         top-bottom, "door" if door and program != "civic" else "window"))
+        if program == "parking" and door:
+            # Original geometric P marker over the visual-only vehicle portal.
+            y = ground-0.36
+            features.append(feature_rect(u, y, 0.94, 0.43, "sign"))
+            for x, cy, w, h in ((u-0.13, y, 0.055, 0.3), (u, y+0.12, 0.3, 0.055),
+                                (u, y, 0.3, 0.055), (u+0.12, y+0.06, 0.055, 0.17)):
+                features.append(feature_rect(x, cy, w, h, "trim"))
+        if front and cfg.get("sign_bands", True) and program is None:
             features.append(feature_rect(u, ground-0.75, pitch*0.72, 0.44, "sign"))
         upper = (height-0.55-ground)/max(1, levels-1)
         for floor in range(levels-1):
@@ -230,9 +269,10 @@ def build(building, cfg):
         for floor in range(cfg["storey_band_interval"], levels-1, cfg["storey_band_interval"]):
             y = ground+floor*upper
             # Keep the shallow belt in the solid inter-storey wall, not glass.
-            band_ranges.append((y-0.11, y+0.11))
-            extra.extend([[y-0.16, 0], [y-0.08, cfg["cornice_outset_m"]*0.65],
-                          [y+0.08, cfg["cornice_outset_m"]*0.65], [y+0.16, 0]])
+            half = cfg.get("storey_band_height_m", 0.32)/2
+            band_ranges.append((y-half*0.6875, y+half*0.6875))
+            extra.extend([[y-half, 0], [y-half/2, cfg["cornice_outset_m"]*0.65],
+                          [y+half/2, cfg["cornice_outset_m"]*0.65], [y+half, 0]])
         profile = np.asarray(sorted([*profile.tolist(), *extra], key=lambda p: p[0]))
     edges = np.roll(ring, -1, axis=0)-ring
     lengths = np.linalg.norm(edges, axis=1)
@@ -382,6 +422,7 @@ def build(building, cfg):
         front_edges=fronts,
         parapet_height_m=cfg.get("parapet_height_m", 0),
         storey_band_count=len(band_ranges),
+        facade_program=cfg.get("facade_program"),
         feature_count=sum(len(wall[0]) for wall in walls),
         facade_bays=[sum(f["kind"] in ("door", "window") and
                          f["top"] < min(cfg["ground_floor_height_m"], height*0.4)

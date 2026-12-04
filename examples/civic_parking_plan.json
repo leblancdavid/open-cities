@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic civic and parking styles. Original visual designs, not observed buildings or traversable vehicle entrances.",
+  "buildings": [
+    {"building_id": "demo/building/concave", "style": "civic_stone", "front_edge": 0},
+    {"building_id": "demo/building/north", "style": "parking_concrete", "front_edge": 2}
+  ],
+  "capture_views": [
+    {"name": "civic_demo", "position": [-20, 6, 8], "target": [-18, 4, -18], "fov": 70},
+    {"name": "parking_demo", "position": [4, 9, 4], "target": [30, 4, -30], "fov": 70}
+  ]
+}

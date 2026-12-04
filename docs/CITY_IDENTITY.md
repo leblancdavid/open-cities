@@ -1,6 +1,8 @@
 # First building-identity pass
 
-Selected local package: `cities/reno_identity_v1/`. The previous
+This first pass is preserved in `cities/reno_identity_v1/`. The selected package
+now includes [civic and parking contrast](CIVIC_PARKING.md) in
+`cities/reno_civic_parking_v2/`. The previous
 `cities/reno_frontage_v3/` remains untouched as the fallback. This is deliberately
 one prominent building for visual review, not a citywide facade replacement.
 

@@ -241,7 +241,7 @@ def run(manifest_path, plan_path, output, acknowledge=False):
         style = selection["style"]
         cfg = {**base, **copy.deepcopy(styles[style])}
         cfg.pop("building_id", None)
-        cfg["front_edge"] = road_front(building, map_data["roads"])
+        cfg["front_edge"] = selection["front_edge"] if "front_edge" in selection else road_front(building, map_data["roads"])
         building["properties"]["building:levels"] = building["properties"].get("building:levels", str(max(2, round(building["height_m"]/3))))
         vertices, faces, materials, report = build(building, cfg)
         safe_id = re.sub(r"[^A-Za-z0-9_]", "_", building["id"])

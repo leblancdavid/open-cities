@@ -1,6 +1,7 @@
 # Surface, daylight and street-furniture finish
 
-Current local package: `cities/reno_identity_v1/`, adding
+Current local package: `cities/reno_civic_parking_v2/`, adding
+[civic and parking contrast](CIVIC_PARKING.md),
 [building identity](CITY_IDENTITY.md) and
 [entrance/storefront variety](CITY_FRONTAGE.md) on top of `cities/reno_render_fixed_v1/`, with the
 [shadow/paving repairs](RENDERING_REPAIRS.md). `cities/reno_finish_v2/` and the earlier

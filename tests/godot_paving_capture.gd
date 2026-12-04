@@ -7,9 +7,12 @@ func _initialize() -> void:
 
 func run() -> void:
 	var output := "user://paving_capture"
+	var views_path := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture-output="):
 			output = arg.trim_prefix("--capture-output=")
+		if arg.begins_with("--capture-views="):
+			views_path = arg.trim_prefix("--capture-views=")
 	DirAccess.make_dir_recursive_absolute(output)
 	var world: Node3D = load("res://game/main.tscn").instantiate()
 	root.add_child(world)
@@ -23,7 +26,12 @@ func run() -> void:
 	camera.far = 600
 	world.add_child(camera)
 	camera.make_current()
-	for view: Dictionary in world.city_manifest.get("design_views", []):
+	var views: Array = world.city_manifest.get("design_views", [])
+	if not views_path.is_empty():
+		var custom: Variant = JSON.parse_string(FileAccess.get_file_as_string(views_path))
+		assert(custom is Array, "Capture views must be a data-only JSON array.")
+		views = custom
+	for view: Dictionary in views:
 		camera.position = world.vec(view.position)
 		camera.fov = float(view.get("fov", 65))
 		camera.look_at(world.vec(view.target))
