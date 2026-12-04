@@ -173,6 +173,7 @@ func run() -> void:
 	file.store_string(JSON.stringify({"sun_basis": str(sun.global_basis), "stable_samples": stable.count(true),
 		"hud_hidden_for_ground_sampling": true,
 		"shadow_atlas_size": ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size"),
+		"shadow_filter_quality": ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"),
 		"fitted_settings": fitted, "failures": failures, "passed": failures.is_empty(),
 		"results": results}, "  ")+"\n")
 	print("Shadow camera probe saved: ", output)
