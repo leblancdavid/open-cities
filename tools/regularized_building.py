@@ -58,6 +58,18 @@ def validate_config(cfg):
                 raise ValueError("Invalid architectural identity parameter: "+name)
     if ("parapet_height_m" in cfg) != ("parapet_thickness_m" in cfg):
         raise ValueError("Parapet height and thickness are required together.")
+    if "upper_window_columns" in cfg:
+        value = cfg["upper_window_columns"]
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3:
+            raise ValueError("Upper window columns must be an integer from 1 to 3.")
+        if "upper_window_pair_gap_m" in cfg:
+            raise ValueError("Choose window columns or paired windows, not both.")
+    if "upper_window_column_gap_m" in cfg:
+        value = cfg["upper_window_column_gap_m"]
+        if (isinstance(value, bool) or not isinstance(value, (int, float)) or
+                not math.isfinite(value) or not 0.12 <= value <= 0.5 or
+                cfg.get("upper_window_columns", 1) < 2):
+            raise ValueError("Window column gap requires multiple columns and 0.12–0.5 m.")
     if "storey_band_interval" in cfg:
         value = cfg["storey_band_interval"]
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 6 or cfg.get("profile_mode") != "storey":
@@ -169,6 +181,13 @@ def wall_features(length, height, levels, front, cfg):
                 if width < 2*cfg["frame_width_m"]+0.2:
                     raise ValueError("Paired upper windows are too narrow for the selected frame.")
                 centers = [u-(width+gap)/2, u+(width+gap)/2]
+            elif cfg.get("upper_window_columns", 1) > 1:
+                columns = cfg["upper_window_columns"]
+                gap = cfg.get("upper_window_column_gap_m", 0.16)
+                width = (width-(columns-1)*gap)/columns
+                if width < 2*cfg["frame_width_m"]+0.2:
+                    raise ValueError("Upper window columns are too narrow for the selected frame.")
+                centers = [u+(column-(columns-1)/2)*(width+gap) for column in range(columns)]
             for center in centers:
                 features.append(feature_rect(center, ground+(floor+0.5)*upper,
                                              width, upper*cfg.get("window_height_ratio", 0.62), "window"))

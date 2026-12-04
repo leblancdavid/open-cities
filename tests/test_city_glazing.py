@@ -111,6 +111,29 @@ class GlazingTests(unittest.TestCase):
         self.assertEqual(digest(self.output / "city.json"), before)
         self.assertFalse((self.folder / "double").exists())
 
+    def test_later_buildings_inherit_glazing_without_changing_existing_overrides(self):
+        # Leave the demo's concave building free for a later architecture pass.
+        plan = read_json(ROOT / "examples/design_plan.json")
+        plan["buildings"] = [{"building_id": "demo/building/north", "style": "framed_office"}]
+        write_json(self.folder / "later_source_plan.json", plan)
+        source = self.folder / "later_designed"
+        design_city(ROOT / "examples/demo_city/city.json", self.folder / "later_source_plan.json", source, True)
+        finished = self.folder / "later_finished"
+        finish_city(source / "city.json", finished, acknowledge=True)
+        glazed = self.folder / "later_glazed"
+        run(finished / "city.json", glazed)
+        before = validate(glazed / "city.json")
+        for style, expected in (("warm_residential", ["window", "door"]), ("parking_concrete", None)):
+            plan = {"schema_version": 1, "buildings": [
+                {"building_id": "demo/building/concave", "style": style}]}
+            write_json(self.folder / "later_plan.json", plan)
+            output = self.folder / ("later_"+style)
+            design_city(glazed / "city.json", self.folder / "later_plan.json", output, True)
+            after = validate(output / "city.json")
+            self.assertEqual(after["visual_overrides"][:-1], before["visual_overrides"])
+            self.assertEqual(after["visual_overrides"][-1].get("glazing_materials"), expected)
+            self.assertEqual(after["presentation"], before["presentation"])
+
     def test_missing_targets_fail_before_creating_an_output(self):
         profile = copy.deepcopy(self.profile)
         profile["material_names"] = ["missing"]

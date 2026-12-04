@@ -61,9 +61,15 @@ to fill the window at any aspect ratio.
 **Current local art pass:** five more buildings and First Street sidewalks,
 curbs, frontage paving and lane/crosswalk markings, now with tuned daylight,
 procedural surface materials and a small street-furniture kit. Normal local play
-selects `cities/reno_vegetation_v4/`, with map-backed intersection markings,
+selects `cities/reno_building_life_v3/`, with map-backed intersection markings,
 traffic controls, varied planter trees, flowers and gentle foliage wind;
 earlier packages remain fallbacks.
+Recent passes add contrasting historic retail, a framed office tower and
+paired-window apartments, retaining the newer traffic-signal additions.
+[Architectural variety and verification](docs/ARCHITECTURE_VARIETY.md).
+The latest detail layer adds varied window shades, entrance canopies, door
+fittings, small signs and low rooftop equipment across nine buildings.
+[Building-life details and checks](docs/BUILDING_LIFE.md).
 **F6** compares all visuals, **F7** inspects, **F8** cycles views, **F9** compares
 the latest surface/furniture finish with the previous architecture pass.
 [Design pass and reusable tools](docs/CITY_DESIGN.md).

@@ -263,6 +263,13 @@ def run(manifest_path, plan_path, output, acknowledge=False):
     map_data = read_json(map_path)
     base = read_json(ROOT / "config/regularized_building.json")
     styles = read_json(ROOT / "config/architecture_styles.json")["styles"]
+    # Later architecture passes should participate in the city's existing finish,
+    # without changing older overrides or glazing opaque parking recesses.
+    glazing = None
+    if manifest.get("presentation"):
+        presentation = read_json(asset_path(manifest_path, manifest["presentation"]))
+        if presentation.get("architectural_glazing"):
+            glazing = read_json(ROOT / "config/architectural_glazing.json")
     buildings = {b["id"]: b for b in map_data["buildings"]}
     gltf = read_json(asset_path(manifest_path, manifest["scene"]))
     node_names = [n.get("name") for n in gltf["nodes"]]
@@ -332,6 +339,10 @@ def run(manifest_path, plan_path, output, acknowledge=False):
             attribution=folder+"/ATTRIBUTION.md", original_visual_names=names,
             translation=[report["source_center_xz"][0], 0, report["source_center_xz"][1]],
             inferred=["artist-designed openings, materials, floors where missing, and trim; not observed architecture"])
+        if glazing and cfg.get("facade_program") not in glazing["excluded_facade_programs"]:
+            glazing_names = [name for name in glazing["material_names"] if name in materials]
+            if glazing_names:
+                entry["glazing_materials"] = glazing_names
         view = street_camera(building, cfg["front_edge"], map_data["buildings"])
         if view:
             entry["inspection_camera"] = view
