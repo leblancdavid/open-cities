@@ -222,12 +222,13 @@ def run(manifest_path, output, acknowledge=False):
     folder.mkdir()
     # Prefix includes color so independent storefront palettes cannot collapse
     # into the first material of a shared role during export batching.
-    batched, prefixes = [], {}
-    for i, (_, points, color, smooth) in enumerate(all_geometry):
+    batched, prefixes, material_roles = [], {}, {}
+    for i, (source_role, points, color, smooth) in enumerate(all_geometry):
         role = "Frontage_"+re.sub("[^0-9A-Za-z]", "_", "_".join(map(str, color)))
+        material_roles.setdefault(role, set()).add(source_role.rsplit("_", 1)[0])
         prefixes[role+"_"] = role
         batched.append((role+"_"+str(i), points, color, smooth))
-    export_gltf(batched, folder / "details.gltf", batch_prefixes=prefixes)
+    export_gltf(batched, folder / "details.gltf", batch_prefixes=prefixes, material_roles=material_roles)
     (folder / "ATTRIBUTION.md").write_text(
         "# Original artist-designed frontage kit\n\n"+map_data.get("attribution", "")+
         "\n\nSource OSM footprint/height retained. Glazing, entrance positions, doors, handles, "

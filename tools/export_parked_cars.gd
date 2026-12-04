@@ -31,7 +31,7 @@ func run() -> void:
 		car.materials.roof.albedo_color = Color(spec.paint).lightened(.16)
 		for instance: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 			var material := instance.get_active_material(0) as StandardMaterial3D
-			var key := material.albedo_color.to_html() + ":" + str(material.roughness)
+			var key := material.resource_name + ":" + material.albedo_color.to_html() + ":" + str(material.roughness)
 			if not groups.has(key):
 				groups[key] = {"material": material, "vertices": PackedVector3Array(),
 					"normals": PackedVector3Array()}

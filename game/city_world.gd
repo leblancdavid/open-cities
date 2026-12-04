@@ -23,6 +23,11 @@ const ArchitecturalGlazing = preload("res://game/shaders/architectural_glazing.g
 const TrafficSignal = preload("res://game/traffic_signal.gd")
 const FoliageWind = preload("res://game/foliage_wind.gd")
 const LandscapePresentation = preload("res://game/landscape_presentation.gd")
+const SurfaceMaterials = preload("res://game/surface_materials.gd")
+const SceneryFinish = preload("res://game/scenery_finish.gd")
+var scenery_shader_edits: Array[ShaderMaterial] = []
+var scenery_standard_edits: Array[StandardMaterial3D] = []
+var scenery_finish_targets := 0
 var landscape_controller: Node
 
 
@@ -100,6 +105,11 @@ func _ready() -> void:
 			controller.configure(model, entry.foliage_wind)
 			foliage_controllers.append(controller)
 	if not prepare_presentation():
+		return
+	if not prepare_surface_materials():
+		return
+	if not SceneryFinish.prepare(self):
+		get_tree().quit(1)
 		return
 	if presentation_data.has("landscape"):
 		landscape_controller = Node.new()
@@ -266,9 +276,46 @@ func color_from_array(value: Array) -> Color:
 	return Color(value[0], value[1], value[2])
 
 
+func prepare_surface_materials() -> bool:
+	var cached := {}
+	for index in range(replacements.size()):
+		var selections: Dictionary = city_manifest.visual_overrides[index].get("surface_materials", {})
+		if selections.is_empty():
+			continue
+		var found := {}
+		for mesh: MeshInstance3D in replacements[index].find_children("*", "MeshInstance3D", true, false):
+			for surface in range(mesh.mesh.get_surface_count()):
+				var source: Material = mesh.mesh.surface_get_material(surface)
+				if source == null or not selections.has(source.resource_name):
+					continue
+				var conflict := mesh.get_surface_override_material(surface) != null
+				for edit: Dictionary in material_edits:
+					conflict = conflict or (edit.mesh == mesh and edit.surface == surface)
+				if conflict or not SurfaceMaterials.eligible(source):
+					push_error("Surface detail would replace a custom/textured/finished material: " + source.resource_name)
+					get_tree().quit(1)
+					return false
+				var selection: Dictionary = selections[source.resource_name]
+				var key := str(source.get_instance_id()) + JSON.stringify(selection)
+				if not cached.has(key):
+					cached[key] = SurfaceMaterials.create(source, selection)
+				material_edits.append({"mesh": mesh, "surface": surface,
+					"original": mesh.get_surface_override_material(surface), "styled": cached[key], "category": "surface_detail"})
+				found[source.resource_name] = true
+		for material_name: String in selections:
+			if not found.has(material_name):
+				push_error("Named surface material missing from imported asset: " + material_name)
+				get_tree().quit(1)
+				return false
+	return true
+
+
 func set_presentation_enabled(enabled: bool) -> void:
+	set_scenery_detail_enabled(enabled)
 	if landscape_controller:
 		landscape_controller.set_enabled(enabled)
+	for edit: Dictionary in material_edits:
+		edit.mesh.set_surface_override_material(edit.surface, edit.styled if enabled else edit.original)
 	if baseline_lighting.is_empty():
 		return
 	var lighting: Dictionary = presentation_data.get("lighting", {}) if enabled else {}
@@ -280,5 +327,15 @@ func set_presentation_enabled(enabled: bool) -> void:
 		float(lighting.get("shadow_distance_m", baseline_lighting.shadow_distance_m)))
 	presentation_environment.ambient_light_energy = float(lighting.get("ambient_energy", baseline_lighting.ambient_energy))
 	presentation_environment.ambient_light_color = color_from_array(lighting.ambient_color) if lighting.has("ambient_color") else baseline_lighting.ambient_color
+
+
+func set_scenery_detail_enabled(enabled: bool) -> void:
 	for edit: Dictionary in material_edits:
-		edit.mesh.set_surface_override_material(edit.surface, edit.styled if enabled else edit.original)
+		if edit.get("category") == "scenery_detail":
+			edit.mesh.set_surface_override_material(edit.surface, edit.styled if enabled else edit.original)
+	for material: ShaderMaterial in scenery_shader_edits:
+		material.set_shader_parameter("finish_enabled", enabled)
+	# Emission and color stay controller-owned, including while comparing.
+	for material: StandardMaterial3D in scenery_standard_edits:
+		material.normal_enabled = enabled
+		material.albedo_texture = material.get_meta("scenery_color") if enabled else null

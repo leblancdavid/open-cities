@@ -61,6 +61,15 @@ kit version.
 Legacy kits do not yet all implement stable per-anchor state. The pipeline's
 building-choice state must not be advertised as stable rebuilding of every prop.
 
+Shared scenery materials also have an ownership contract:
+`config/scenery_materials.json` maps semantic kit roles to shared texture families.
+New generators must retain those roles when batching, or explicitly identify a
+clean/custom/special-shader exception. The default pipeline publishes a hashed
+whole-scene material coverage audit and review records for unknown roles.
+Do not substitute unclassified random noise, overwrite authored textures, or
+break foliage, optics, emission and signal behavior to raise a coverage number.
+See [SURFACE_MATERIALS.md](SURFACE_MATERIALS.md).
+
 ## Progressively richer building families
 
 Current registry families include houses, convenience stores, apartments,

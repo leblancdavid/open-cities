@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://game/shaders/scenery_detail.gdshaderinc"
 
 uniform vec4 base_color : source_color = vec4(0.2, 0.3, 0.32, 1.0);
 uniform vec4 sky_color : source_color = vec4(0.46, 0.61, 0.68, 1.0);
@@ -38,4 +39,9 @@ void fragment() {
 	EMISSION = environment_tint * reflection * 0.35;
 	ROUGHNESS = glass_roughness;
 	SPECULAR = glass_specular;
+	if (finish_enabled) {
+		vec4 detail = finish_sample(world_position, world_normal);
+		ALBEDO = finish_color(ALBEDO, detail);
+		ROUGHNESS = clamp(ROUGHNESS + (detail.a - 0.32) * finish_strength * 0.08, 0.18, 0.65);
+	}
 }

@@ -12,6 +12,8 @@ var materials: Dictionary = {}
 
 func _ready() -> void:
 	name = "CarVisual"
+	var finish_roles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		"res://config/scenery_materials.json")).vehicle_roles
 	for entry: Array in [
 			["paint", "#cb6744", 0.48], ["roof", "#e4c99b", 0.65],
 			["glass", "#263e4a", 0.24], ["trim", "#243039", 0.8],
@@ -20,6 +22,8 @@ func _ready() -> void:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(entry[1])
 		mat.roughness = entry[2]
+		mat.resource_name = "Car_" + str(entry[0])
+		preload("res://game/surface_materials.gd").apply_standard_detail(mat, finish_roles[entry[0]], 0.45)
 		materials[entry[0]] = mat
 	brake_material = materials.tail
 	build_body()

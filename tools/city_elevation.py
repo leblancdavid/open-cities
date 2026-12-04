@@ -269,6 +269,10 @@ def _build(city_path, output, elevation_path=None, allow_download=False, state_p
         "\n\nOriginal DEM support migration. Water/bridge profiles and building pads are inferred constraints.\n"+
         (source/city["attribution"]).read_text(encoding="utf-8"), encoding="utf-8")
     result["terrain_migration"] = "terrain/report.json"
+    # Texture selections follow relocated/draped scenes without touching the
+    # inherited material report or choosing different finishes.
+    from tools.scenery_materials import rebase_scene_paths
+    rebase_scene_paths(output, city, result, "terrain/scenery_finish.json")
     attach_expansion_state(output, result, elevation, constrained)
     result["attribution"] = "terrain/ATTRIBUTION.md"
     result["credits"] += "\n"+elevation["provenance"]["attribution"]

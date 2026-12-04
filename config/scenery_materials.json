@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "version": 1,
+  "description": "Shared semantic material-role contracts. No color/name-of-place guessing. Unrecognized roles produce review records. Text is deliberately clean.",
+  "roles": {
+    "Furniture_metal": "metal_painted", "Furniture_wood": "wood_weathered", "Furniture_soil": "soil_dry", "Furniture_lamp_glass": "lamp_prismatic", "Furniture_stone": "concrete_cast", "Furniture_foliage": "foliage_leaf",
+    "Vegetation_stone": "concrete_cast", "Vegetation_soil": "soil_dry", "Vegetation_bark": "bark_ridged", "Vegetation_leaf": "foliage_leaf", "Vegetation_leaf_light": "foliage_leaf", "Vegetation_leaf_dark": "foliage_leaf", "Vegetation_ground_leaf": "foliage_leaf", "Vegetation_flower": "petal_satin", "Vegetation_flower_center": "petal_satin",
+    "Wayfinding_post": "metal_painted", "Wayfinding_border": "metal_painted", "Wayfinding_street": "metal_painted", "Wayfinding_marker": "metal_painted",
+    "Traffic_metal": "metal_painted", "Traffic_border": "metal_painted", "Traffic_housing": "plastic_molded", "Traffic_stop": "metal_painted", "Traffic_red": "lamp_prismatic", "Traffic_amber": "lamp_prismatic", "Traffic_green": "lamp_prismatic",
+    "Riverfront_meadow": "grass_short", "Riverfront_grass": "grass_short", "Riverfront_earth": "soil_dry", "Riverfront_gold": "grass_short", "Riverfront_shrub": "foliage_leaf", "Riverfront_leaf": "foliage_leaf", "Riverfront_rock": "concrete_aggregate", "Riverfront_rock_light": "concrete_aggregate",
+    "Scenery_parking": "asphalt_fine", "Scenery_marking": "vehicle_paint", "Scenery_park": "grass_short", "Scenery_grass": "grass_short", "Scenery_woodland": "grass_short", "Scenery_plaza": "concrete_cast", "Scenery_bark": "bark_ridged", "Scenery_leaf0": "foliage_leaf", "Scenery_leaf1": "foliage_leaf", "Scenery_leaf2": "foliage_leaf",
+    "StreetLife_backing": "wood_painted", "StreetLife_shelf": "wood_siding", "StreetLife_ochre": "ceramic_glaze", "StreetLife_teal": "ceramic_glaze", "StreetLife_coral": "ceramic_glaze", "StreetLife_paper": "paper_fiber", "StreetLife_pot": "ceramic_glaze", "StreetLife_soil": "soil_dry", "StreetLife_leaf": "foliage_leaf", "StreetLife_dirt": "soil_dry", "StreetLife_slot": "metal_brushed", "StreetLife_cover": "metal_brushed", "StreetLife_seam": "rubber_fine", "StreetLife_patch": "asphalt_coarse", "StreetLife_metal": "metal_painted",
+    "asphalt": "asphalt_fine", "sidewalk": "concrete_cast", "curb": "concrete_cast", "white": "vehicle_paint", "yellow": "vehicle_paint",
+    "inferred_land": "soil_dry", "inferred_flat_ground": "soil_dry", "inferred_banks": "soil_dry", "mapped_roads": "asphalt_fine", "inferred_bridge_structure": "concrete_cast", "inferred_bridge_rails": "metal_painted", "reference_route_markings": "vehicle_paint", "Scenery_leaf": "foliage_leaf",
+    "wall": "plaster_smooth", "trim": "plaster_smooth", "plinth": "concrete_cast", "roof": "roof_membrane", "window": "glass_clean", "door": "metal_painted", "sign": "metal_painted"
+  },
+  "semantic_roles": {
+    "shade": "fabric_canvas", "shade_cool": "fabric_canvas", "metal": "metal_painted", "equipment": "metal_painted", "vent": "metal_brushed", "lamp": "lamp_prismatic", "accent": "fabric_canvas", "secondary": "fabric_canvas", "stone": "concrete_cast", "glass": "glass_clean", "lettering": null
+  },
+  "clean_roles": ["Wayfinding_letter", "Traffic_letter"],
+  "vehicle_roles": {
+    "paint": "vehicle_paint", "roof": "vehicle_paint", "glass": "glass_clean", "trim": "plastic_molded", "tire": "rubber_fine", "alloy": "metal_brushed", "headlamp": "lamp_prismatic", "tail": "lamp_prismatic"
+  },
+  "legacy_vehicle_roughness_roles": {
+    "0.48": "paint", "0.65": "roof", "0.24": "glass", "0.8": "trim", "0.95": "tire", "0.42": "alloy", "0.3": "headlamp", "0.4": "tail"
+  },
+  "strength": 0.55
+}

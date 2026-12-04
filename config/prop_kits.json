@@ -1,6 +1,13 @@
 {
   "schema_version": 1,
   "description": "Shared capability/ownership catalog, not a dynamic-code plugin loader. Adapters are explicit Python/GDScript integrations.",
+  "surface_contract": {
+    "owner": "tools/scenery_materials.py",
+    "runtime": "game/scenery_finish.gd",
+    "policy": "config/scenery_materials.json",
+    "required": "Every new kit material has a semantic role, existing authored texture/special shader, or explicit clean exception. The default pipeline audits coverage and reports unknown roles. Do not infer material type from arbitrary RGB colors.",
+    "preserve": "No geometry, collision, placement, palette, emission, lettering or animation changes."
+  },
   "kits": {
     "street_furniture": {"version": 1, "owner": "tools/city_finish.py", "runtime": null, "placement": "Supported exported paving; full footprints, walking strips and junction clearances."},
     "street_vegetation": {"version": 1, "owner": "tools/city_vegetation.py", "runtime": "game/foliage_wind.gd", "placement": "Planter/well footprints and full wind-displaced canopy envelope."},

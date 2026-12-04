@@ -213,12 +213,13 @@ def run(manifest_path, output, acknowledge=False):
     result = copy.deepcopy(manifest)
     folder = output / "building_details"
     folder.mkdir()
-    batched, prefixes = [], {}
-    for i, (_, points, color, smooth) in enumerate(surfaces):
+    batched, prefixes, material_roles = [], {}, {}
+    for i, (source_role, points, color, smooth) in enumerate(surfaces):
         role = "Detail_"+"_".join(str(round(v, 5)).replace(".", "_") for v in color)
+        material_roles.setdefault(role, set()).add(source_role.rsplit("_", 1)[0])
         prefixes[role+"_"] = role
         batched.append((role+"_"+str(i), points, color, smooth))
-    export_gltf(batched, folder/"details.gltf", batch_prefixes=prefixes)
+    export_gltf(batched, folder/"details.gltf", batch_prefixes=prefixes, material_roles=material_roles)
     summary = dict(kind="ARTIST_INFERRED_ADDITIVE_BUILDING_DETAILS",
                    source_manifest_sha256=digest(manifest_path), buildings=reports,
                    added_triangles=triangles, collision_changed=False, source_shells_changed=False,

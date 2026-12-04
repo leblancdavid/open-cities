@@ -311,7 +311,7 @@ def make_geometry(arrays, manifest, cfg):
     return surfaces, report
 
 
-def export_gltf(surfaces, destination, batch_prefixes=None):
+def export_gltf(surfaces, destination, batch_prefixes=None, material_roles=None):
     """Embedded glTF 2.0. No implicit unit conversion or texture dependencies."""
     binary = bytearray()
     buffer_views, accessors, meshes, materials, nodes = [], [], [], [], []
@@ -365,7 +365,9 @@ def export_gltf(surfaces, destination, batch_prefixes=None):
         linear = np.where(color <= .04045, color / 12.92, ((color + .055) / 1.055) ** 2.4)
         materials.append(dict(name=name, doubleSided=True,
                               pbrMetallicRoughness=dict(baseColorFactor=[*linear.tolist(), 1],
-                                                       metallicFactor=0, roughnessFactor=1)))
+                                                        metallicFactor=0, roughnessFactor=1)))
+        if material_roles and name in material_roles:
+            materials[-1]["extras"] = dict(surface_roles=sorted(material_roles[name]))
         meshes.append(dict(name=name, primitives=[dict(attributes=dict(POSITION=pos, NORMAL=norm),
                                                        indices=indices, material=len(materials)-1)]))
         nodes.append(dict(name=name, mesh=len(meshes)-1, extras=dict(inferred=inferred)))

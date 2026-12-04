@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "description": "Inferred finishes for shared template styles, not observed materials or a geographic palette. Override this policy in a pipeline profile for other art directions.",
+  "common": {
+    "plinth": {"materials": ["concrete_cast", "concrete_weathered"], "strength": 0.55},
+    "roof": {"materials": ["roof_membrane"], "strength": 0.55}
+  },
+  "styles": {
+    "banded_commercial": {"wall": {"materials": ["concrete_cast", "concrete_weathered"], "strength": 0.6}},
+    "sandstone_civic": {"wall": {"materials": ["stone_ashlar"], "strength": 0.55}},
+    "olive_residential": {"wall": {"materials": ["plaster_brushed", "stucco_fine"], "strength": 0.65}},
+    "heritage_shopfront": {"wall": {"materials": ["brick_running", "brick_long"], "strength": 0.65}},
+    "framed_office": {"wall": {"materials": ["concrete_cast"], "strength": 0.6}},
+    "warm_residential": {"wall": {"materials": ["stucco_fine", "stucco_coarse"], "strength": 0.6}},
+    "limestone_residential": {"wall": {"materials": ["stone_ashlar"], "strength": 0.55}},
+    "civic_stone": {"wall": {"materials": ["stone_ashlar"], "strength": 0.6}},
+    "parking_concrete": {"wall": {"materials": ["concrete_cast", "concrete_boardformed"], "strength": 0.65}},
+    "brick_retail": {"wall": {"materials": ["brick_running", "brick_long"], "strength": 0.65}},
+    "light_storefront": {"wall": {"materials": ["plaster_smooth", "stucco_fine"], "strength": 0.7}},
+    "modern_office": {"wall": {"materials": ["concrete_cast"], "strength": 0.6}}
+  },
+  "lowrise": {
+    "residential": {"wall": {"materials": ["stucco_fine", "plaster_brushed", "plaster_smooth"], "strength": 0.65}},
+    "shop": {"wall": {"materials": ["plaster_smooth", "stucco_fine"], "strength": 0.7}},
+    "neutral": {"wall": {"materials": ["plaster_smooth", "stucco_fine"], "strength": 0.6}}
+  },
+  "pitched_roof": {"materials": ["roof_shingles"], "strength": 0.55}
+}

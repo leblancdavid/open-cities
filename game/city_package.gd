@@ -166,6 +166,12 @@ static func read_package(path: String) -> Dictionary:
 			return {"error": "Visual override requires a three-component translation."}
 		if override.has("glazing_materials") and not valid_material_names(override.glazing_materials):
 			return {"error": "Invalid glazing material selection."}
+		if override.has("surface_materials"):
+			if not preload("res://game/surface_materials.gd").valid_selection(override.surface_materials):
+				return {"error": "Invalid surface material selection."}
+			for material_name: String in override.surface_materials:
+				if material_name in override.get("glazing_materials", []):
+					return {"error": "Surface materials must not replace glazing."}
 		if override.has("inspection_camera"):
 			var view: Variant = override.inspection_camera
 			if not view is Dictionary or not finite_vector(view.get("position")) or not finite_vector(view.get("target")):
@@ -196,6 +202,12 @@ static func read_package(path: String) -> Dictionary:
 		if profile.has("landscape") and (asset_path(path, profile.landscape.shoreline).is_empty()
 				or not profile.landscape.shoreline in data.files):
 			return {"error": "Landscape shoreline requires a safe hashed asset."}
+	if data.has("scenery_finish"):
+		if not data.scenery_finish is String or not data.scenery_finish in data.files:
+			return {"error": "Scenery finish requires a hashed report."}
+		var report: Variant = JSON.parse_string(FileAccess.get_file_as_string(asset_path(path, data.scenery_finish)))
+		if not preload("res://game/scenery_finish.gd").valid_report(report, data):
+			return {"error": "Invalid scenery finish plan."}
 	# Check external glTF dependencies too, not just the top-level scene.
 	for relative: String in data.files:
 		if relative.get_extension() != "gltf":

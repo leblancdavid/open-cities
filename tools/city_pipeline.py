@@ -106,6 +106,10 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
                    footprint_sha256=hashlib.sha256(json.dumps(b["footprint"], separators=(",", ":")).encode()).hexdigest())
         override = overrides["buildings"].get(b["id"], {})
         previous = old.get(b["id"])
+        if previous:
+            for key in ("surface_materials", "surface_material_signatures"):
+                if key in previous:
+                    row[key] = copy.deepcopy(previous[key])
         if not isinstance(override, dict) or set(override)-{"action", "archetype", "variant", "front_edge", "note"}:
             raise ValueError("Unsupported feature override fields.")
         if override.get("action", "generate") not in ("preserve", "generate"):
@@ -207,10 +211,11 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
                 removed_feature_ids=sorted(set(old)-ids),
                 source_import_skips=copy.deepcopy(data.get("skipped", [])),
                 source_import_warnings=copy.deepcopy(data.get("source_warnings", [])),
-                network_used=False)
+                  network_used=False)
     if terrain_state:
         result["terrain_state"] = terrain_state
-    return result
+    from tools.surface_policy import capture_choices
+    return capture_choices(city, result)
 
 
 def copy_package(source_path, destination):
@@ -390,6 +395,27 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
             if not presentation.get("landscape"):
                 from tools.city_atmosphere import build as atmosphere
                 stage("water", lambda source, dest: atmosphere(source, dest, backdrop=cfg["backdrop"]))
+        if cfg["stages"]["surface_materials"]:
+            from tools.surface_policy import automatic_plan
+            from tools.city_surface_materials import run as apply_surfaces
+            templates = {r["id"]: r["template"] for r in ready}
+            try:
+                surface_plan, surface_reviews, _ = automatic_plan(
+                    current, templates, cfg["seed"], {r["id"]: r for r in choices["buildings"]},
+                    cfg.get("surface_material_policy"))
+                if surface_plan["selections"]:
+                    path = work / "surface_plan.json"
+                    write_json(path, surface_plan)
+                    stage("surface_materials", lambda source, dest: apply_surfaces(source, path, dest))
+                else:
+                    present = any(e.get("surface_materials") for e in validate(current)["visual_overrides"])
+                    stages.append(dict(stage="surface_materials", status="preserved" if present else "not_applicable",
+                                       reason="Inherited selections retained; no eligible new templates."))
+                if surface_reviews:
+                    stages.append(dict(stage="surface_materials", status="review_required",
+                                       reason="; ".join(r["building_id"]+": "+r["reason"] for r in surface_reviews)))
+            except ValueError as error:
+                stages.append(dict(stage="surface_materials", status="review_required", reason=str(error)))
         # The existing dedicated adapters still require reviewed plans/relationships.
         stages.append(dict(stage="mapped_controls_and_entrance_connections", status="review_required",
                            reason="Existing controls/connections preserved; automatic association adapter not yet implemented."))
@@ -412,9 +438,31 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
             write_json(folder / "presentation.json", presentation)
             city["presentation"] = f"pipeline/{run_id}/presentation.json"
             stages.append(dict(stage="glazing", status="applied" if new_ids else "preserved"))
+        for path in folder.iterdir():
+            city["files"][f"pipeline/{run_id}/"+path.name] = digest(path)
+        write_json(current, city)
+        if cfg["stages"]["scenery_materials"]:
+            # Run after glazing/new-template annotations exist. Only the explicit
+            # retrofit command may microfinish inherited building overrides.
+            from tools.scenery_materials import build as finish_scenery
+            destination = work / "scenery_materials_final"
+            try:
+                coverage = finish_scenery(current, destination, inherited_scenes=set(original["files"]))
+                protect_original(city_path, destination / "city.json", "scenery_materials")
+                current = destination / "city.json"
+                city = validate(current)
+                stages.append(dict(stage="scenery_materials",
+                                   status="review_required" if coverage["review_required"] else "applied",
+                                   reason="Material coverage audited; unknown roles require a shared semantic recipe.",
+                                   counts=coverage["counts"]))
+                # Pipeline metadata is published alongside the protected final
+                # package; source folder now belongs to the validated copy.
+                folder = current.parent / "pipeline" / run_id
+            except ValueError as error:
+                stages.append(dict(stage="scenery_materials", status="review_required", reason=str(error)))
         represented = {s["stage"] for s in stages}
         fields = dict(finish="presentation", vegetation="vegetation", mapped_scenery="scenery",
-                      occupancy="occupancy", street_life="street_life")
+                       occupancy="occupancy", street_life="street_life")
         for name, enabled in cfg["stages"].items():
             if name in represented:
                 continue
@@ -426,6 +474,8 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
             stages.append(dict(stage=name, status="disabled" if not enabled else "preserved" if already else
                                "applied" if name == "streets" and architecture_plan.get("streets") else "not_applicable",
                                reason="Existing capability retained or no supported input for this adapter."))
+        from tools.surface_policy import capture_choices
+        choices = capture_choices(city, choices)
         write_json(folder / "choices.json", choices)
         review_queue = [dict(kind="building", feature_id=r["id"], status=r["status"], reason=r["reason"])
                         for r in choices["buildings"] if r["status"] in ("review_required", "deferred")]

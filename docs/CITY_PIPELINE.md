@@ -28,6 +28,12 @@ Configuration:
 * `config/lowrise_profiles.json`: shared low-rise palettes; variants can select
   a palette without editing a city or adding a new generator.
 * `config/prop_kits.json`: shared prop owners and placement/runtime contracts.
+* `config/surface_material_policy.json`: inferred template finishes; the default
+  `surface_materials` stage textures new shared templates only. A profile-local
+  `surface_material_policy` object can select a different art direction.
+* `config/scenery_materials.json`: required semantic prop/surface recipes. The
+  default `scenery_materials` stage finishes known kit surfaces and audits all
+  visible material coverage after geometry and glazing stages.
 * `--profile`, `--registry`: alternate shared or package-local data profiles.
 * `--overrides`: explicit feature reservations or inferred design selections.
 * `--state`: previous generated `choices.json`, preserving building choices.
@@ -88,6 +94,12 @@ are reused for unchanged footprints. Changed classification, removed variants,
 incompatible geometry and exhausted budgets are explicit review/defer cases;
 previously applied buildings cannot silently be dropped to satisfy a new budget.
 Explicit reconstruction reservations and manual archetype choices also persist.
+Applied surface-material selections and their definition/texture signatures are
+also captured in `choices.json`. Expansions using `--state` retain those choices;
+adding policy candidates does not reshuffle existing buildings. Inherited
+annotations win. Changed material definitions or unsupported styles generate
+review records, not silent replacements. See [SURFACE_MATERIALS.md](SURFACE_MATERIALS.md)
+for explicit retrofit planning and state migration.
 If a previously reviewed override is missing from a fresh expanded package, the
 feature is flagged for reattachment rather than silently replaced by a template.
 Omitted source-import geometry and warnings remain visible in the plan.
@@ -125,6 +137,13 @@ vegetation, mapped-only scenery, parked cars, eligible displays/street wear,
 glazing on **new** templates and water shading. It preserves already applied
 stages rather than doubling them. Optional adapters that cannot satisfy their
 contracts produce review records and do not publish partial output.
+The final scenery-material stage adds metric-scale material detail to registered
+props, ground, foliage, signs, optics and structural surfaces without changing
+their geometry or behavior. `city.json` references its hashed `scenery_finish`
+coverage report. Unknown roles enter the review queue; lettering, custom
+textures and specialized water are explicitly reported exceptions.
+Every new kit must preserve/register semantic material roles and pass this audit;
+see [the surface development contract](SURFACE_MATERIALS.md#whole-scene-coverage-required-for-new-development).
 When new templates are added to a package with existing street-life scenery,
 the pipeline can append window vignettes on those newly generated buildings.
 Inherited displays and street wear are not regenerated. Additive displays use

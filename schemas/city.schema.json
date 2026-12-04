@@ -19,7 +19,12 @@
     "georeference": {"type": ["object", "null"]},
     "redistribution_approved": {"type": "boolean"},
     "presentation": {"$ref": "#/$defs/path"},
+    "scenery_finish": {
+      "$ref": "#/$defs/path",
+      "description": "Hashed offline scenery material coverage/assignment report. Named targets only; authored materials and controller behavior are protected."
+    },
     "pipeline": {"$ref": "#/$defs/path"},
+    "furniture_extension": {"$ref": "#/$defs/path"},
     "design_passes": {
       "type": "array",
       "description": "Optional offline design history. Later passes archive their own metadata without overwriting inherited assets.",
@@ -60,6 +65,22 @@
           "scene": {"$ref": "#/$defs/path"},
           "attribution": {"$ref": "#/$defs/path"},
           "building_id": {"type": "string"},
+          "surface_materials": {
+            "type": "object",
+            "description": "Explicitly reviewed named glTF material opt-in to the shared surface catalog. Existing textures and glazing are protected.",
+            "minProperties": 1,
+            "maxProperties": 32,
+            "propertyNames": {"type": "string", "minLength": 1, "maxLength": 64},
+            "additionalProperties": {
+              "type": "object",
+              "required": ["material", "strength"],
+              "additionalProperties": false,
+              "properties": {
+                "material": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+                "strength": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+              }
+            }
+          },
           "original_visual_names": {
             "type": "array",
             "minItems": 1,

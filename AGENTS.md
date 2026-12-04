@@ -48,6 +48,12 @@ changes. Reno is a private test input, **not** the framework's architecture.
 ## Props and placement
 
 * Reuse one shared visual kit and shared behavior for each common prop family.
+* Every new prop/scenery material must retain a semantic role registered in
+  `config/scenery_materials.json`, an authored texture, or a documented clean/
+  special-shader exception. Run the default `scenery_materials` coverage stage;
+  unknown roles require review, not blanket noise. Keep material meaning while
+  batching and preserve wind, emission, optics and controller ownership.
+  See `docs/SURFACE_MATERIALS.md`.
 * Placement is a separate layer: use map evidence, whole-object envelopes,
   correct ground/support, walking space, entrances, crossings, sightlines,
   water/bridge/ramp exclusions, deterministic anchors and finite budgets.

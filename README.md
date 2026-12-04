@@ -73,6 +73,7 @@ to fill the window at any aspect ratio.
 [Shared compact-car visual and checks](docs/VEHICLE_VISUALS.md).
 [Varied planter vegetation and gentle wind](docs/LIVING_VEGETATION.md).
 [Shadow quality and planned graphics settings menu](docs/GRAPHICS_QUALITY.md).
+[Shared surface textures, material gallery and reviewed imagery selections](docs/SURFACE_MATERIALS.md).
 
 **Current local art pass:** five more buildings and First Street sidewalks,
 curbs, frontage paving and lane/crosswalk markings, now with tuned daylight,

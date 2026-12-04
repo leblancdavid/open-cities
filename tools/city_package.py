@@ -153,6 +153,11 @@ def validate(manifest):
         claimed.update(names)
         if "glazing_materials" in entry and not material_names(entry["glazing_materials"]):
             raise ValueError("Invalid glazing material selection.")
+        if "surface_materials" in entry:
+            from tools.surface_materials import validate_selection
+            validate_selection(entry["surface_materials"])
+            if set(entry["surface_materials"]).intersection(entry.get("glazing_materials", [])):
+                raise ValueError("Surface materials must not replace glazing.")
         for key in ("scene", "attribution"):
             if not isinstance(entry.get(key), str) or entry[key] not in data["files"]:
                 raise ValueError("Visual override requires hashed " + key)
@@ -188,6 +193,12 @@ def validate(manifest):
             asset_path(manifest, texture)
             if texture not in data["files"]:
                 raise ValueError("Landscape shoreline requires a hashed asset.")
+    if "scenery_finish" in data:
+        relative = data["scenery_finish"]
+        if not isinstance(relative, str) or relative not in data["files"]:
+            raise ValueError("Scenery finish requires a hashed report.")
+        from tools.scenery_materials import validate_report
+        validate_report(read_json(asset_path(manifest, relative)), data)
     # Every external glTF dependency must be present and hashed too.
     for relative in data["files"]:
         if Path(relative).suffix == ".gltf":

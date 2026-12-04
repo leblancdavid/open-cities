@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+#include "res://game/shaders/scenery_detail.gdshaderinc"
 
 uniform vec4 base_color : source_color = vec4(0.3, 0.3, 0.3, 1.0);
 uniform int surface_kind = 0; // 0 asphalt, 1 concrete slabs, 2 curb
@@ -48,4 +49,10 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = surface_kind == 0 ? 0.96 : 0.9;
 	SPECULAR = 0.18;
+	if (finish_enabled) {
+		vec4 detail = finish_sample(world_position, vec3(0.0, 1.0, 0.0));
+		ALBEDO = finish_color(ALBEDO, detail);
+		ROUGHNESS = mix(ROUGHNESS, detail.a, finish_strength * 0.5);
+		NORMAL = finish_normal(NORMAL, VERTEX, detail.b * finish_relief_m * finish_strength);
+	}
 }

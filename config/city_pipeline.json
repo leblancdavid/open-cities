@@ -7,6 +7,8 @@
     "streets": true,
     "finish": true,
     "glazing": true,
+    "surface_materials": true,
+    "scenery_materials": true,
     "vegetation": true,
     "mapped_scenery": true,
     "occupancy": true,
