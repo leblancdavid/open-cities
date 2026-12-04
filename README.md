@@ -62,6 +62,7 @@ the latest surface/furniture finish with the previous architecture pass.
 [Entrance/storefront variety](docs/CITY_FRONTAGE.md).
 [Building identity and roof details](docs/CITY_IDENTITY.md).
 [Civic and parking-building contrast](docs/CIVIC_PARKING.md).
+[Reusable sidewalks and entrance connections](docs/PEDESTRIAN_CONTINUITY.md).
 
 ## Use a real map area
 

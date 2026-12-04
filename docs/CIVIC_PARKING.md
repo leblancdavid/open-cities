@@ -1,6 +1,7 @@
 # Civic and parking-building contrast
 
-Selected local package: `cities/reno_civic_parking_v2/`.
+This pass is preserved in `cities/reno_civic_parking_v2/`; the selected package
+adds [pedestrian connections](PEDESTRIAN_CONTINUITY.md) in `cities/reno_pedestrian_v2/`.
 `cities/reno_identity_v1/` remains untouched as the fallback. This pass replaces
 two more blank blockouts, without changing the driving map.
 

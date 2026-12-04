@@ -60,6 +60,44 @@ def road_faces(map_data):
     return faces
 
 
+def land_geometry(map_data, flat_only=False):
+    if "ground_collision_faces" in map_data:
+        return unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in map_data["ground_collision_faces"]
+                            if not flat_only or np.allclose(np.asarray(face)[:, 1], 0, atol=0.005)])
+    ground = map_data["ground"]
+    x, _, z = ground["center"]
+    w, _, h = ground["size"]
+    if flat_only and abs(ground["center"][1]+ground["size"][1]/2) > 0.005:
+        return unary_union([])
+    return Polygon([(x-w/2, z-h/2), (x+w/2, z-h/2), (x+w/2, z+h/2), (x-w/2, z+h/2)])
+
+
+def flat_road_sections(map_data, road_ids):
+    """Reuse only contiguous ground-level sections; retain original road data."""
+    lookup = {r["id"]: r for r in map_data["roads"]}
+    if not road_ids or len(set(road_ids)) != len(road_ids) or any(r not in lookup for r in road_ids):
+        raise ValueError("Choose unique existing road IDs.")
+    result = []
+    for rid in road_ids:
+        road = lookup[rid]
+        if road.get("is_bridge"):
+            continue
+        points = np.asarray(road["centerline"])
+        start = None
+        for i in range(len(points)):
+            flat = i < len(points)-1 and np.allclose(points[i:i+2, 1], 0.025, atol=0.005)
+            if flat and start is None:
+                start = i
+            if not flat and start is not None:
+                result.append({**copy.deepcopy(road), "id": rid+f"/paving_flat/{start}",
+                               "source_road_id": rid, "source_vertex_range": [start, i],
+                               "centerline": points[start:i+1].tolist()})
+                start = None
+    if not result:
+        raise ValueError("No flat road sections are available.")
+    return result
+
+
 def street_camera(building, front, buildings):
     ring = np.asarray(building["footprint"])[:, [0, 2]]
     a, b = ring[front], ring[(front+1) % len(ring)]
@@ -98,13 +136,7 @@ def street_design(map_data, road_ids, settings=None):
     road_area = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in base_faces])
     buildings = unary_union([footprint(b).buffer(0.25, join_style="mitre") for b in map_data["buildings"]])
     water = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in map_data.get("water", {}).get("triangles", [])])
-    if "ground_collision_faces" in map_data:
-        land = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in map_data["ground_collision_faces"]])
-    else:
-        ground = map_data["ground"]
-        x, _, z = ground["center"]
-        w, _, h = ground["size"]
-        land = Polygon([(x-w/2, z-h/2), (x+w/2, z-h/2), (x+w/2, z+h/2), (x-w/2, z+h/2)])
+    land = land_geometry(map_data)
     # Don't invent raised paving on slopes, bridges, bank edges or unsupported ground.
     elevated = []
     flat_lines = []

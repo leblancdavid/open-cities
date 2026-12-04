@@ -3,7 +3,6 @@
 The source is never overwritten. Curving streets use arc length, not one global
 axis. Separate street/width charts meet at explicit junction chart boundaries.
 """
-import base64
 import math
 from pathlib import Path
 
@@ -13,6 +12,7 @@ from shapely.geometry import LineString, MultiPoint, Polygon
 from shapely.ops import unary_union
 
 from tools.city_finish import gltf_triangles
+from tools.gltf_mesh import set_mesh
 from tools.reconstruct import read_json, write_json
 from tools.river_layout import triangles
 
@@ -175,34 +175,9 @@ def bake_scene(source, destination, map_data, road_ids, maximum_edge=1.5, triang
     difference = float(paving.symmetric_difference(rebuilt).area)
     if difference > 0.01:
         raise ValueError("Paving shape changed during UV refinement.")
-    node = next(n for n in gltf["nodes"] if n.get("name") == "sidewalk")
-    mesh = gltf["meshes"][node["mesh"]]
-    if len(mesh["primitives"]) != 1:
-        raise ValueError("Expected the generator's single-material sidewalk batch.")
-    material = mesh["primitives"][0]["material"]
-    binary = bytearray()
-    buffer_index = len(gltf["buffers"])
-
-    def accessor(array, kind, component, target):
-        while len(binary) % 4:
-            binary.append(0)
-        offset = len(binary)
-        binary.extend(array.tobytes())
-        gltf["bufferViews"].append(dict(buffer=buffer_index, byteOffset=offset, byteLength=array.nbytes, target=target))
-        spec = dict(bufferView=len(gltf["bufferViews"])-1, componentType=component, count=len(array), type=kind)
-        if kind in ("VEC2", "VEC3"):
-            spec.update(min=array.min(axis=0).tolist(), max=array.max(axis=0).tolist())
-        gltf["accessors"].append(spec)
-        return len(gltf["accessors"])-1
-
-    pos = accessor(positions, "VEC3", 5126, 34962)
     normals = np.zeros_like(positions)
     normals[:, 1] = 1
-    normal = accessor(normals, "VEC3", 5126, 34962)
-    uv = accessor(uvs, "VEC2", 5126, 34962)
-    idx = accessor(indices.reshape(-1), "SCALAR", 5125, 34963)
-    mesh["primitives"] = [dict(attributes=dict(POSITION=pos, NORMAL=normal, TEXCOORD_0=uv), indices=idx, material=material)]
-    gltf["buffers"].append(dict(byteLength=len(binary), uri="data:application/octet-stream;base64,"+base64.b64encode(binary).decode()))
+    set_mesh(gltf, "sidewalk", positions, normals, indices, uvs=uvs)
     destination.parent.mkdir(parents=True, exist_ok=True)
     write_json(destination, gltf)
     return dict(kind="OFFLINE_CURB_LOCAL_METRE_UVS", input_triangles=len(original), output_triangles=len(indices),

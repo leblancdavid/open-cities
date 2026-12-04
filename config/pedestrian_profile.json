@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "description": "Reusable visual pedestrian connections; artist-inferred, not surveyed accessibility or drivable access.",
+  "sidewalk_width_m": 2.2,
+  "curb_height_m": 0.12,
+  "road_gap_m": 0.08,
+  "curb_width_m": 0.30,
+  "water_clearance_m": 0.6,
+  "driveway_ramp_length_m": 2.2,
+  "maximum_new_area_m2": 7000,
+  "paving_triangle_budget": 80000
+}

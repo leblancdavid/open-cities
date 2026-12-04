@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic example of reusable entrance walks, planted landings and a visual driveway apron; no real-location claims.",
+  "road_ids": ["demo/road/east_west/line/0", "demo/road/north_south/line/0"],
+  "connections": [
+    {"building_id": "demo/building/concave", "road_id": "demo/road/east_west/line/0",
+     "kind": "pedestrian", "width_m": 2.6, "landing_width_m": 7.2, "landing_depth_m": 2.8, "planters": 2},
+    {"building_id": "demo/building/north", "road_id": "demo/road/east_west/line/0",
+     "kind": "driveway", "width_m": 6.4}
+  ]
+}

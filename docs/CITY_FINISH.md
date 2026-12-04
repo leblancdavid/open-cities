@@ -1,6 +1,7 @@
 # Surface, daylight and street-furniture finish
 
-Current local package: `cities/reno_civic_parking_v2/`, adding
+Current local package: `cities/reno_pedestrian_v2/`, adding
+[pedestrian continuity](PEDESTRIAN_CONTINUITY.md),
 [civic and parking contrast](CIVIC_PARKING.md),
 [building identity](CITY_IDENTITY.md) and
 [entrance/storefront variety](CITY_FRONTAGE.md) on top of `cities/reno_render_fixed_v1/`, with the

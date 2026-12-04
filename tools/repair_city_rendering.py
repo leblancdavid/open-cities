@@ -30,6 +30,8 @@ def run(manifest_path, output):
     report_path = str(Path(street["scene"]).parent / "design.json").replace("\\", "/")
     report = read_json(asset_path(manifest_path, report_path))
     map_data = read_json(asset_path(manifest_path, data["map"]))
+    if report.get("paving_chart_map"):
+        map_data = read_json(asset_path(manifest_path, report["paving_chart_map"]))
     profile = read_json(asset_path(manifest_path, data["presentation"]))
     if profile["materials"].get("sidewalk", {}).get("kind") != "concrete":
         raise ValueError("Expected the concrete sidewalk material role.")
@@ -42,7 +44,9 @@ def run(manifest_path, output):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(asset_path(manifest_path, relative), target)
     stats = bake_scene(asset_path(manifest_path, street["scene"]), output / street["scene"],
-                       map_data, report["decorated_road_ids"])
+                       map_data, [r["id"] for r in map_data["roads"]] if report.get("paving_chart_map")
+                       else report["decorated_road_ids"],
+                       triangle_budget=report.get("settings", {}).get("paving_triangle_budget", 40000))
     profile["materials"]["sidewalk"]["coordinates"] = "road_uv"
     write_json(output / data["presentation"], profile)
     result = copy.deepcopy(data)
