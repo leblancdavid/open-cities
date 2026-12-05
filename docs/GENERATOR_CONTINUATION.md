@@ -88,8 +88,11 @@ The `e8ef598` release baseline completed all 679 Python tests: 652 passed,
 27 optional/private-fixture/platform skips. The later seam/support milestones
 also passed their focused/native checks and are integrated on `main` at
 `999ae36`; that baseline run must not be misreported as a full-suite run of
-those later commits. Explicit fixture continuation is a subsequent isolated
-slice with its own synthetic/iteration/native evidence.
+those later commits. The integrated seam/support commit `999ae36` subsequently
+completed all 699 Python tests: 672 passed, 27 skips. Fixture continuation
+`4053ca1` is now also integrated on `main`, with 91 passing focused tests,
+one Windows symlink-privilege skip and separate synthetic/iteration/native
+preservation evidence. The 699-test result does not cover that later change.
 
 ### Recommended next slices
 
