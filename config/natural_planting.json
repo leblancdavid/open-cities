@@ -28,6 +28,12 @@
     "maximum_crown_offset_m": 2.5,
     "maximum_street_crown_offset_m": 0.8
   },
+  "tip_foliage": {
+    "sprays_per_tip": 3,
+    "leaves_per_spray": 45,
+    "spray_radius_m": [0.18, 0.42],
+    "triangle_budget": 600000
+  },
   "tree_structure": {
     "root_radius_range": [0.50, 0.90],
     "root_length_range": [0.78, 1.0],

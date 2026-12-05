@@ -251,6 +251,20 @@ class NaturalPlantingTests(unittest.TestCase):
             self.assertEqual(refined["objects"], reordered["objects"])
             for path in refined["scenes"].values():
                 self.assertEqual(digest(folder/"structure"/path), digest(folder/"structure_reordered"/path))
+            tipped = bulk_build(folder/"structure/city.json", folder/"tips", tip_foliage=True)
+            tipped_city = validate(folder/"tips/city.json")
+            self.assertEqual(tipped["review"], [])
+            self.assertTrue(all(row["added_leaf_count"] > 0 for row in tipped["objects"]))
+            self.assertEqual([row["roots"] for row in refined["objects"]],
+                             [row["roots"] for row in tipped["objects"]])
+            for relative, sha in refined_city["files"].items():
+                self.assertEqual(digest(folder/"tips"/relative), sha)
+            tipped_planting = read_json(folder/"tips"/tipped_city["natural_planting"])
+            for old_item, new_item in zip(refined_planting["trees"], tipped_planting["trees"]):
+                self.assertEqual(old_item["canopy_footprint"], new_item["canopy_footprint"])
+                self.assertEqual(old_item["position"], new_item["position"])
+            with self.assertRaises(ValueError):
+                bulk_build(folder/"tips/city.json", folder/"tips_repeat", tip_foliage=True)
 
 
 if __name__ == "__main__":

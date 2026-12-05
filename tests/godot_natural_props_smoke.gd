@@ -86,6 +86,8 @@ func run() -> void:
 		var roots_key := "natural_tree_scale" if world.city_manifest.has("natural_tree_scale") else "natural_bulk"
 		if world.city_manifest.has("natural_tree_structure"):
 			roots_key = "natural_tree_structure"
+		if world.city_manifest.has("natural_tip_foliage"):
+			roots_key = "natural_tip_foliage"
 		var bulk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest[roots_key])))
 		var root_count := 0
@@ -109,6 +111,13 @@ func run() -> void:
 		check(structure.objects.all(func(item: Dictionary) -> bool:
 			return item.get("flat_trunk_cap_removed", false) and item.get("foliage_preserved", false)),
 			"continuous upper leaders replace flat trunk caps without reshaping foliage")
+	if world.city_manifest.has("natural_tip_foliage"):
+		var tips: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tip_foliage)))
+		check(tips.objects.all(func(item: Dictionary) -> bool:
+			return (item.get("tip_foliage_added", false) and item.get("wood_preserved", false)
+				and item.get("inherited_foliage_preserved", false))),
+			"branch tips gain additive leaf sprays with inherited wood and foliage retained")
 	if world.city_manifest.has("natural_tree_scale"):
 		var scaled: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tree_scale)))

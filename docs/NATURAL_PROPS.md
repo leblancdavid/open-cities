@@ -264,3 +264,21 @@ captures with frozen clocks. Native root support checks read the latest structur
 report, not historical buttress-root paths. New failures retain the prior tree and
 produce a review record. The triangle budget remains 600,000 across natural props.
 This is an explicit offline adapter, not automatic legacy expansion/regeneration.
+
+## Small leaf sprays on exposed upper branches
+
+For an approved revision-eight structure package, run
+`tools.city_iterate build --output cities\tip_foliage --tip-foliage`, then use
+the normal verify/review/promote loop. Revision nine adds three small irregular
+leaf sprays along each exposed upper leader (default 45 leaves per spray).
+Complete inherited blades are copied without changing their size, and every
+existing blade, branch and root stays intact. Sprays remain inside the existing
+canopy's horizontal wind reservation and exact width/height extrema. No crown
+resizing, trunk reshaping, root changes or new collision is involved.
+
+Leaf choices and positions are deterministic by stable tree identity. Insufficient
+safe space produces a review record, not a larger canopy or changed headroom.
+The 600,000-triangle natural-prop budget still includes inherited low scenery.
+Current root paths and ownership ranges remain active for native checks.
+This is a small explicit foliage addition, not a reconstruction/species claim or
+an automatic default pipeline regeneration rule.
