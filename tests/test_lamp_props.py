@@ -58,6 +58,8 @@ class LampPropsTests(unittest.TestCase):
         for item in placed:
             self.assertGreater(item["position"][1], .2)
             self.assertLess(item["position"][1], .8)
+            self.assertEqual(item["support"]["method"], "whole_base_clipped_exported_triangles")
+            self.assertIn("support_sha256", item["support"])
             points = np.array([p for _, f, _, _ in world_geometry(item) for p in f])
             envelope = Polygon(item["footprint"])
             self.assertTrue(all(envelope.buffer(1e-8).covers(Point(p)) for p in points[:, [0, 2]]))
@@ -104,6 +106,20 @@ class LampPropsTests(unittest.TestCase):
             paving.height([1, 1])
         with self.assertRaises(ValueError):
             paving.height([100, 100])
+
+    def test_interior_base_overlap_blocks_only_affected_slot_without_moving_other_anchors(self):
+        from tests.test_placement_surfaces import rectangle
+        data, paving = street_fixture()
+        before, _ = street_placements(data, paving, Polygon(), [], policy())
+        target = before[0]
+        x, y, z = target["position"]
+        faces = paving.faces.tolist()+rectangle(x+.05, z+.05, x+.09, z+.09, sx=0, sz=0, y=y+.15)
+        after, skipped = street_placements(data, Paving(faces), Polygon(), [], policy())
+        self.assertNotIn(target["anchor_id"], {item["anchor_id"] for item in after})
+        self.assertTrue(any(s["anchor_id"] == target["anchor_id"] and "Ambiguous" in s["reason"] for s in skipped))
+        retained = {item["anchor_id"]: item for item in after}
+        for item in before[1:]:
+            self.assertEqual(item, retained[item["anchor_id"]])
 
     def test_wall_openings_not_invented(self):
         b = dict(id="fixture/building", footprint=[[0, 0, 0], [12, 0, 0], [12, 0, 8], [0, 0, 8]])

@@ -5,7 +5,7 @@ import shutil
 import tempfile
 import unittest
 
-from tools.city_lamp_props import build
+from tools.city_lamp_props import build, check_native_support
 from tools.city_package import build as package_city, digest, validate
 from tools.city_pipeline import build as finish_city, profile
 from tools.map_layout import run as layout_city
@@ -95,6 +95,47 @@ class CityLampPropsTests(unittest.TestCase):
         self.assertTrue(any(s.get("building_id") == "fixture/house" and "geometry changed" in s["reason"]
                             for s in report["skipped"]))
         self.assertEqual(digest(self.folder / "changed_candidate" / entry["scene"]), digest(path))
+
+    def test_graded_exported_paving_support_is_recorded_without_changing_source_assets(self):
+        from tests.export_graded_fixture_support import make_source
+        from tools.map_generator import tree_hashes
+        source = make_source(self.source, self.folder / "graded")
+        old = validate(source)
+        before = tree_hashes(source.parent)
+        report = build(source, self.folder / "graded_candidate")
+        self.assertGreater(report["street_count"], 0)
+        for item in report["placements"]:
+            if item["kit"] == "street_furniture":
+                self.assertEqual(item["support"]["method"], "whole_base_clipped_exported_triangles")
+                self.assertAlmostEqual(item["position"][1], item["support"]["elevation_m"])
+                self.assertLess(item["support"]["relief_m"], .06)
+        self.assertEqual(before, tree_hashes(source.parent))
+        for relative, value in old["files"].items():
+            self.assertEqual(digest(self.folder / "graded_candidate" / relative), value)
+        target = next(item for item in report["placements"] if item["kit"] == "street_furniture")
+        # Legacy positions are XYZ; proximity must use XZ, not X/elevation.
+        relative = "finish/report.json"
+        write_json(source.parent / relative, dict(instances_data=[dict(kind="lamp", position=target["position"])]))
+        old["files"][relative] = digest(source.parent / relative)
+        write_json(source, old)
+        preserved = build(source, self.folder / "graded_with_inherited_lamp")
+        self.assertNotIn(target["anchor_id"], {item["anchor_id"] for item in preserved["placements"]})
+
+    def test_zero_exit_or_unstructured_output_cannot_substitute_for_native_support_evidence(self):
+        from unittest.mock import patch
+        import json
+        records = dict(placements=[dict(support=dict(method="whole_base_clipped_exported_triangles"))])
+        with patch("tools.city_lamp_props.read_json", return_value=records), \
+                patch("tools.city_lamp_props.asset_path", return_value=self.source):
+            city = dict(lamp_props="fixture/report.json")
+            for text in ("", "PASS all fixtures", "FIXTURE_SUPPORT: "+json.dumps(dict(
+                    kind="EXPORTED_FIXTURE_SUPPORT", passed=True, qualified_street_bases=0)),
+                    "FIXTURE_SUPPORT: "+json.dumps(dict(kind="EXPORTED_FIXTURE_SUPPORT", passed=True,
+                                                        qualified_street_bases=True))):
+                with self.assertRaisesRegex(ValueError, "support evidence"):
+                    check_native_support(text, self.source, city)
+            report = dict(kind="EXPORTED_FIXTURE_SUPPORT", passed=True, qualified_street_bases=1)
+            self.assertEqual(check_native_support("FIXTURE_SUPPORT: "+json.dumps(report), self.source, city), report)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 import argparse
 import copy
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -16,6 +17,7 @@ from tools.city_facade_relief import scene_geometry
 from tools.city_finish import entrance_reservations, existing_prop_footprints
 from tools.city_package import asset_path, digest, validate
 from tools.lamp_props import STREET_VARIANTS, WALL_VARIANTS, fixture_geometry
+from tools.placement_surfaces import TriangleSurface, support_policy
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.scenery_materials import audit
 
@@ -44,10 +46,23 @@ def variant_for(identity, variants):
     return variants[int.from_bytes(hashlib.sha256(identity.encode()).digest()[:4], "big") % len(variants)]
 
 
+def check_native_support(text, city_path, city):
+    expected = sum(item.get("support", {}).get("method") == "whole_base_clipped_exported_triangles"
+                   for item in read_json(asset_path(city_path, city["lamp_props"]))["placements"])
+    rows = [json.loads(line.split("FIXTURE_SUPPORT: ", 1)[1]) for line in text.splitlines()
+            if line.startswith("FIXTURE_SUPPORT: ")]
+    if (len(rows) != 1 or rows[0].get("kind") != "EXPORTED_FIXTURE_SUPPORT" or
+            rows[0].get("passed") is not True or type(rows[0].get("qualified_street_bases")) is not int or
+            rows[0].get("qualified_street_bases") != expected or rows[0].get("failures", [])):
+        raise ValueError("Missing or failed native fixture support evidence.")
+    return rows[0]
+
+
 def sidewalk_faces(city_path, city):
     faces = []
     for entry in city["visual_overrides"]:
-        if "mapped_roads" not in entry.get("original_visual_names", []):
+        if not any(name == "mapped_roads" or name.startswith("road_")
+                   for name in entry.get("original_visual_names", [])):
             continue
         gltf, buffers = load_scene(asset_path(city_path, entry["scene"]))
         offsets = node_offsets(gltf)
@@ -73,6 +88,7 @@ class Paving:
         self.faces = np.asarray(faces)
         self.polygons = [Polygon(f[:, [0, 2]]) for f in self.faces]
         self.area = unary_union(self.polygons)
+        self.surface = TriangleSurface(faces)
 
     def height(self, xz):
         values = []
@@ -86,6 +102,9 @@ class Paving:
             raise ValueError("Missing or ambiguous paving support.")
         return sum(values)/len(values)
 
+    def qualify(self, footprint, limits):
+        return self.surface.qualify(footprint, limits)
+
 
 def street_placements(data, paving, reserved, existing_lamps, cfg):
     """Fixed source-distance slots; skipped slots remain holes, never shifted to fill quotas."""
@@ -96,6 +115,7 @@ def street_placements(data, paving, reserved, existing_lamps, cfg):
         *[LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(r["width_m"]/2+.5)
           for r in data["roads"]]])
     placed, skipped = [], []
+    support_limits = support_policy()
     lamps = [Point(p) for p in existing_lamps]
     for road in sorted(data["roads"], key=lambda r: r["id"]):
         line = LineString(np.asarray(road["centerline"])[:, [0, 2]])
@@ -126,11 +146,10 @@ def street_placements(data, paving, reserved, existing_lamps, cfg):
                     reason = "Whole fixture or walking clearance blocked/unsupported."
                 else:
                     try:
-                        samples = [paving.height(anchor+tangent*x+outward*z)
-                                   for x, z in [(-.16, -.16), (.16, -.16), (.16, .16), (-.16, .16), (0, 0)]]
-                        if max(samples)-min(samples) > .06:
-                            raise ValueError("Pole base support too steep.")
-                        y = min(samples)
+                        base = Polygon([anchor+tangent*x+outward*z for x, z in
+                                        [(-.16, -.16), (.16, -.16), (.16, .16), (-.16, .16)]])
+                        support = paving.qualify(base, support_limits)
+                        y = support["elevation_m"]
                     except ValueError as error:
                         reason = str(error)
                 if reason:
@@ -141,7 +160,7 @@ def street_placements(data, paving, reserved, existing_lamps, cfg):
                     kit="street_furniture", kit_version=3, basis="artist_inferred", profile_version=cfg["version"],
                     position=[float(anchor[0]), y, float(anchor[1])], tangent=tangent.tolist(),
                     outward=outward.tolist(), footprint=list(map(list, envelope.exterior.coords)),
-                    support=dict(kind="exported_sidewalk_triangles", elevation_m=y, relief_m=max(samples)-min(samples))))
+                    support=dict(support, kind="exported_sidewalk_triangles")))
                 lamps.append(Point(anchor))
     return placed, skipped
 
@@ -211,7 +230,7 @@ def build(city_path, output, profile=ROOT / "config/lamp_props.json"):
         junctions = read_json(asset_path(city_path, original["intersections"]))
         reserved.extend(shape(c["area"]).buffer(3) for j in junctions["junctions"] for c in j["crossings"])
     inherited = read_json(asset_path(city_path, "finish/report.json")).get("instances_data", []) if "finish/report.json" in original["files"] else []
-    lamps = [i["position"] for i in inherited if i["kind"] == "lamp"]
+    lamps = [i["position"][::2] for i in inherited if i["kind"] == "lamp"]
     placements, skipped = street_placements(data, Paving(faces), unary_union(reserved), lamps, cfg) if len(faces) else (
         [], [dict(reason="No inspectable exported sidewalk; street placement requires review.")])
     lookup = {b["id"]: b for b in data["buildings"]}

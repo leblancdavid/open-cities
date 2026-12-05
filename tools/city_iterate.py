@@ -201,6 +201,7 @@ def verification(city_path, godot, output, root=ROOT):
         checks.append(dict(check=label, passed=passed))
         if not passed:
             raise ValueError("Native verification failed: "+label+"; inspect its log.")
+        return text
 
     receipt = dict(schema_version=1, kind="CITY_ITERATION_VERIFICATION", candidate_sha256=digest(city_path),
                    source_city_sha256=run["source_city_sha256"], framework_sha256=framework_state(root)[0],
@@ -215,6 +216,10 @@ def verification(city_path, godot, output, root=ROOT):
             run_godot("drive", ["--headless", "--script", "tests/godot_city_drive_smoke.gd", "--", "--city="+uri])
         if city.get("urban_surfaces") and read_json(asset_path(city_path, city["urban_surfaces"])).get("placements"):
             run_godot("urban_surfaces", ["--headless", "--script", "tests/godot_urban_surfaces_smoke.gd", "--", uri])
+        if city.get("lamp_props"):
+            from tools.city_lamp_props import check_native_support
+            check_native_support(run_godot("fixture_support", [
+                "--headless", "--script", "tests/godot_fixture_support_smoke.gd", "--", uri]), city_path, city)
         if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")):
             run_godot("tree_scale", ["--headless", "--script", "tests/godot_natural_props_smoke.gd", "--",
                                    uri, "res://unused_headless_views.json", "res://work/unused_headless_captures"])
@@ -263,6 +268,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT):
     if city.get("urban_surfaces") and read_json(asset_path(city_path, city["urban_surfaces"])).get("placements"):
         if not any(c.get("check") == "urban_surfaces" and c["passed"] for c in receipt["checks"]):
             raise ValueError("Native urban surface verification is missing.")
+    if city.get("lamp_props") and not any(
+            c.get("check") == "fixture_support" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native fixture support verification is missing.")
     if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")) and not any(
             c.get("check") == "tree_scale" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native double-width tree verification is missing.")

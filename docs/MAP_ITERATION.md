@@ -46,6 +46,11 @@ material recipes/textures or project render settings do invalidate that receipt.
 
 `--street-props` runs the shared lamp adapter only if no inherited fixture report
 exists. It does not duplicate fixtures or place props on inferred new aprons.
+New street bases use exact whole-base exported-paving qualification, with
+explicit limits and local support fingerprints. Verification/promotion requires
+the native `fixture_support` gate for packages with fixture reports; it checks
+imported bases/paving and unlit visual-only ownership. This does not enable
+automatic sidewalks, arbitrary slope placement or migration of reviewed props.
 Other prop families, changed fixture recipes, new source associations and
 unsupported terrain adapters remain follow-up work. Not every missing cell can
 be automatically filled.

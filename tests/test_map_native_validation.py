@@ -1,5 +1,6 @@
 import io
 import copy
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -49,6 +50,13 @@ class NativeValidationTests(unittest.TestCase):
                 kind="MAP_GENERATOR_INHERITED_VISUALS", passed=True, inherited_meshes=1,
                 lighting_preserved=True,
                 reviewed_instances=len(parent["visual_overrides"])+len(parent.get("visual_layers", []))))
+        elif "res://tests/godot_fixture_support_smoke.gd" in command:
+            from tools.city_package import asset_path
+            city = read_json(self.candidate)
+            count = sum(item.get("support", {}).get("method") == "whole_base_clipped_exported_triangles"
+                        for item in read_json(asset_path(self.candidate, city["lamp_props"]))["placements"])
+            stdout.write('FIXTURE_SUPPORT: '+json.dumps(dict(
+                kind="EXPORTED_FIXTURE_SUPPORT", passed=True, qualified_street_bases=count, failures=[]))+'\n')
         elif "res://tests/godot_city_elevation_capture.gd" in command:
             output = Path(command[-1])
             output.mkdir()
@@ -87,6 +95,22 @@ class NativeValidationTests(unittest.TestCase):
         receipt = read_json(self.output / "verification.json")
         self.assertFalse(receipt["passed"])
         self.assertFalse(receipt["checks"][0]["passed"])
+
+    def test_fixture_support_requires_structured_native_evidence_and_freshness_gate(self):
+        city = read_json(self.candidate)
+        path = self.candidate.parent / "fixture_support.json"
+        write_json(path, dict(placements=[dict(support=dict(method="whole_base_clipped_exported_triangles"))]))
+        city.update(lamp_props=path.name)
+        city["files"][path.name] = generator.digest(path)
+        write_json(self.candidate, city)
+        with patch.object(native.subprocess, "run", side_effect=self.run_engine):
+            receipt = self.verify()
+        self.assertEqual(receipt["fixture_support"]["qualified_street_bases"], 1)
+        native.check(self.candidate, self.engine, self.output / "verification.json")
+        receipt["checks"] = [row for row in receipt["checks"] if row["check"] != "fixture_support"]
+        write_json(self.output / "verification.json", receipt)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            native.check(self.candidate, self.engine, self.output / "verification.json")
 
     def test_timeout_records_failed_gate(self):
         with patch.object(native.subprocess, "run", side_effect=subprocess.TimeoutExpired("godot", 240)):

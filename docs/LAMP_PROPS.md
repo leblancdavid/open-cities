@@ -35,6 +35,15 @@ output. Review and validate it before changing `city.local.json`.
   and actual exported sidewalk support are required. Graded paving uses its own
   affine triangles; it is not replaced with flat ground or a DEM approximation.
   Ambiguous overlapping support or excessive relief under a pole base is rejected.
+  New bases now use the shared whole-footprint qualifier in
+  `tools/placement_surfaces.py`, governed by `config/placement_support.json`.
+  It clips every intersecting exported triangle to the full 0.32 m square base,
+  checks complete coverage, local grade/relief and height discontinuities,
+  including small interior holes or folds missed by corner/center probes.
+  The bounded local query rejects more than 128 intersecting triangles.
+  Each new record includes its base footprint, measured extrema/grade, limits,
+  method version and a local geometry fingerprint stable under face ordering,
+  winding and unrelated remote expansion. This is not foundation engineering.
 * Building placement verifies exact shared low-rise triangles against the opening
   catalog, retains the existing rigid transform and uses solid space beside
   authored doors. It never creates an entrance or covers an opening.
@@ -56,6 +65,30 @@ per-anchor migration system. Preserve inherited fixture layers on expansion.
 Profile/road changes require review rather than silently relocating old lights.
 
 ## Verification
+
+`tools.city_iterate verify` and isolated `tools.map_generator verify` now require
+the native `fixture_support` gate whenever a fixture report is present.
+`tests/godot_fixture_support_smoke.gd` checks actual imported fixture-base
+elevation and paving probes, unlit/no-collision ownership and the expected count
+of newly qualified street bases. The exact continuous-footprint checks remain
+offline; native probes independently check the imported geometry, not every
+possible contact point. Legacy/wall records are retained, not silently upgraded.
+Promotion through `city_iterate` requires this gate as well.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_graded_fixture_support --suffix support
+# Produces synthetic source/candidate packages under cities/, never selects them.
+```
+
+The graded fixture passed actual Godot 4.6.3 import/integration, ordinary drive,
+frozen captures and native support evidence for 13 street bases plus four
+unlit visual-only wall fixtures. Evidence is under
+`work/graded_fixture_native_final_v2/` in the terrain-support worktree.
+Matched frozen source/candidate close-ups under `work/graded_fixture_visual_v1/`
+were inspected. The combined support/fixture/iteration/native/pipeline regression
+ran 67 tests: 66 passed, one Windows symlink-privilege skip. The additional
+promotion-gate test passed separately.
+No selected real-map application was possible without `city.local.json`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest tests.test_lamp_props tests.test_city_lamp_props tests.test_city_finish

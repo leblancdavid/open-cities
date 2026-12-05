@@ -44,6 +44,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Static reviewed expansion | Explicit `--preserve-reviewed` for bounded static embedded-glTF building overrides/scenery on otherwise supported DEM blockouts; pinned jobs, envelopes, native render preservation | Not general finished-map migration; controllers, GLB, other finish contracts and outside-support objects still block |
 | Pipeline/static finish continuation | Same explicit mode can retain validated generic-pipeline rows/seed/catalogs/material signatures and static opaque presentation/lighting; new features stay review-required | Does not finish new geography or preserve/regenerate every prop family's state; broader render/controller contracts still block |
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
+| Exported prop support | Shared whole-base clipped-triangle coverage/grade/relief/height checks, local support fingerprints and native imported-base gate; consumed by explicit street-fixture placement | Requires real exported paving; no automatic sidewalk creation, DEM substitution or complete persistent prop migration |
 
 Related shared work is also committed: selected-map iteration
 (`tools.city_iterate`), explicit additive lamp fixtures, opt-in urban mineral
@@ -119,6 +120,11 @@ claiming that one straight route establishes whole-map traversability.
     presentation, controllers and out-of-support objects remain blockers. A larger procedural
    blockout is not a replacement for reviewed content.
 5. **Connect terrain-aware detailing.**
+    The first shared whole-base exported-support qualifier is now connected to
+    explicit street-fixture placement and the existing iteration/native gates.
+    It rejects hidden holes/folds/height ambiguity and publishes local support
+    records without changing reviewed props. Automatic pipeline placement remains
+    review-required; no new DEM sidewalk adapter is implied.
    Inventory support requirements for buildings, sidewalks, vegetation and
    props; add shared adapters with whole-object clearances, contextual budgets
    and persistent placement state. Reuse existing kits rather than adding

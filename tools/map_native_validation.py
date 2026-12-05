@@ -12,12 +12,14 @@ from tools.map_drive_routes import seam_routes
 from tools.reconstruct import ROOT, read_json
 
 SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
-           "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd")
+           "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
+           "godot_fixture_support_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/terrain_elevation.py", "tools/map_generator.py", "tools/city_package.py",
                   "tools/map_reviewed_preservation.py", "tools/city_elevation.py",
                   "tools/map_finish_preservation.py", "tools/city_pipeline.py", "tools/surface_policy.py",
-                  "tools/city_finish.py",
+                  "tools/city_finish.py", "tools/city_lamp_props.py", "tools/placement_surfaces.py",
+                  "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json")
 
 
@@ -241,6 +243,11 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if len(reports) != 1 or reports[0].get("passed") is not True:
             raise ValueError("Missing or failed native integration report.")
         receipt["integration"] = reports[0]
+        if city.get("lamp_props"):
+            from tools.city_lamp_props import check_native_support
+            receipt["fixture_support"] = check_native_support(run("fixture_support", [
+                "--headless", "--fixed-fps", "60", "--script",
+                "res://tests/godot_fixture_support_smoke.gd", "--", uri]), candidate, city)
         if parent:
             old_city = validate(parent)
             if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
@@ -314,6 +321,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     receipt = read_json(receipt_path)
     required = {"bootstrap_import", "import", "integration", "drive", "candidate"} | (
         {"baseline", "seam_drive"} if parent else set())
+    if city.get("lamp_props"):
+        required.add("fixture_support")
     if parent:
         old = validate(parent)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):

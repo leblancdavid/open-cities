@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "version": 1,
+  "policy": "Qualify actual exported support, not DEM guesses for raised paving. Missing, overlapping, steep or over-budget support requires review. No engineering or access approval.",
+  "street_fixture_base": {
+    "maximum_slope": 0.15,
+    "maximum_relief_m": 0.06,
+    "maximum_overlap_delta_m": 0.02,
+    "maximum_intersecting_triangles": 128
+  }
+}

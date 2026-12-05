@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "exported_prop_support_v1": {
+      "owner": "tools/placement_surfaces.py",
+      "profile": "config/placement_support.json",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Exact full-base qualification on exported triangulated support; not DEM substitution for authored paving.",
+        "New explicit street-fixture placements only; existing fixture geometry and reviewed placements retained.",
+        "Missing coverage, ambiguous height, excessive grade/relief or local triangle budget require review.",
+        "Existing city_iterate street-props path uses this qualification; automatic pipeline placement remains review-required."
+      ]
+    },
     "static_finish_state_expansion_v1": {
       "owner": "tools/map_finish_preservation.py",
       "status": "available_with_review_limits",

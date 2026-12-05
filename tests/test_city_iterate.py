@@ -90,6 +90,29 @@ class IterationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "double-width tree"):
                 promote(candidate, path, True, root)
 
+    def test_fixture_report_requires_native_support_gate_before_promotion(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = copy_package(ROOT / "examples/demo_city/city.json", root / "cities/source")
+            select(source, root)
+            candidate = copy_package(source, root / "cities/candidate")
+            city = read_json(candidate)
+            run = dict(source_selection="res://cities/source/city.json", source_city_sha256=digest(source))
+            write_json(candidate.parent / "iteration/report.json", run)
+            write_json(candidate.parent / "fixture_report.json", dict(placements=[]))
+            for relative in ("iteration/report.json", "fixture_report.json"):
+                city["files"][relative] = digest(candidate.parent / relative)
+            city.update(iteration="iteration/report.json", lamp_props="fixture_report.json")
+            write_json(candidate, city)
+            receipt = dict(kind="CITY_ITERATION_VERIFICATION", candidate_sha256=digest(candidate),
+                           source_city_sha256=digest(source), runtime_sha256=runtime_state(root), passed=True,
+                           checks=[dict(check=name, passed=True) for name in ("import", "drive", "baseline", "candidate")])
+            path = root / "work/receipt.json"
+            write_json(path, receipt)
+            with self.assertRaisesRegex(ValueError, "fixture support"):
+                promote(candidate, path, True, root)
+            self.assertEqual(read_json(root / "city.local.json")["city"], "res://cities/source/city.json")
+
 
 if __name__ == "__main__":
     unittest.main()

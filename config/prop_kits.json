@@ -51,6 +51,13 @@
     "limits": "Known embedded shared-kit meshes only, no authored textures/UVs, no added collision, species inference or placement."
   },
   "record_contract": {
+    "support_qualification": {
+      "owner": "tools/placement_surfaces.py",
+      "profile": "config/placement_support.json",
+      "version": 1,
+      "consumer": "tools/city_lamp_props.py",
+      "scope": "New explicit street-fixture placements on exported paving only. Whole-base coverage, exact clipped relief/grade and overlapping-height checks; publishes local support fingerprint and limits. Reviewed placements remain unchanged. Missing paving is review-required; no automatic DEM-to-sidewalk adapter or foundation engineering."
+    },
     "required_for_new_placements": ["stable source/anchor identity", "inferred or mapped basis", "full conservative footprint/envelope", "support surface/elevation", "kit/profile version"],
     "note": "Older adapters do not yet emit every field. New adapters must adopt this contract; do not claim old placements are expansion-stable."
   }
