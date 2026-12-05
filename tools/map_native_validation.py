@@ -12,9 +12,10 @@ from tools.map_drive_routes import seam_routes
 from tools.reconstruct import ROOT, read_json
 
 SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
-           "godot_city_elevation_capture.gd", "godot_generator_drive.gd")
+           "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/terrain_elevation.py", "tools/map_generator.py", "tools/city_package.py",
+                  "tools/map_reviewed_preservation.py", "tools/city_elevation.py",
                   "config/map_generator.json", "config/terrain.json")
 
 
@@ -49,19 +50,40 @@ def preservation(parent, candidate):
     for key in ("spawn", "spawn_yaw", "georeference", "config"):
         if before[key] != after[key]:
             raise ValueError("Inherited map frame changed: "+key)
+    for key in ("visual_overrides", "visual_layers"):
+        if old.get(key, []) != city.get(key, []):
+            raise ValueError("Inherited reviewed descriptors changed: "+key)
+    if old.get("visual_overrides") or old.get("visual_layers"):
+        from tools.map_reviewed_preservation import inventory
+        if report.get("reviewed_preservation") != inventory(parent, old, before):
+            raise ValueError("Reviewed preservation inventory is missing or changed.")
+    if old.get("scenery_finish"):
+        prior = read_json(asset_path(parent, old["scenery_finish"]))["assignments"]
+        current = read_json(asset_path(candidate, city["scenery_finish"]))["assignments"]
+        for row in prior:
+            expected = dict(row, scene=city["scene"]) if row["scope"] == "base" else row
+            if expected not in current:
+                raise ValueError("Inherited scenery material choice changed.")
     a, b = [read_json(asset_path(path, data["scene"])) for path, data in ((parent, old), (candidate, city))]
     for key in ("nodes", "meshes", "materials", "accessors", "bufferViews", "buffers"):
         if b.get(key, [])[:len(a.get(key, []))] != a.get(key, []):
             raise ValueError("Inherited glTF prefix changed: "+key)
 
 
-def camera_plan(data):
+def camera_plan(data, reviewed=()):
     center, size = data["ground"]["center"], data["ground"]["size"]
     extent = max(size[0], size[2], 40)
-    return [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
-                 target=center, fov=65),
-            dict(name="spawn", position=[data["spawn"][0]+15, data["spawn"][1]+12, data["spawn"][2]+18],
-                 target=data["spawn"], fov=65)]
+    views = [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
+                  target=center, fov=65),
+             dict(name="spawn", position=[data["spawn"][0]+15, data["spawn"][1]+12, data["spawn"][2]+18],
+                  target=data["spawn"], fov=65)]
+    for item in sorted(reviewed, key=lambda r: r["id"])[:4]:
+        low, high = item["bounds_min"], item["bounds_max"]
+        target = [(a+b)/2 for a, b in zip(low, high)]
+        span = max(3, *(b-a for a, b in zip(low, high)))
+        views.append(dict(name="reviewed_"+item["id"].replace("/", "_"), target=target, fov=60,
+                          position=[target[0]+span*1.3, target[1]+span*.7, target[2]+span*1.2]))
+    return views
 
 
 def verify(candidate, godot, output, parent=None, root=ROOT):
@@ -145,6 +167,18 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if len(reports) != 1 or reports[0].get("passed") is not True:
             raise ValueError("Missing or failed native integration report.")
         receipt["integration"] = reports[0]
+        if parent:
+            old_city = validate(parent)
+            if old_city["visual_overrides"] or old_city.get("visual_layers"):
+                run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
+                                         "res://tests/godot_generator_preservation.gd", "--",
+                                         "res://cities/parent/city.json", uri, str(output / "inherited_visuals.json")])
+                visuals = read_json(output / "inherited_visuals.json")
+                receipt["inherited_visuals"] = visuals
+                count = len(old_city["visual_overrides"])+len(old_city.get("visual_layers", []))
+                if (visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or visuals.get("passed") is not True or
+                        visuals.get("reviewed_instances") != count or not visuals.get("inherited_meshes")):
+                    raise ValueError("Missing/failed native inherited visual preservation evidence.")
         run("drive", ["--headless", "--fixed-fps", "60", "--script", "res://tests/godot_generator_drive.gd",
                       "--", uri, str(output / "drive.json")])
         drive = read_json(output / "drive.json")
@@ -176,7 +210,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                         not 0 <= c["maximum_lateral_error_m"] <= .75 for c in cases)):
                 receipt["status"] = "review_required" if seam.get("status") == "review_required" else "failed"
                 raise ValueError("Native expansion seam drive needs review or failed; inspect seam_drive.json.")
-        views = camera_plan(read_json(asset_path(candidate, city["map"])))
+        reviewed = (read_json(asset_path(candidate, city["expansion"])).get("reviewed_preservation", {})
+                    .get("instances", []) if city.get("expansion") else [])
+        views = camera_plan(read_json(asset_path(candidate, city["map"])), reviewed)
         atomic_json(output / "views.json", views)
         for label, package in ([("baseline", "parent")] if parent else []) + [("candidate", "candidate")]:
             run(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility",
@@ -217,6 +253,10 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     receipt = read_json(receipt_path)
     required = {"bootstrap_import", "import", "integration", "drive", "candidate"} | (
         {"baseline", "seam_drive"} if parent else set())
+    if parent:
+        old = validate(parent)
+        if old["visual_overrides"] or old.get("visual_layers"):
+            required.add("inherited_visuals")
     if (receipt.get("kind") != "MAP_GENERATOR_NATIVE_VERIFICATION" or receipt.get("passed") is not True or
             receipt.get("candidate_sha256") != digest(candidate) or
             receipt.get("candidate_files_sha256") != signature(city["files"]) or

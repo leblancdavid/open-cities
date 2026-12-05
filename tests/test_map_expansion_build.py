@@ -11,10 +11,12 @@ from tests import test_map_expansion_acquisition as fixtures
 BOUNDS = [-.0008, -.0007, .0015, .0015]
 
 
-def fixture(test, extend_roads=True):
+def fixture(test, extend_roads=True, decorate_parent=None):
     case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
     case.setUp()
     test.addCleanup(case.doCleanups)
+    if decorate_parent:
+        decorate_parent(case.parent)
     if extend_roads:
         case.raw["elements"][0]["geometry"][0]["lon"] = BOUNDS[0]
         case.raw["elements"][0]["geometry"][-1]["lon"] = BOUNDS[2]

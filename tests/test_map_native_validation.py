@@ -43,6 +43,11 @@ class NativeValidationTests(unittest.TestCase):
                                         airborne_frames=0, off_road_frames=0, contacts=False, resets=0,
                                         maximum_lateral_error_m=0) for reverse in (False, True)]
             write_json(Path(arguments[1]), report)
+        elif "res://tests/godot_generator_preservation.gd" in command:
+            parent = read_json(Path(cwd) / "cities/parent/city.json")
+            write_json(Path(command[-1]), dict(
+                kind="MAP_GENERATOR_INHERITED_VISUALS", passed=True, inherited_meshes=1,
+                reviewed_instances=len(parent["visual_overrides"])+len(parent.get("visual_layers", []))))
         elif "res://tests/godot_city_elevation_capture.gd" in command:
             output = Path(command[-1])
             output.mkdir()

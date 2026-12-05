@@ -1,6 +1,24 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "static_reviewed_blockout_expansion_v1": {
+      "owner": "tools/map_reviewed_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_instances": 256,
+      "maximum_scene_bytes": 16777216,
+      "maximum_vertices": 500000,
+      "footprint_margin_m": 0.25,
+      "limits": [
+        "Explicit --preserve-reviewed only, on otherwise supported generator-owned at-grade DEM blockouts.",
+        "Static embedded glTF building overrides and scenery layers wholly inside inherited ground.",
+        "Preserves exact asset bytes, descriptors, materials, placements and existing source collision.",
+        "Unknown finish contracts, dynamic controllers, GLB migration and outside-support envelopes require review.",
+        "New geometry reserves whole reviewed envelopes; source conflicts still block.",
+        "Native inherited-render preservation, seam checks and visual review remain required.",
+        "At most four matched reviewed-object cameras supplement the standard frozen captures."
+      ]
+    },
     "verified_handoff_v1": {
       "owner": "tools/map_handoff.py",
       "status": "available_with_review_limits",

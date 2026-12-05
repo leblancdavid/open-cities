@@ -10,15 +10,16 @@ from tools.reconstruct import ROOT, read_json
 CAPABILITY = "resumable_blockout_expansion_v1"
 
 
-def initialize(parent, bbox, job):
+def initialize(parent, bbox, job, preserve_reviewed=False):
     parent, job = Path(parent).resolve(), Path(job).resolve()
     city = validate(parent)
-    assembly.eligible(parent, city, read_json(asset_path(parent, city["map"])))
+    assembly.eligible(parent, city, read_json(asset_path(parent, city["map"])), preserve_reviewed)
     source_job = job / "capture"
     source_job.mkdir()
     capture.initialize(parent, bbox, source_job)
     state = dict(schema_version=1, kind="MAP_GENERATOR_EXPANSION_JOB",
-                 status="awaiting_download", framework_sha256=signature(toolchain()),
+                  status="awaiting_download", framework_sha256=signature(toolchain()),
+                  preserve_reviewed=preserve_reviewed,
                  stages={name: dict(status="pending", attempts=0) for name in ("cache", "assemble")},
                  native_validation="not_run", visual_review="pending", selection_changed=False)
     atomic_json(job / "expansion-job.json", state)
@@ -45,6 +46,8 @@ def load(job):
     if (state.get("schema_version") != 1 or state.get("kind") != "MAP_GENERATOR_EXPANSION_JOB" or
             state.get("framework_sha256") != signature(toolchain())):
         raise ValueError("Expansion job schema/framework changed; start a new revision.")
+    if type(state.get("preserve_reviewed", False)) is not bool:
+        raise ValueError("Expansion reviewed-preservation opt-in must be a boolean.")
     capture.load(job / "capture")
     for record in state["stages"].values():
         if record["status"] == "complete":
@@ -75,7 +78,8 @@ def resume(job, allow_download=False):
                     capture.export(job / "capture", output)
             else:
                 cache = checkpoint(job, state["stages"]["cache"]) / "expansion_cache.json"
-                assembly.build(job / "capture/parent/city.json", cache, output)
+                assembly.build(job / "capture/parent/city.json", cache, output,
+                               preserve_reviewed=state.get("preserve_reviewed", False))
             record.update(status="complete", path=output.relative_to(job).as_posix(), files=tree_hashes(output))
             atomic_json(job / "expansion-job.json", state)
         load(job)

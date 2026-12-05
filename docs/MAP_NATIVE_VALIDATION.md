@@ -50,7 +50,14 @@ package verification does not require its old offline generator to be unchanged.
    A passing ordinary road smoke cannot substitute for missing seam coverage.
 7. Fixed-60-FPS, frozen-clock overview/spawn captures. Expansion baseline and candidate use
    the identical camera plan. Capture existence/PNG integrity is checked; image
-   quality still requires a person to inspect it.
+    quality still requires a person to inspect it.
+
+For explicit static-reviewed expansion, `inherited_visuals` is an additional
+mandatory native gate. It compares actual inherited imported geometry, transforms,
+visibility, material/texture signatures and source building colliders across parent
+and candidate, not just file hashes. Missing/failed evidence cannot be replaced by
+an ordinary integration/drive pass. Up to four deterministic reviewed-object
+close-up cameras supplement the identical parent/candidate frozen views.
 
 Each native process has a 240-second timeout. Runtime snapshots are bounded to
 10,000 files/512 MiB; each package is bounded to 8,192 assets/2 GiB. Drive search
@@ -159,6 +166,20 @@ retained both review-required receipts and its unchanged candidate, and publishe
 no output. Evidence is under `work/verified_handoff_*`; packages remain unselected.
 The combined generator/expansion-job/native/route/handoff regression subsequently
 ran 64 tests: 63 passed, one Windows symlink-privilege skip.
+
+The static reviewed adapter adds 11 passing focused tests. Actual Godot 4.6.3
+preservation evidence retained 17 inherited meshes, two reviewed instances and
+one source building collider, alongside passing ordinary/seam drives and a
+current receipt. Matched frozen building/bench close-ups were inspected. A
+durable reviewed expansion job passed verified export and receipt-required
+installation as well. Local evidence is under `work/reviewed_expansion_native_final_v1/`
+and `work/reviewed_adapter_handoff_v1/`; no selected real map was migrated.
+One later cold import exited with Windows access violation `0xC0000005` without
+an engine error message. Its failed receipt/log were retained and publication
+was blocked; this engine-level failure is not suppressed or treated as approval.
+A subsequent explicit attempt passed without changing the frozen assets and was
+installed with a fresh receipt. The final portable-profile/generator/preservation
+regression passed 27 tests, including archived-resource/external-texture rejection.
 
 This policy does not apply implicitly to `run`, `acquire`, `resume` or capture-only
 cache export. Generate first, then use the explicit verified export when desired.

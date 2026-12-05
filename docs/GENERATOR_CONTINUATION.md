@@ -41,6 +41,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Native resources | Separate bounded glTF/GLB snapshot with hashed local BIN/PNG/JPEG dependencies and unchanged asset bytes | No scripts, native Godot resources, extensions or unknown extras; export/install remains stricter |
 | Expansion seam gate | Stable same-source road-join/terrain-boundary routes with native whole-car support/clearance probes and bidirectional crossing evidence | One eligible straight route only; absent/unsafe/short/curved coverage requires review |
 | Verified handoff | Opt-in final-byte native-verified export/install, retained candidate/parent snapshots, failed attempts and resumable receipt reuse | Defaults remain unreviewed; no visual/rights approval or automatic selection |
+| Static reviewed expansion | Explicit `--preserve-reviewed` for bounded static embedded-glTF building overrides/scenery on otherwise supported DEM blockouts; pinned jobs, envelopes, native render preservation | Not general finished-map migration; controllers, GLB, other finish contracts and outside-support objects still block |
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
 
 Related shared work is also committed: selected-map iteration
@@ -65,7 +66,7 @@ or migrate every finished map.
 
 The explicit native gate, bounded GLB snapshot, initial straight expansion-seam
 gate and opt-in required-verification handoff are implemented. The next bounded
-work is **preservation-aware finished-map expansion**, with broader route
+work is **broadening preservation-aware finished-map expansion**, with broader route
 coverage remaining a separate quality milestone.
 Do not restart the coordinator or build a location-picker UI as the next slice.
 
@@ -91,12 +92,15 @@ Do not restart the coordinator or build a location-picker UI as the next slice.
    `install --require-verification` requires a current receipt and exact expansion
    parent. Defaults remain unreviewed, and visual/rights approval and selection
    stay separate; this is not mandatory unattended promotion.
-4. **Implement a narrow finished-map migration adapter.**
-   Start with synthetic reviewed overrides/layers, then one supported real
-   package. Preserve asset hashes, associations, material choices, collisions,
-   terrain, placements and stable anchors. Handle overlapping source changes
-   explicitly. A larger procedural blockout is not an acceptable replacement
-   for reviewed content.
+4. **Broaden the narrow finished-map preservation adapter.**
+   The first static embedded-glTF override/layer adapter now exists for otherwise
+   eligible generator-owned DEM blockouts, behind explicit `--preserve-reviewed`.
+   It reserves whole envelopes, retains exact assets/descriptors/material choices,
+   source collision and terrain, and requires actual native render-preservation
+   evidence. Next exercise one supported real package when available and broaden
+   explicitly tested finish/choice/controller contracts. GLB migration, custom
+   presentation and out-of-support objects remain blockers. A larger procedural
+   blockout is not a replacement for reviewed content.
 5. **Connect terrain-aware detailing.**
    Inventory support requirements for buildings, sidewalks, vegetation and
    props; add shared adapters with whole-object clearances, contextual budgets
@@ -119,9 +123,11 @@ Do not restart the coordinator or build a location-picker UI as the next slice.
 
 ## Known limits and traps
 
-* The blockout assembler rejects reviewed overrides/layers, unsupported
-  presentation/finish contracts, water/bridges/tunnels, open roofs/carports and
-  constrained-support terrain. It does not migrate the current finished map.
+* Default blockout assembly rejects reviewed overrides/layers. The explicit static
+  adapter accepts only its bounded contract. Unsupported presentation/finish
+  contracts, controllers, water/bridges/tunnels, open roofs/carports, GLB migration
+  and constrained-support terrain still block. No private finished map was
+  migrated in this checkout.
 * Existing untextured parent surfaces can meet newly finished geometry at a
   visible material boundary. Preservation takes precedence over silent retrofit.
 * `--replan` belongs to the lower-level cache assembler. It rechecks the same
@@ -206,6 +212,25 @@ These are historical results, **not a substitute for checking a changed HEAD**:
 * Latest combined generator/expansion-job/native/route/handoff regression:
   64 tests run, 63 passed, one Windows symlink-privilege skip. This focused run
   checks the stable verified-handoff tree; it is not a completed full-suite result.
+* Static reviewed preservation: 11 focused tests passed, covering budgets,
+  unsupported formats/transforms/controllers, explicit associations, whole-object
+  acquisition-buffer conflicts, source-change refusal, pinned job pause/resume,
+  repeated expansion with reordered sources, asset/material/collision preservation,
+  new-area redistribution approval reset and missing native proof rejection.
+  Actual Godot 4.6.3 verification retained 17 inherited meshes, two reviewed
+  instances and one source building collider; ordinary/seam driving passed.
+  The final receipt freshness check passed. Matched frozen close-ups of the
+  reviewed building and shared-kit bench were inspected; their geometry/materials
+  remain unchanged while background terrain expands. A durable reviewed expansion
+  job also passed required-verification export and receipt-required installation.
+  All previews remain unselected; broad finished-map support is not implied.
+  A later cold-import attempt exited `0xC0000005`; its failed receipt remains
+  under the handoff attempts and did not publish an output. Do not strip assets
+  or suppress nonzero engine exits to work around this unresolved engine warning.
+  A subsequent explicit attempt passed with the same frozen asset bytes, and
+  receipt-required installation passed again. Final portable-profile regression:
+  27 tests passed (reviewed preservation, generator transfer and the earlier
+  stale-preflight case). Full-suite validation of this final tree is separate.
 
 Recent implementation checks used invented/mocked provider fixtures; they do
 not establish live geographic coverage or redistribution rights. Existing source
@@ -271,6 +296,7 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 | Expansion assembly/coordinator | `tools/map_expansion_build.py`, `tools/map_expansion_job.py` |
 | Native gates/resources/routes | `tools/map_native_validation.py`, `tools/map_native_resources.py`, `tools/map_drive_routes.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py`, `tests/test_map_drive_routes.py`, `tests/export_native_glb_fixture.py` |
 | Required-verification handoff | `tools/map_handoff.py`, `tools/map_generator.py`, `tests/test_map_handoff.py` |
+| Static reviewed preservation | `tools/map_reviewed_preservation.py`, `tests/test_map_reviewed_preservation.py`, `tests/export_reviewed_expansion_fixture.py`, `tests/godot_generator_preservation.gd` |
 | Capability limits | `config/map_generator.json` |
 | Synthetic expansion fixtures | `tests/export_expansion_build_fixture.py`, `tests/export_expansion_job_fixture.py`, `tests/godot_expansion_build_smoke.gd` |
 | Selected-map iteration | `tools/city_iterate.py`, `docs/MAP_ITERATION.md` |
@@ -287,3 +313,4 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
    all then-outstanding tracked/untracked work committed and pushed.
 * `1378f62`: bounded GLB/native dependencies, bidirectional expansion-seam gates
   and fixed-rate captures. Verified-handoff policy is the subsequent work slice.
+* `37ad174`: resumable opt-in native-verified final export/install handoff.

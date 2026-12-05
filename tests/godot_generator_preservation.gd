@@ -1,0 +1,133 @@
+extends SceneTree
+## Compare actual inherited render instances and building collision, not file names.
+
+var failures: Array[String] = []
+var texture_cache := {}
+
+
+func _initialize() -> void:
+	call_deferred("run")
+
+
+func freeze(node: Node) -> void:
+	if node.has_method("update_time"):
+		node.update_time(0)
+	node.set_process(false)
+	node.set_physics_process(false)
+	for child in node.get_children():
+		freeze(child)
+
+
+func material_value(value: Variant) -> Variant:
+	if value is Texture2D:
+		var key: int = value.get_instance_id()
+		if not texture_cache.has(key):
+			var image: Image = value.get_image()
+			if image == null:
+				failures.append("Cannot inspect inherited texture pixels.")
+				return null
+			texture_cache[key] = [image.get_size(), image.get_format(), hash(image.get_data())]
+		return texture_cache[key]
+	if value is Resource:
+		failures.append("Unsupported inherited material resource: "+value.get_class())
+		return null
+	return value
+
+
+func material_signature(material: Material) -> Array:
+	if material == null:
+		return []
+	var result: Array = [material.get_class(), material.resource_name]
+	if material is ShaderMaterial:
+		result.append(material.shader.code.sha256_text())
+		for uniform: Dictionary in material.shader.get_shader_uniform_list():
+			if int(uniform.type) != TYPE_NIL:
+				result.append([uniform.name, material_value(material.get_shader_parameter(uniform.name))])
+	elif material is StandardMaterial3D:
+		for property: String in ["albedo_color", "metallic", "roughness", "transparency", "cull_mode",
+				"shading_mode", "vertex_color_use_as_albedo", "emission_enabled", "emission",
+				"emission_energy_multiplier", "uv1_scale", "uv1_offset", "normal_enabled", "normal_scale",
+				"albedo_texture", "metallic_texture", "roughness_texture", "normal_texture", "emission_texture"]:
+			result.append([property, material_value(material.get(property))])
+	else:
+		failures.append("Unsupported inherited material class: "+material.get_class())
+	return result
+
+
+func meshes(model: Node3D, prefix: String, result: Dictionary) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var surfaces := []
+		for index in range(mesh.mesh.get_surface_count()):
+			surfaces.append([hash(mesh.mesh.surface_get_arrays(index)), material_signature(mesh.get_active_material(index))])
+		var key := prefix+"/"+str(model.get_path_to(mesh))
+		if result.has(key):
+			failures.append("Ambiguous inherited render instance: "+key)
+		result[key] = [mesh.global_transform, mesh.visible, mesh.get_aabb(), surfaces]
+
+
+func inspect_world(world: Node3D) -> Dictionary:
+	texture_cache.clear()
+	var result := {"render": {}, "buildings": {}, "reviewed_instances": 0}
+	meshes(world.imported, "base", result.render)
+	for index in range(world.replacements.size()):
+		meshes(world.replacements[index], "override/"+str(index), result.render)
+	for index in range(world.detail_layers.size()):
+		meshes(world.detail_layers[index], "layer/"+str(index), result.render)
+	result.reviewed_instances = world.replacements.size()+world.detail_layers.size()
+	for model: Node3D in world.replacements+world.detail_layers:
+		if not model.find_children("*", "CollisionObject3D", true, false).is_empty():
+			failures.append("Inherited visual asset introduced collision.")
+	for row: Dictionary in world.map_data.buildings:
+		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
+		if body == null:
+			failures.append("Inherited building body missing: "+str(row.id))
+			continue
+		var shapes := []
+		for child in body.get_children():
+			if child is CollisionShape3D:
+				if not child.shape is ConvexPolygonShape3D:
+					failures.append("Unsupported inherited building collider.")
+					continue
+				shapes.append([child.transform, child.disabled, child.shape.points])
+		result.buildings[row.id] = [body.transform, body.collision_layer, body.collision_mask, shapes]
+	return result
+
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 3:
+		quit(1)
+		return
+	var snapshots: Array = []
+	for uri: String in [args[0], args[1]]:
+		var world: Node3D = load("res://game/main.tscn").instantiate()
+		world.city_manifest_path = uri
+		root.add_child(world)
+		await physics_frame
+		await physics_frame
+		if world.car == null or not world.integration_ready:
+			quit(1)
+			return
+		world.car.automated = true
+		freeze(world)
+		snapshots.append(inspect_world(world))
+		world.queue_free()
+		await process_frame
+		await physics_frame
+	for group: String in ["render", "buildings"]:
+		for key: String in snapshots[0][group]:
+			if not snapshots[1][group].has(key) or snapshots[0][group][key] != snapshots[1][group][key]:
+				failures.append("Inherited "+group+" changed: "+key)
+	if snapshots[0].reviewed_instances != snapshots[1].reviewed_instances:
+		failures.append("Reviewed instance count changed.")
+	var report := {"kind": "MAP_GENERATOR_INHERITED_VISUALS", "passed": failures.is_empty(),
+		"failures": failures, "inherited_meshes": snapshots[0].render.size(),
+		"inherited_building_colliders": snapshots[0].buildings.size(),
+		"reviewed_instances": snapshots[0].reviewed_instances}
+	var output := FileAccess.open(args[2], FileAccess.WRITE)
+	if output == null:
+		quit(1)
+		return
+	output.store_string(JSON.stringify(report, "  ")+"\n")
+	print("GENERATOR_PRESERVATION: ", JSON.stringify(report))
+	quit(0 if failures.is_empty() else 1)

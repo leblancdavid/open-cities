@@ -29,6 +29,8 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
   OSM/DEM capture, resumable source-cache export and `validate-expansion-cache`.
 * Offline `assemble-expansion` for supported generator-owned at-grade blockouts:
   additive base geometry, immutable inherited assets/collision and repeat expansion.
+  Explicit `--preserve-reviewed` additionally supports bounded static embedded-glTF
+  building overrides/scenery layers; other finished-map contracts still require review.
 * Resumable `expand` jobs coordinate capture, cache export and limited assembly;
   `resume`, `status` and `export` support the same job directory.
 * `export --job ... --output ...` performs handoff only, without generation-stage execution.
@@ -41,7 +43,7 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
   and stale-receipt detection. No automatic selection or visual approval.
 
 **Not implemented:** location picker, AI/imagery,
-terrain-aware detailing, props/density generation, finished-map expansion migration,
+terrain-aware detailing, props/density generation, general finished-map expansion migration,
 mandatory native gates during generation, automatic verified export, or promotion.
 No paid inference or rights approvals occur here.
 
@@ -239,7 +241,8 @@ without rebuilding or replacing existing geometry.
 
 Expansion preflight and parent-aware source acquisition are now available.
 Limited at-grade blockout assembly and its resumable coordinator are available.
-Next, broaden tested migration and add terrain-aware detail adapters.
+Next, broaden migration beyond the narrow static reviewed-asset adapter and add
+terrain-aware detail adapters.
 Explicit native smoke gates and opt-in required-verification handoff are available.
 Broaden resource/route coverage and preservation-aware migration before considering
 unattended promotion.

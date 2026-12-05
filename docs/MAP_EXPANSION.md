@@ -9,8 +9,11 @@ The capability `parent_preservation_preflight_v1` is registered in
 `config/map_generator.json` with automatic expansion/selection disabled.
 The separate `parent_aware_acquisition_v1` capability captures inherited sources
 for review. `additive_at_grade_blockout_v1` can now assemble a **limited,
-generator-owned DEM blockout** into a larger candidate. Finished/reviewed map
-migration remains unsupported.
+generator-owned DEM blockout** into a larger candidate. An explicit
+`--preserve-reviewed` extension now preserves bounded static building overrides
+and scenery layers on an otherwise supported blockout. General finished-map
+migration (presentation, pipeline/placement contracts, dynamic controllers and
+other terrain/resource types) remains unsupported.
 
 ## Plan against a parent
 
@@ -39,11 +42,11 @@ rebuild**. `status: blocked` includes actionable reasons, such as missing state,
 reviewed-layer migration or source changes. `review_required` remains true and
 `automatic_expansion_build` remains false in both cases.
 
-With a finished map, a reviewed-layer migration blocker is expected: we have
-not implemented the package/geometry assembler that can retain those layers and
-their collision/support constraints while adding a new area. The plan inventories
-what that assembler must preserve rather than pretending that choice state
-alone contains the original assets.
+With reviewed content, the preflight still records a reviewed-layer migration
+blocker. This is not blanket assembly permission: the narrow adapter can accept
+that **one** blocker only after checking its complete static preservation
+contract with explicit `--preserve-reviewed`. Every other source/support blocker
+still stops assembly. Choice state alone is not an asset database.
 
 ## Check a cached larger-area acquisition
 
@@ -264,6 +267,11 @@ For a negative terrain-expansion fixture with no new road continuation:
   --suffix no_road_seam --no-road-continuation
 ```
 
+For a supported parent with static reviewed content, add `--preserve-reviewed`
+to the initial `expand` command. The boolean is pinned in the job journal and
+reused by `resume`; it is not inferred from a building name or supplied anew on
+each stage. Unsupported reviewed parents still stop before downloads.
+
 It should load and pass ordinary inherited-road driving, but explicit expansion
 verification must return review-required rather than claiming seam coverage.
 
@@ -279,6 +287,10 @@ cache from that exact revision:
   --output cities\my_area_expanded
 ```
 
+The lower-level command also accepts `--preserve-reviewed` explicitly. Default
+assembly continues to reject reviewed overrides/layers rather than silently
+opting into migration.
+
 Assembly is offline. It publishes a new, ordinary data-only city package, never
 an in-place edit. Interrupted/failed attempts leave no partially published city;
 rerunning against the same inputs produces byte-identical output on the same
@@ -287,9 +299,9 @@ individual geometry substeps.
 
 ### Supported scope and preservation
 
-* The parent must be a generator-owned DEM blockout, with no authored overrides,
-  decorative layers, custom presentation or unsupported runtime/finish contracts.
-  Verified prior expansions of this same type are supported.
+* The parent must be a generator-owned DEM blockout, with no custom presentation
+  or unsupported runtime/finish contracts. Authored overrides/layers require the
+  explicit narrow adapter below. Verified prior expansions are supported.
 * No water, bridges, tunnels, open roofs/carports, constrained inherited terrain, excessive road
   grades or unsupported new building footprints are automatically assembled.
 * Parent hashed assets remain byte-identical in the new package. A combined
@@ -338,6 +350,68 @@ Preserving a clean/untextured parent while finishing new surfaces can leave a
 visible material boundary. This first path prioritizes preservation; a consistent
 whole-map finish needs an explicit reviewed retrofit, not a silent material
 change. New geometry remains a procedural geographic blockout.
+
+### Narrow static reviewed preservation
+
+`static_reviewed_blockout_expansion_v1` in `config/map_generator.json` is owned by
+`tools/map_reviewed_preservation.py`. It is not a general finished-map adapter.
+Its first supported scope is:
+
+* Otherwise eligible generator-owned at-grade DEM packages, including repeated
+  expansions. Existing base geometry/collision/support stay unchanged.
+* Fully embedded `.gltf` visual-only assets with one flat, static, translation-only
+  scene. GLB migration, animation/skins, collision/navigation import hints and
+  unknown descriptor/controller fields require a dedicated adapter. Signal and
+  foliage controllers are deliberately not stripped or silently accepted.
+  External texture/buffer dependencies also require review here: the native
+  snapshot profile is broader than the strict portable export/install profile,
+  and passing its inspection alone must not imply handoff support.
+  Eligibility reuses `tools.map_generator.transfer_profile` for the complete
+  manifest inventory, including archived assets; unsupported files are not stripped.
+* Building overrides explicitly associated by inherited `building_id`, selecting
+  only existing exporter-owned meshes of that building. Street/ground overrides
+  and guessed nearest-building associations remain unsupported.
+* Whole-object 3D bounds and conservative 2D envelopes **inside inherited ground**,
+  with a 0.25 m footprint margin. New paving/buildings must also clear those
+  envelopes by the existing 3 m clearance, including inside acquisition buffers.
+  Out-of-support assets and conflicts block, not move, shrink or drop content.
+* At most 256 instances, 500,000 cumulative instance vertices and 16 MiB per
+  reviewed scene, within the native data-only resource/package budgets.
+
+The expansion report's `reviewed_preservation` subrecord identifies this explicit
+extension to the default blockout capability. It freezes descriptor/material
+signatures, asset hashes, stable instance IDs, whole-object bounds and placement/
+collision ownership. Asset bytes, associations, transforms, material selections
+and prior source collision are retained. The whole-scene material audit preserves
+old assignments and audits new geometry; detail coverage is refreshed. Previous
+redistribution approval cannot approve newly added geography, so the new
+candidate's package-wide approval is false; inherited evidence/assets remain intact.
+
+Native verification additionally requires `inherited_visuals`: actual imported
+parent/candidate vertex arrays, transforms, visibility, materials/textures and
+building colliders are compared. Standard frozen cameras are supplemented by up
+to four stable close-up cameras from recorded reviewed bounds, identical between
+parent/candidate. Ordinary integration, seam driving and human visual review
+remain separate gates. No gameplay generation or automatic selection is added.
+
+Synthetic fixture using the shared source-building and street-furniture kit:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_reviewed_expansion_fixture --suffix my_review
+.\.venv\Scripts\python.exe -m tools.map_generator verify `
+  --package cities\reviewed_expansion_candidate_my_review\city.json `
+  --parent cities\reviewed_expansion_parent_my_review\city.json `
+  --godot $Godot --output work\reviewed_expansion_check_my_review
+
+# Durable resumable expansion-job fixture, for verified export/handoff checks:
+.\.venv\Scripts\python.exe -m tests.export_expansion_job_fixture `
+  --suffix reviewed_job --reviewed
+```
+
+These are invented, mocked-provider inputs, not real reconstruction or geographic
+coverage. This checkout has no local selection or private finished-map assets, so
+no selected-map migration is claimed. `tools.city_iterate` is still the selected
+finish workflow; this is a separate offline expansion adapter, not its replacement.
 
 ### Native fixture
 

@@ -36,8 +36,9 @@ def policy():
     return result
 
 
-def eligible(parent, city, data):
-    if city["visual_overrides"]:
+def eligible(parent, city, data, preserve_reviewed=False):
+    reviewed = bool(city["visual_overrides"] or city.get("visual_layers"))
+    if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
     if set(city) - ALLOWED:
         raise ValueError("Unsupported parent finish/runtime contracts require migration: " +
@@ -50,7 +51,7 @@ def eligible(parent, city, data):
     if (data.get("water") or data.get("bridge_rails") or
             data["terrain"].get("capability") != settings()["capability"]):
         raise ValueError("Water/bridge/constrained-support expansion needs a dedicated adapter.")
-    if city.get("visual_layers"):
+    if city.get("visual_layers") and not preserve_reviewed:
         raise ValueError("Authored/additive layers require a tested migration adapter.")
     if city.get("expansion"):
         record = read_json(asset_path(parent, city["expansion"]))
@@ -61,6 +62,10 @@ def eligible(parent, city, data):
             raise ValueError("Unsupported parent road/grade requires review.")
     if any(classify(row.get("properties", {}))[0] == "roof_only" for row in data["buildings"]):
         raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
+    if reviewed:
+        from tools.map_reviewed_preservation import inventory
+        return inventory(parent, city, data)
+    return None
 
 
 def ground_box(data):
@@ -150,12 +155,12 @@ def merge_scene(parent, added, prefix):
     return result
 
 
-def prepare(parent, cache, replan=False):
+def prepare(parent, cache, replan=False, preserve_reviewed=False):
     parent, cache = Path(parent).resolve(), Path(cache).resolve()
     limits = policy()
     city = validate(parent)
     data = read_json(asset_path(parent, city["map"]))
-    eligible(parent, city, data)
+    reviewed = eligible(parent, city, data, preserve_reviewed)
     metadata = validate_cache(cache)
     root = cache.parent
     if metadata["parent_manifest_sha256"] != digest(parent):
@@ -163,9 +168,13 @@ def prepare(parent, cache, replan=False):
     report = preflight.plan(parent, metadata["bbox"], root / "layout.geojson", root / "manifest.json")
     if not replan:
         preflight.check(read_json(root / "preflight.json"), parent, root / "layout.geojson", root / "manifest.json")
-    if report["status"] != "planned":
+    accepted = {"reviewed_layer_migration_required"} if reviewed else set()
+    blocking = [row for row in report["blockers"] if row["code"] not in accepted]
+    if blocking:
         raise ValueError("Expansion source/terrain review is blocked: " +
-                         ", ".join(sorted({row["code"] for row in report["blockers"]})))
+                         ", ".join(sorted({row["code"] for row in blocking})))
+    if reviewed:
+        report["reviewed_preservation"] = reviewed
     source = read_json(root / "layout.geojson")
     manifest = read_json(root / "manifest.json")
     for feature in source["features"]:
@@ -225,6 +234,9 @@ def prepare(parent, cache, replan=False):
     if roads and union_faces(roads).intersection(buildings).area > tolerance*tolerance:
         raise ValueError("New paving conflicts with inherited building collision.")
     tails = road_tails(data["roads"], generated["roads"], field, tolerance)
+    if reviewed:
+        from tools.map_reviewed_preservation import check_additions
+        check_additions(reviewed, roads, new_buildings, limits["minimum_building_clearance_m"])
     if any(row.get("maximum_grade", 0) > limits["maximum_road_grade"] for row in tails):
         raise ValueError("New road grade requires engineering review.")
     prefixes = tuple(re.sub(r"[^A-Za-z0-9_]", "_", row["id"])+"_inferred_" for row in new_buildings)
@@ -260,13 +272,13 @@ def prepare(parent, cache, replan=False):
         added_ground_faces=len(ground), added_road_faces=len(roads), added_triangles=triangle_count)
 
 
-def build(parent, cache, output, replan=False):
+def build(parent, cache, output, replan=False, preserve_reviewed=False):
     parent, cache, output = map(lambda path: Path(path).resolve(), (parent, cache, output))
     if (output.exists() or output.is_relative_to(parent.parent) or parent.parent.is_relative_to(output) or
             output.is_relative_to(cache.parent) or cache.parent.is_relative_to(output)):
         raise ValueError("Choose a new output separate from the parent and source cache.")
     parent_hash, cache_hash = digest(parent), digest(cache)
-    city, old_data, metadata, report, data, surfaces, counts = prepare(parent, cache, replan)
+    city, old_data, metadata, report, data, surfaces, counts = prepare(parent, cache, replan, preserve_reviewed)
     key = signature(dict(parent=parent_hash, cache=cache_hash, framework=signature(toolchain())))[:16]
     prefix = "expansions/" + key
     if any(path.startswith(prefix + "/") for path in city["files"]):
@@ -314,8 +326,12 @@ def build(parent, cache, output, replan=False):
                       inherited_collision_prefixes_preserved=True, inherited_assets_preserved=True,
                       native_validation="not_run", visual_review="pending", selection_changed=False,
                       review_required=True, limitations=policy()["limits"])
+        if report.get("reviewed_preservation"):
+            record["reviewed_preservation"] = report["reviewed_preservation"]
+            record["accepted_preflight_blockers"] = ["reviewed_layer_migration_required"]
         atomic_json(folder / "report.json", record)
         result = copy.deepcopy(city)
+        result["redistribution_approved"] = False  # Parent approval cannot approve newly added geography.
         result.update(map=prefix+"/map.json", scene=scene, attribution=prefix+"/ATTRIBUTION.md",
                       expansion=prefix+"/report.json",
                       generation_sources=dict(layout=prefix+"/sources/layout.geojson", manifest=prefix+"/sources/manifest.json"))

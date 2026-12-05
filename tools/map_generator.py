@@ -328,24 +328,21 @@ def acquire_expansion(parent, bbox, job, allow_download=False):
     return resume(job, allow_download=allow_download)
 
 
-def expand(parent, bbox, job, allow_download=False):
+def expand(parent, bbox, job, allow_download=False, preserve_reviewed=False):
     parent, job = Path(parent).resolve(), Path(job).resolve()
     if job.is_relative_to(parent.parent) or parent.is_relative_to(job):
         raise ValueError("Expansion jobs must stay separate from the immutable parent package.")
     job.mkdir(parents=True, exist_ok=False)
     from tools.map_expansion_job import initialize
     with exclusive(job):
-        initialize(parent, bbox, job)
+        initialize(parent, bbox, job, preserve_reviewed)
     return resume(job, allow_download)
 
 
-def copy_package(manifest, output, receipt=None, *, before_publish=None):
-    """Atomic directory handoff for this slice's strict, embedded-glTF profile."""
-    manifest, output = Path(manifest).resolve(), Path(output).resolve()
+def transfer_profile(manifest):
+    """Validate the complete portable resource inventory without copying it."""
+    manifest = Path(manifest)
     city = validate(manifest)
-    if (output.exists() or output == manifest.parent or
-            output.is_relative_to(manifest.parent) or manifest.parent.is_relative_to(output)):
-        raise ValueError("Package destination must be new and separate from its source.")
     allowed = {".json", ".geojson", ".gltf", ".md", ".txt", ".png", ".svg"}
     for relative in city["files"]:
         path = asset_path(manifest, relative)
@@ -374,6 +371,16 @@ def copy_package(manifest, output, receipt=None, *, before_publish=None):
                     entry.get("uri") and not entry["uri"].startswith("data:")
                     for entry in gltf.get("buffers", []) + gltf.get("images", [])):
                 raise ValueError("Import requires embedded glTF with only known extras/extensions policy.")
+    return city
+
+
+def copy_package(manifest, output, receipt=None, *, before_publish=None):
+    """Atomic directory handoff for this slice's strict, embedded-glTF profile."""
+    manifest, output = Path(manifest).resolve(), Path(output).resolve()
+    city = transfer_profile(manifest)
+    if (output.exists() or output == manifest.parent or
+            output.is_relative_to(manifest.parent) or manifest.parent.is_relative_to(output)):
+        raise ValueError("Package destination must be new and separate from its source.")
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".map-transfer-", dir=output.parent))
     try:
@@ -472,6 +479,8 @@ def main():
     workflow.add_argument("--job", type=Path, required=True)
     workflow.add_argument("--output", type=Path, required=True)
     workflow.add_argument("--allow-download", action="store_true")
+    workflow.add_argument("--preserve-reviewed", action="store_true",
+                          help="Explicit narrow static reviewed-asset preservation; unsupported finish contracts still block")
     again = commands.add_parser("resume")
     again.add_argument("--job", type=Path, required=True)
     again.add_argument("--output", type=Path, required=True)
@@ -513,7 +522,8 @@ def main():
     assemble.add_argument("--cache", type=Path, required=True)
     assemble.add_argument("--output", type=Path, required=True)
     assemble.add_argument("--replan", action="store_true",
-                          help="Explicitly re-evaluate frozen source evidence under the current generator revision")
+                           help="Explicitly re-evaluate frozen source evidence under the current generator revision")
+    assemble.add_argument("--preserve-reviewed", action="store_true")
     for command in ("plan-expansion", "check-expansion"):
         expand_parser = commands.add_parser(command)
         expand_parser.add_argument("--parent", type=Path, required=True)
@@ -529,7 +539,7 @@ def main():
     try:
         if args.command == "assemble-expansion":
             from tools.map_expansion_build import build
-            result = build(args.parent, args.cache, args.output, args.replan)
+            result = build(args.parent, args.cache, args.output, args.replan, args.preserve_reviewed)
             print("Expanded blockout candidate; native/visual review pending:", result["counts"], args.output)
         elif args.command == "validate-expansion-cache":
             from tools.map_expansion_acquisition import validate_cache
@@ -608,7 +618,11 @@ def main():
                 from tools.map_expansion_acquisition import destination
                 destination(args.output, args.job, args.parent.resolve().parent)
                 operation = expand if args.command == "expand" else acquire_expansion
-                operation(args.parent, args.bbox, args.job, allow_download=args.allow_download)
+                if args.command == "expand":
+                    operation(args.parent, args.bbox, args.job, allow_download=args.allow_download,
+                              preserve_reviewed=args.preserve_reviewed)
+                else:
+                    operation(args.parent, args.bbox, args.job, allow_download=args.allow_download)
             else:
                 if (args.job / "expansion-job.json").exists():
                     from tools.map_expansion_job import destination
