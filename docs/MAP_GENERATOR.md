@@ -26,6 +26,9 @@ desktop application**. The game does not invoke it.
   OSM/DEM capture, resumable source-cache export and `validate-expansion-cache`.
 * Offline `assemble-expansion` for supported generator-owned at-grade blockouts:
   additive base geometry, immutable inherited assets/collision and repeat expansion.
+* Resumable `expand` jobs coordinate capture, cache export and limited assembly;
+  `resume`, `status` and `export` support the same job directory.
+* `export --job ... --output ...` performs handoff only, without stage execution.
 
 **Not implemented:** location picker, AI/imagery,
 terrain-aware detailing, props/density generation, finished-map expansion migration, automatic native
@@ -213,8 +216,8 @@ without rebuilding or replacing existing geometry.
 ## Next increment
 
 Expansion preflight and parent-aware source acquisition are now available.
-Limited at-grade blockout assembly is available. Next, broaden tested migration,
-integrate the expansion job stages and add terrain-aware detail adapters.
+Limited at-grade blockout assembly and its resumable coordinator are available.
+Next, broaden tested migration and add terrain-aware detail adapters.
 Add generic native quality gates before unattended promotion. Do not add AI or
 a location-picker UI until the job, portable handoff and preservation behavior
 are established.

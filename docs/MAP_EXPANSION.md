@@ -205,6 +205,52 @@ Editor-generated import sidecars are not source evidence and will fail a closed
 cache inventory check. When extracting a cache from an installed package, copy
 only its cache-manifest-listed files, not engine sidecars.
 
+## One resumable expansion job
+
+For an eligible generator-owned DEM blockout, `expand` coordinates parent
+snapshot/acquisition, source-cache export and additive assembly:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator expand `
+  --parent cities\my_area\city.json --bbox WEST SOUTH EAST NORTH `
+  --job work\my_expansion_job --output cities\my_area_expanded --allow-download
+
+# Resume with download permission only if acquisition still needs it:
+.\.venv\Scripts\python.exe -m tools.map_generator resume `
+  --job work\my_expansion_job --output cities\my_area_expanded --allow-download
+```
+
+The first command without `--allow-download` freezes inputs and pauses before
+network access. Unsupported finished parents are rejected before copying or
+downloading. Failed initialization needs a fresh job path; a valid initialized
+job can resume after provider errors, interruption or assembly failure.
+
+`expansion-job.json` checkpoints cache export and assembly independently. Each
+attempt writes to a fresh private folder. Interrupted geometry restarts as a
+whole; completed stages are hash-checked and reused. Unrecorded/partial attempts
+remain for diagnosis and are never adopted as completed output. The capture
+subjob retains its own OSM/DEM checkpoints. Mutated outputs, changed frozen
+parents and changed framework fingerprints block resume/export.
+
+`status --job ...` checks the journal; `export --job ... --output ...` copies
+the completed candidate to a fresh destination without acquisition or rebuilding.
+No automatic `--replan` is used by this job; framework changes require a new job
+revision. The lower-level cache assembler still offers explicit replanning.
+
+Native verification, fixed-camera review and selection are **not** job stages
+yet. `candidate_ready` is not visual approval, reconstruction completeness or
+permission to replace the selected map. Nothing runs inside gameplay.
+
+For a mocked-provider end-to-end fixture (fresh output suffix required):
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_expansion_job_fixture --suffix my_check
+```
+
+This creates `work/generator_expansion_job_my_check` and separate parent/expanded
+preview packages under `cities/generator_job_*_my_check`. It never selects them.
+The existing native expansion smoke script accepts this parent/expanded pair.
+
 ## Assemble an expanded blockout candidate
 
 For a generator-owned at-grade DEM blockout, use the frozen parent and a validated
@@ -309,8 +355,8 @@ Next work:
 
 1. Broaden assembly beyond the supported at-grade blockout path. Finished layers
    need tested migration and complete feature/anchor state, not replacement.
-2. Integrate the offline stages into one resumable expansion job and improve
-   immutable asset storage, source-delta acquisition and bounded invalidation.
+2. Improve immutable asset storage, source-delta acquisition and bounded
+   invalidation beyond the initial resumable expansion coordinator.
 3. Add generic native integration/drive gates and identical frozen-camera review
    before any promotion. Recheck local selection immediately before switching.
 
@@ -384,3 +430,16 @@ The shared wall-grounding correction applies to new generation, not automatic
 replacement of inherited models. No live provider queries, AI jobs or automatic
 selection occurred. Logs, receipts and captures remain under
 `work/generator_assembly_*`; fixture candidates are unselected.
+
+The resumable coordinator adds synthetic tests for authorization/pause/resume,
+cache-export failure, interrupted assembly, pinned completed checkpoints,
+mutated caches/candidates, framework invalidation, finished-parent rejection and
+CLI handoff. Its mocked native preview passed the same 37.07 m seam drive,
+mesh/collision preservation, grounding and integration checks. Captures retain
+the known clean-parent/new-finish boundary. It does not add native automation or
+broaden the assembler's geometry support.
+
+The latest isolated checkout passed 104 focused tests plus real CLI
+status/resume/export checks. The mutable-workspace run encountered intentional
+toolchain invalidation while unrelated vegetation files changed; it is not a
+clean full-suite verification of this coordinator.

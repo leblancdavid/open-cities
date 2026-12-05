@@ -28,6 +28,16 @@
         "Produces a source cache and comparison report, not a playable expanded package."
       ]
     },
+    "resumable_blockout_expansion_v1": {
+      "owner": "tools/map_expansion_job.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Coordinates frozen-parent acquisition, cache export and limited at-grade assembly.",
+        "Completed stages are hash-checked; interrupted assembly restarts as a whole.",
+        "Native verification and visual review remain separate, manual gates."
+      ]
+    },
     "additive_at_grade_blockout_v1": {
       "owner": "tools/map_expansion_build.py",
       "status": "available_with_review_limits",

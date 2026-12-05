@@ -1,6 +1,6 @@
 """Offline map-generator CLI: cached inputs or opt-in bbox -> portable package.
 
-Downloads require --allow-download. No AI, detail stages, expansion or selection.
+Downloads require --allow-download. No AI, detail stages or automatic selection.
 """
 import argparse
 from contextlib import contextmanager
@@ -258,6 +258,9 @@ def execute_stage(name, job, state, lock, output):
 def resume(job, allow_download=False):
     job = Path(job).resolve()
     with exclusive(job):
+        if (job / "expansion-job.json").exists():
+            from tools.map_expansion_job import resume as resume_expansion_job
+            return resume_expansion_job(job, allow_download)
         if (job / "expansion.json").exists():
             from tools.map_expansion_acquisition import resume as resume_expansion
             return resume_expansion(job, allow_download)
@@ -325,6 +328,17 @@ def acquire_expansion(parent, bbox, job, allow_download=False):
     return resume(job, allow_download=allow_download)
 
 
+def expand(parent, bbox, job, allow_download=False):
+    parent, job = Path(parent).resolve(), Path(job).resolve()
+    if job.is_relative_to(parent.parent) or parent.is_relative_to(job):
+        raise ValueError("Expansion jobs must stay separate from the immutable parent package.")
+    job.mkdir(parents=True, exist_ok=False)
+    from tools.map_expansion_job import initialize
+    with exclusive(job):
+        initialize(parent, bbox, job)
+    return resume(job, allow_download)
+
+
 def copy_package(manifest, output, receipt=None):
     """Atomic directory handoff for this slice's strict, embedded-glTF profile."""
     manifest, output = Path(manifest).resolve(), Path(output).resolve()
@@ -387,6 +401,9 @@ def copy_package(manifest, output, receipt=None):
 def export(job, output):
     job = Path(job).resolve()
     with exclusive(job):
+        if (job / "expansion-job.json").exists():
+            from tools.map_expansion_job import export as export_expansion_job
+            return export_expansion_job(job, output)
         if (job / "expansion.json").exists():
             from tools.map_expansion_acquisition import export as export_expansion
             return export_expansion(job, output)
@@ -427,6 +444,13 @@ def main():
     capture_parent.add_argument("--job", type=Path, required=True)
     capture_parent.add_argument("--output", type=Path, required=True)
     capture_parent.add_argument("--allow-download", action="store_true")
+    workflow = commands.add_parser("expand")
+    workflow.add_argument("--parent", type=Path, required=True)
+    workflow.add_argument("--bbox", type=float, nargs=4, required=True,
+                          metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    workflow.add_argument("--job", type=Path, required=True)
+    workflow.add_argument("--output", type=Path, required=True)
+    workflow.add_argument("--allow-download", action="store_true")
     again = commands.add_parser("resume")
     again.add_argument("--job", type=Path, required=True)
     again.add_argument("--output", type=Path, required=True)
@@ -434,6 +458,9 @@ def main():
                        help="Explicitly authorize missing acquisition stages; no automatic retries")
     status = commands.add_parser("status")
     status.add_argument("--job", type=Path, required=True)
+    handoff = commands.add_parser("export")
+    handoff.add_argument("--job", type=Path, required=True)
+    handoff.add_argument("--output", type=Path, required=True)
     transfer = commands.add_parser("install")
     transfer.add_argument("--package", type=Path, required=True)
     transfer.add_argument("--output", type=Path, required=True)
@@ -447,16 +474,16 @@ def main():
     assemble.add_argument("--replan", action="store_true",
                           help="Explicitly re-evaluate frozen source evidence under the current generator revision")
     for command in ("plan-expansion", "check-expansion"):
-        expand = commands.add_parser(command)
-        expand.add_argument("--parent", type=Path, required=True)
-        expand.add_argument("--input", type=Path, help="Optional cached expanded source layout")
-        expand.add_argument("--manifest", type=Path, help="Matching cached expanded source manifest")
+        expand_parser = commands.add_parser(command)
+        expand_parser.add_argument("--parent", type=Path, required=True)
+        expand_parser.add_argument("--input", type=Path, help="Optional cached expanded source layout")
+        expand_parser.add_argument("--manifest", type=Path, help="Matching cached expanded source manifest")
         if command == "plan-expansion":
-            expand.add_argument("--bbox", type=float, nargs=4, required=True,
+            expand_parser.add_argument("--bbox", type=float, nargs=4, required=True,
                                 metavar=("WEST", "SOUTH", "EAST", "NORTH"))
-            expand.add_argument("--output", type=Path, required=True)
+            expand_parser.add_argument("--output", type=Path, required=True)
         else:
-            expand.add_argument("--plan", type=Path, required=True)
+            expand_parser.add_argument("--plan", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == "assemble-expansion":
@@ -484,9 +511,14 @@ def main():
             print(json.dumps(check(read_json(args.plan), args.parent, args.input, args.manifest), indent=2))
         elif args.command == "install":
             print("Installed without changing selection:", install(args.package, args.output, args.game_root))
+        elif args.command == "export":
+            print("Exported without rebuilding or changing selection:", export(args.job, args.output))
         elif args.command == "status":
             with exclusive(args.job):
-                if (args.job / "expansion.json").exists():
+                if (args.job / "expansion-job.json").exists():
+                    from tools.map_expansion_job import load
+                    state = load(args.job)
+                elif (args.job / "expansion.json").exists():
                     from tools.map_expansion_acquisition import load
                     state, _ = load(args.job)
                 elif (args.job / "job.json").exists():
@@ -503,12 +535,16 @@ def main():
             elif args.command == "acquire":
                 acquire(args.bbox, args.job, args.id, args.name, args.config, args.seed,
                         allow_download=args.allow_download)
-            elif args.command == "acquire-expansion":
+            elif args.command in ("acquire-expansion", "expand"):
                 from tools.map_expansion_acquisition import destination
                 destination(args.output, args.job, args.parent.resolve().parent)
-                acquire_expansion(args.parent, args.bbox, args.job, allow_download=args.allow_download)
+                operation = expand if args.command == "expand" else acquire_expansion
+                operation(args.parent, args.bbox, args.job, allow_download=args.allow_download)
             else:
-                if (args.job / "expansion.json").exists():
+                if (args.job / "expansion-job.json").exists():
+                    from tools.map_expansion_job import destination
+                    destination(args.job, args.output)
+                elif (args.job / "expansion.json").exists():
                     from tools.map_expansion_acquisition import destination, load
                     state, _ = load(args.job)
                     destination(args.output, args.job, state["original_parent_root"])

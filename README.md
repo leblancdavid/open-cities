@@ -27,7 +27,8 @@ jobs, deterministic exports and package installation without changing the
 selected map. [Expansion preflight and source acquisition](docs/MAP_EXPANSION.md)
 freeze parent state and capture inherited OSM/DEM sources for review. Limited
 at-grade blockout assembly now produces an expanded candidate with preserved
-overlap; finished-map migration and detailed generation remain unsupported.
+overlap. Resumable `expand` jobs connect capture, cache export and assembly;
+finished-map migration and detailed generation remain unsupported.
 
 The [generic offline pipeline](docs/CITY_PIPELINE.md) now classifies buildings,
 selects bounded templates, preserves previous feature choices/reviewed overrides,

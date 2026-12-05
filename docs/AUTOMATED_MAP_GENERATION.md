@@ -106,7 +106,7 @@ after the first vertical slice measures stage failures, coverage, time and cost.
 | Imagery | Mapillary discovery/private review capture; separate undistortion, pose and depth experiments | Rights-policy ingestion, automated visibility/masking/calibration, reliable map alignment and fusion |
 | Materials and lighting | Semantic material registry/audits, inferred finishes, runtime lighting controls | General image-derived material fitting, exposure/de-lighting and repeatable quality checks |
 | Validation/publication | Resumable blockout coordinator, package hashes, review queues, separate native smoke/drive/capture checks | Generic route coverage and native quality gates integrated with the coordinator |
-| Expansion | Parent preflight/capture and additive at-grade blockout assembly; stable material choices and inherited terrain | Finished-map asset/placement migration, unified expansion job, broader structures and streaming |
+| Expansion | Resumable parent capture/cache/blockout assembly; stable material choices and inherited terrain | Finished-map asset/placement migration, broader structures and streaming |
 
 Evidence: `tools/fetch_osm.py`, `tools/fetch_osm_xml.py`,
 `tools/map_layout.py`, `tools/city_pipeline.py`, `tools/city_package.py`,
@@ -355,7 +355,8 @@ defines the initial contract; parent-aware acquisition now captures a source cac
 using a frozen parent and inherited terrain. A limited additive at-grade
 blockout assembler now publishes a larger candidate while retaining inherited
 assets, collision and support. Finished-map migration remains unsupported.
-Next, integrate the stages and generic native gates. Inventory each
+The expansion stages also have a resumable job coordinator. Next, integrate
+generic native gates. Inventory each
 DEM-deferred adapter's support requirements; phase 2 remains the main blocker
 to the requested detailed unattended experience.
 
