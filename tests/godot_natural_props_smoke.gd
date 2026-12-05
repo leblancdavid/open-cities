@@ -88,6 +88,10 @@ func run() -> void:
 			roots_key = "natural_tree_structure"
 		if world.city_manifest.has("natural_tip_foliage"):
 			roots_key = "natural_tip_foliage"
+		if world.city_manifest.has("natural_crown_resize"):
+			roots_key = "natural_crown_resize"
+		if world.city_manifest.has("natural_tree_anatomy"):
+			roots_key = "natural_tree_anatomy"
 		var bulk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest[roots_key])))
 		var root_count := 0
@@ -118,6 +122,30 @@ func run() -> void:
 			return (item.get("tip_foliage_added", false) and item.get("wood_preserved", false)
 				and item.get("inherited_foliage_preserved", false))),
 			"branch tips gain additive leaf sprays with inherited wood and foliage retained")
+	if world.city_manifest.has("natural_crown_resize"):
+		var resized: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_crown_resize)))
+		var applied := 0
+		for item: Dictionary in resized.objects:
+			if item.get("canopy_resized", false):
+				applied += 1
+				check(item.canopy_dimensions_factors.all(func(value) -> bool: return float(value) >= 2),
+					"resized canopy measures double width and height")
+		check(applied > 0, "double-dimension crown package loaded: %d" % applied)
+	if world.city_manifest.has("natural_tree_anatomy"):
+		var anatomy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tree_anatomy)))
+		var refined := 0
+		for item: Dictionary in anatomy.objects:
+			if not item.get("anatomy_refined", false):
+				continue
+			refined += 1
+			var radii: Array = item.leader_radii_m
+			var taper := true
+			for i in range(1, radii.size()):
+				taper = taper and float(radii[i]) < float(radii[i-1])
+			check(taper, "rebuilt leader tapers monotonically instead of bulging")
+		check(refined > 0, "native natural-anatomy trees loaded: %d" % refined)
 	if world.city_manifest.has("natural_tree_scale"):
 		var scaled: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tree_scale)))

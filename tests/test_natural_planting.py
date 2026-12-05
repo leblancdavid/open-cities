@@ -265,6 +265,39 @@ class NaturalPlantingTests(unittest.TestCase):
                 self.assertEqual(old_item["position"], new_item["position"])
             with self.assertRaises(ValueError):
                 bulk_build(folder/"tips/city.json", folder/"tips_repeat", tip_foliage=True)
+            resized = bulk_build(folder/"tips/city.json", folder/"resized", resize_crowns=True)
+            resized_city = validate(folder/"resized/city.json")
+            self.assertTrue(any(row.get("canopy_resized") for row in resized["objects"]))
+            for relative, sha in tipped_city["files"].items():
+                self.assertEqual(digest(folder/"resized"/relative), sha)
+            self.assertEqual([row["roots"] for row in tipped["objects"]],
+                             [row["roots"] for row in resized["objects"]])
+            for row in resized["objects"]:
+                if row.get("canopy_resized"):
+                    self.assertTrue(min(row["canopy_dimensions_factors"]) >= 2)
+                else:
+                    self.assertEqual(row["canopy_dimensions_factors"], [1., 1., 1.])
+            with self.assertRaises(ValueError):
+                bulk_build(folder/"resized/city.json", folder/"resized_repeat", resize_crowns=True)
+            anatomy = bulk_build(folder/"resized/city.json", folder/"anatomy", anatomy_trees=True)
+            anatomy_city = validate(folder/"anatomy/city.json")
+            anatomy_planting = read_json(folder/"anatomy"/anatomy_city["natural_planting"])
+            self.assertEqual(anatomy["review"], [])
+            self.assertTrue(all(row["anatomy_refined"] for row in anatomy["objects"]))
+            self.assertEqual([row["roots"] for row in resized["objects"]],
+                             [row["roots"] for row in anatomy["objects"]])
+            for relative, sha in resized_city["files"].items():
+                self.assertEqual(digest(folder/"anatomy"/relative), sha)
+            for row in anatomy["objects"]:
+                self.assertTrue(all(b < a for a, b in zip(row["leader_radii_m"], row["leader_radii_m"][1:])))
+                self.assertFalse(row["source_wood_stretched"])
+                self.assertTrue(row["canopy_dimensions_preserved"])
+            for old_row, new_row in zip(read_json(folder/"resized"/resized_city["natural_planting"])["trees"],
+                                        anatomy_planting["trees"]):
+                np.testing.assert_allclose(np.ptp(old_row["canopy_footprint"], axis=0),
+                                           np.ptp(new_row["canopy_footprint"], axis=0), atol=2e-5)
+            with self.assertRaises(ValueError):
+                bulk_build(folder/"anatomy/city.json", folder/"anatomy_repeat", anatomy_trees=True)
 
 
 if __name__ == "__main__":

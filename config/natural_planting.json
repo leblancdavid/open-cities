@@ -28,6 +28,25 @@
     "maximum_crown_offset_m": 2.5,
     "maximum_street_crown_offset_m": 0.8
   },
+  "tree_anatomy": {
+    "lower_street_crowns_m": 2.0,
+    "street_slenderness_limit": 38.0,
+    "park_slenderness_limit": 36.0,
+    "park_fork_height_fraction": 0.42,
+    "leader_sections": 20,
+    "branch_count": [5, 8],
+    "fork_height_fraction": 0.64,
+    "triangle_budget": 2000000
+  },
+  "crown_resize": {
+    "width_multiplier": 2.0,
+    "height_multiplier": 2.0,
+    "leaf_density_copies": 4,
+    "maximum_crown_offset_m": 8.0,
+    "maximum_street_crown_offset_m": 2.0,
+    "maximum_crown_raise_m": 4.0,
+    "triangle_budget": 2000000
+  },
   "tip_foliage": {
     "sprays_per_tip": 3,
     "leaves_per_spray": 45,

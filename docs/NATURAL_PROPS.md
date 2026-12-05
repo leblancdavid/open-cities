@@ -282,3 +282,73 @@ The 600,000-triangle natural-prop budget still includes inherited low scenery.
 Current root paths and ownership ranges remain active for native checks.
 This is a small explicit foliage addition, not a reconstruction/species claim or
 an automatic default pipeline regeneration rule.
+
+## Double canopy width and height
+
+For an approved revision-nine tip-foliage package:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_iterate build `
+  --output cities\taller_crowns --resize-crowns
+```
+
+Revision ten measures at least **2× width, depth and height of the actual source
+leaf bounds**. Complete blades keep their existing dimensions; four deterministic
+copies maintain projected-area coverage over a much larger crown. Extra height
+grows upward from the inherited lower foliage plane. Roots and lower trunks stay
+fixed, and continuous upper woody deformation keeps branches attached to the
+expanded crown. Published leader locations and ownership/envelopes are updated.
+
+The full target is attempted first. Bounded asymmetric growth toward mapped park
+interiors or actual road space may help it fit, without moving anchors or claiming
+new ground access. Mapped boundaries, support, building/water/bridge/fixture
+exclusions, pedestrian and road headroom remain required. Configurable upper
+limits are 8 m park crown offset, 2 m street offset and 4 m additional clearance
+lift; these limits do not relax the required clearances. Unfit trees retain their
+complete prior geometry and an actionable review record, never a smaller approved
+growth factor. Ground/root reservations remain separate from overlapping crowns.
+
+This explicit larger-crown pass raises its own total natural-prop triangle budget
+to two million; previous stages retain their budgets. Native import, fixed-camera
+review and drive checks are required. This is an offline visual migration, not
+automatic worldwide vegetation/regeneration or a species/engineering claim.
+Its inherited upper-wood deformation is not a final anatomy model: after a large
+resize, use the explicit natural-anatomy pass below to avoid stretched limbs and
+radial trunk inflation. Do not infer automatic support for this follow-up from
+the default generator pipeline.
+
+## Natural trunk and scaffold anatomy
+
+For a reviewed revision-ten crown package, use:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_iterate build `
+  --output cities\natural_tree_anatomy --tree-anatomy
+```
+
+Revision eleven replaces the woody structure rather than scaling its radial
+coordinates with the foliage. The main leader has a gently curved centreline and
+strictly decreasing authored radii; upper growth cannot inflate its diameter.
+Scaffold boughs attach along that leader, and short subordinate twigs attach to
+the boughs. Street forks start near the crown instead of becoming long parallel
+sticks reaching upwards from near the planter. Girth follows a bounded
+height/diameter policy within supported soil; it is not an inferred species/age.
+Leader lean, branch count, taper and attachment records are deterministic by ID.
+
+Park leaves, approved canopy dimensions, tree anchors, existing roots, terrain,
+collision, materials and non-tree scenery remain. Street crowns may translate
+downwards within a configurable finite limit only if actual wind-swept leaf
+triangles and rebuilt wood retain existing pedestrian and road headroom.
+Conservative per-triangle projected boxes include wind displacement, triangle
+height minima, actual surface offsets and inherited support-cell maxima. A low
+leaf far from the road no longer forces an entire crown above road clearance.
+The required 2.8 m/5.2 m minima are **not reduced**. Every rebuilt trunk also needs
+supported soil and whole-object fixture/building/water/bridge exclusions.
+This is an inferred visual safety policy, not a legal/access/engineering claim.
+
+All generations publish current whole-object, ground and crown envelopes and
+per-object vertex ranges. Failed trees retain their reviewed source with a reason.
+The natural-prop budget remains two million triangles. Review multiple park and
+street close-ups, comparing fixed cameras and frozen clocks, then run the native
+iteration checks before promotion. Fresh source regeneration and automatic
+worldwide species/anatomy selection remain review-required.

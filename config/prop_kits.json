@@ -21,7 +21,7 @@
     "street_wear": {"version": 1, "owner": "tools/city_street_life.py", "runtime": null, "placement": "Actual flat asphalt; exclude markings, crossings, buildings, water, ramps and props."}
   },
   "natural_visual_variation": {
-    "version": 9,
+    "version": 11,
     "adapter": "tools/natural_props.py",
     "distribution_extension": "tools/natural_planting.py",
     "bulk_extension": "tools/natural_bulk.py",
@@ -29,6 +29,10 @@
     "large_tree_extension": "tools/natural_tree_scale.py",
     "tree_structure_extension": "tools/natural_tree_structure.py",
     "tip_foliage_extension": "tools/natural_tree_tips.py",
+    "crown_resize_extension": "tools/natural_crown_resize.py",
+    "tree_anatomy_extension": "tools/natural_tree_anatomy.py",
+    "tree_anatomy_contract": "Explicit revision-ten retrofit via tools.city_iterate --tree-anatomy. Rebuilds wood as independently tapered joined-ring leader/scaffold/twig graphs instead of stretching tube vertices with the crown. Source-ID-keyed bounded girth, upright street stems, distributed upper forks, monotonic radial taper, supported inherited roots and fixed anchors. Approved crown dimensions and all park foliage retained; street crowns may lower only when complete wind-swept triangles retain unchanged 2.8 m pedestrian/5.2 m road clearance against inherited support. Whole-object building/water/bridge/fixture exclusions remain required. Geometry ranges, branch attachment/taper records and current ground/canopy envelopes republished; no automatic source regeneration.",
+    "crown_resize_contract": "Explicit revision-nine retrofit via tools.city_iterate --resize-crowns. Measured 2x crown width/depth/height, unchanged blade sizes with fourfold area-aware density. Stationary lower trunks and exact inherited forked roots; continuous upper woody growth follows crowns. Full mapped boundaries, support/headroom, building/water/bridge/fixture exclusions retained. Bounded evidence-directed asymmetry and clearance lift, never moved anchors or silent partial growth. Higher explicit two-million natural-triangle budget requires native review; automatic source regeneration remains review-required.",
     "tip_foliage_contract": "Explicit revision-eight additive retrofit via tools.city_iterate --tip-foliage. Small source-ID-keyed irregular sprays on exposed continuous leaders reuse complete inherited leaf blades inside unchanged crown/wind envelopes and extrema. Every previous leaf, branch, root, anchor, material and collision retained; headroom/exclusions rechecked, finite leaf/triangle budgets, per-object geometry ranges republished. No automatic legacy regeneration.",
     "tree_structure_contract": "Explicit revision-seven retrofit via tools.city_iterate --tree-structure. Exact published vertex ownership, unchanged foliage/anchors/materials/collision, unequal curved roots with bounded fine forks inside inherited ground reservations, exact upper-trunk socket continued into tapered curved leaders instead of flat caps. New overhead geometry retains fixture/exclusion/headroom checks; unchanged socket disk is a narrow inherited exception, not a crown-wide exemption. Active root paths and geometry ranges republished; automatic regeneration remains review-required.",
     "large_tree_iteration": "Explicit tools.city_iterate --tree-scale mode: fresh spatial coverage, exact allowed tree-layer migration, native tree checks and source/candidate/framework-bound reviewed promotion.",

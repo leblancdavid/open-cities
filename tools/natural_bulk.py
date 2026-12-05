@@ -205,18 +205,25 @@ def assign_triangles(points, triangles, records):
     return result
 
 
-def build(city_path, output, canopy=False, scale_trees=False, structure_trees=False, tip_foliage=False):
+def build(city_path, output, canopy=False, scale_trees=False, structure_trees=False, tip_foliage=False,
+          resize_crowns=False, anatomy_trees=False):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Choose a new separate bulk/roots package")
-    tree_mode = canopy or scale_trees or structure_trees or tip_foliage
-    overhead_mode = scale_trees or structure_trees or tip_foliage
-    owned_ranges = structure_trees or tip_foliage
-    if sum(map(bool, (canopy, scale_trees, structure_trees, tip_foliage))) > 1:
+    tree_mode = canopy or scale_trees or structure_trees or tip_foliage or resize_crowns or anatomy_trees
+    overhead_mode = scale_trees or structure_trees or tip_foliage or resize_crowns or anatomy_trees
+    owned_ranges = structure_trees or tip_foliage or resize_crowns or anatomy_trees
+    if sum(map(bool, (canopy, scale_trees, structure_trees, tip_foliage, resize_crowns, anatomy_trees))) > 1:
         raise ValueError("Choose one explicit tree visual upgrade")
-    if tip_foliage:
+    if anatomy_trees:
+        if not city.get("natural_crown_resize") or city.get("natural_tree_anatomy"):
+            raise ValueError("Natural anatomy requires an unmodified revision-ten crown package")
+    elif resize_crowns:
+        if not city.get("natural_tip_foliage") or city.get("natural_crown_resize"):
+            raise ValueError("Crown resizing requires an unmodified revision-nine foliage package")
+    elif tip_foliage:
         if not city.get("natural_tree_structure") or city.get("natural_tip_foliage"):
             raise ValueError("Tip foliage requires an unmodified revision-eight structure package")
     elif structure_trees:
@@ -239,8 +246,30 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
         raise ValueError("Tree structure refinement requires known revision-seven ownership")
     if tip_foliage and old_report.get("visual_revision") != 8:
         raise ValueError("Tip foliage requires known revision-eight ownership")
+    if resize_crowns and old_report.get("visual_revision") != 9:
+        raise ValueError("Crown resizing requires known revision-nine ownership")
+    if anatomy_trees and old_report.get("visual_revision") != 10:
+        raise ValueError("Natural anatomy requires known revision-ten ownership")
     cfg, data = policy(), read_json(asset_path(city_path, city["map"]))
-    if tip_foliage:
+    if anatomy_trees:
+        from tools.natural_tree_scale import OverheadPlanting, ground_envelope
+        from tools.natural_tree_anatomy import anatomy_policy, refine_anatomy
+        settings = anatomy_policy(cfg)
+        previous_resize = read_json(asset_path(city_path, city["natural_crown_resize"]))
+        if previous_resize.get("revision") != 10 or previous_resize.get("kind") != "NATURAL_CROWN_DIMENSIONS":
+            raise ValueError("Unsupported natural anatomy source")
+        previous_rows = {o["identity"]: o for o in previous_resize["objects"]}
+        root_rows = {key: row["roots"] for key, row in previous_rows.items()}
+    elif resize_crowns:
+        from tools.natural_tree_scale import OverheadPlanting, ground_envelope
+        from tools.natural_crown_resize import resize_crown, resize_policy
+        settings = resize_policy(cfg)
+        previous_tips = read_json(asset_path(city_path, city["natural_tip_foliage"]))
+        if previous_tips.get("revision") != 9 or previous_tips.get("kind") != "NATURAL_BRANCH_TIP_FOLIAGE":
+            raise ValueError("Unsupported crown resize source")
+        previous_rows = {o["identity"]: o for o in previous_tips["objects"]}
+        root_rows = {key: row["roots"] for key, row in previous_rows.items()}
+    elif tip_foliage:
         from tools.natural_tree_scale import OverheadPlanting, ground_envelope
         from tools.natural_tree_tips import cover_tip, tip_policy
         settings = tip_policy(cfg)
@@ -276,8 +305,8 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
         root_counts = {o["identity"]: len(o["roots"]) for o in previous_bulk["objects"]}
     else:
         settings = bulk_policy(cfg)
-    folder = "natural_tip_foliage" if tip_foliage else "natural_tree_structure" if structure_trees else "natural_tree_scale" if scale_trees else "natural_canopy" if canopy else "natural_bulk"
-    revision = 9 if tip_foliage else 8 if structure_trees else 7 if scale_trees else 6 if canopy else 5
+    folder = "natural_tree_anatomy" if anatomy_trees else "natural_crown_resize" if resize_crowns else "natural_tip_foliage" if tip_foliage else "natural_tree_structure" if structure_trees else "natural_tree_scale" if scale_trees else "natural_canopy" if canopy else "natural_bulk"
+    revision = 11 if anatomy_trees else 10 if resize_crowns else 9 if tip_foliage else 8 if structure_trees else 7 if scale_trees else 6 if canopy else 5
     _, support = load_city_state(city_path)
     grid = SupportGrid(support)
     park_allowed = planting_area(city_path, city, data)
@@ -290,6 +319,11 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
         bank_allowed = bank_allowed.intersection(shape(bank["allowed_bank_geometry"])).intersection(shape(bank["meadow_geometry"]))
     report = copy.deepcopy(old_report)
     overhead = OverheadPlanting(city_path, city, data, grid, cfg, report) if overhead_mode else None
+    if resize_crowns:
+        overhead.settings = dict(overhead.settings,
+            maximum_crown_offset_m=settings["maximum_crown_offset_m"],
+            maximum_street_crown_offset_m=settings["maximum_street_crown_offset_m"],
+            maximum_crown_raise_m=settings["maximum_crown_raise_m"])
     items = report["trees"]+report["clusters"]
     reservations = {i["identity"]: Polygon(i["footprint"]) for i in items}
     layers = {e["scene"]: e for e in city["visual_layers"]}
@@ -376,7 +410,17 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
             blocked_reason = None
             attempts = (1.,) if owned_ranges else (1., 0.) if scale_trees else (1., .75, .5, .25, 0.)
             for strength in attempts:
-                if tip_foliage:
+                if anatomy_trees:
+                    grown, detail = refine_anatomy(parts[index], item, settings, previous_rows[key], overhead, root_mask)
+                    if grown is None:
+                        blocked_reason = detail["blocked_reason"]
+                        continue
+                elif resize_crowns:
+                    grown, detail = resize_crown(parts[index], item, settings, previous_rows[key], overhead)
+                    if grown is None:
+                        blocked_reason = detail["blocked_reason"]
+                        continue
+                elif tip_foliage:
                     grown, detail = cover_tip(parts[index], item, settings, previous_rows[key], overhead)
                     if grown is None:
                         blocked_reason = detail["blocked_reason"]
@@ -426,6 +470,11 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
                     detail = {k: v for k, v in previous_rows[key].items()
                               if k not in ("identity", "position", "street", "support_surface")}
                     detail.update(growth_strength=0., structure_preserved=True)
+                    if resize_crowns:
+                        detail.update(canopy_resized=False, canopy_dimensions_factors=[1., 1., 1.],
+                                      requested_canopy_dimensions=[2., 2., 2.])
+                        blocked_reason = ("Full 2x canopy width/height blocked: "+str(blocked_reason)
+                            +" Existing tree retained; anchor relocation requires separate review.")
                 p = np.concatenate([p for _, p in grown])
                 foot, lo, hi = old_foot, p.min(axis=0), p.max(axis=0)
                 review.append(dict(identity=key, reason=blocked_reason or "Bulk growth/roots could not fit; existing visual retained."))
@@ -447,7 +496,7 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
                 item["ground_footprint"] = list(map(list, ground_foot.exterior.coords))
                 leaf = np.concatenate([p for n, p in grown if n not in TREE_WOOD])
                 canopy_foot = MultiPoint(leaf[:, [0, 2]]).convex_hull.buffer(.06)
-                if not owned_ranges:
+                if not owned_ranges or resize_crowns or anatomy_trees:
                     item.update(canopy_footprint=list(map(list, canopy_foot.exterior.coords)),
                                 canopy_min_y_m=float(leaf[:, 1].min()),
                                 canopy_overlap_policy=overhead.canopy_overlap_policy)
@@ -500,7 +549,7 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
         report["scenes"][key] = paths.get(value, value)
     report["visual_revision"] = revision
     report["natural_triangles"] = triangles
-    report["tip_foliage_report" if tip_foliage else "structure_report" if structure_trees else "scale_report" if scale_trees else "canopy_report" if canopy else "bulk_report"] = folder+"/report.json"
+    report["anatomy_report" if anatomy_trees else "crown_resize_report" if resize_crowns else "tip_foliage_report" if tip_foliage else "structure_report" if structure_trees else "scale_report" if scale_trees else "canopy_report" if canopy else "bulk_report"] = folder+"/report.json"
     for field, rows in (("occupancy", report["trees"]), ("riverfront", report["clusters"])):
         if tree_mode and field == "riverfront":
             continue
@@ -528,7 +577,7 @@ def build(city_path, output, canopy=False, scale_trees=False, structure_trees=Fa
     result["natural_planting"] = folder+"/planting.json"
     result["files"][result["natural_planting"]] = digest(output/result["natural_planting"])
     rebase_scene_paths(output, city, result, folder+"/inherited_finish.json")
-    bulk_report = dict(schema_version=1, kind="NATURAL_BRANCH_TIP_FOLIAGE" if tip_foliage else "NATURAL_BRANCHING_ROOTS_AND_LEADERS" if structure_trees else "NATURAL_DOUBLE_CROWNS" if scale_trees else "NATURAL_LEAF_SPRAY_CROWNS" if canopy else "NATURAL_BULK_AND_ROOTS",
+    bulk_report = dict(schema_version=1, kind="NATURAL_TAPERED_TREE_ANATOMY" if anatomy_trees else "NATURAL_CROWN_DIMENSIONS" if resize_crowns else "NATURAL_BRANCH_TIP_FOLIAGE" if tip_foliage else "NATURAL_BRANCHING_ROOTS_AND_LEADERS" if structure_trees else "NATURAL_DOUBLE_CROWNS" if scale_trees else "NATURAL_LEAF_SPRAY_CROWNS" if canopy else "NATURAL_BULK_AND_ROOTS",
         revision=revision,
         source_manifest_sha256=digest(city_path), profile=settings, objects=results,
         review=review, natural_triangles=triangles, anchors_changed=False,
