@@ -13,6 +13,8 @@ from tools.reconstruct import ROOT
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suffix", required=True)
+    parser.add_argument("--no-road-continuation", action="store_true",
+                        help="Retain a playable blockout with missing seam-drive coverage for handoff failure tests.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -23,7 +25,7 @@ def main():
         raise ValueError("Fixture outputs must be new; existing previews are preserved.")
     owner = unittest.TestCase()
     try:
-        case, _ = fixture(owner)
+        case, _ = fixture(owner, extend_roads=not args.no_road_continuation)
         shutil.copytree(case.parent.parent, parent)
         with patch.object(acquisition, "download_bbox", side_effect=case.download), \
                 patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):

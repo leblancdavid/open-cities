@@ -106,10 +106,64 @@ the separate receipt identifies the exact bytes actually checked. In particular,
 ordinary initial-job export adds a Python-validation record, so verify the final
 exported package when its identity is needed for downstream handoff.
 
-Existing `export`/`install` commands still permit unreviewed candidates; they do
-not assert native approval. There is no new promotion command, implicit
-`--reviewed` flag, or automatic visual-review state. Explicit native invocation
-and receipt checking are connected to the CLI, not yet mandatory pipeline stages.
+Default `export`/`install` still permit unreviewed candidates and do not assert
+native approval. An **opt-in required-verification handoff** is now available:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator export `
+  --job work\my_completed_job --output work\verified_export `
+  --require-verification --godot $Godot --verification-work work\my_handoff
+```
+
+`--verification-work` retains an immutable **final exported** candidate (including
+the ordinary Python-validation record), an exact parent snapshot for expansion,
+separate native attempts/failed receipts and an atomic `handoff.json`. Only after
+native verification and a freshness check on the staged copied bytes does the
+new output directory appear. No receipt is inserted into the package manifest,
+which would change its checked identity. The command prints its external receipt.
+
+Rerun the same command/work directory after failure, or choose a new output
+directory to hand off the same verified revision again. A current receipt is
+reused without invoking Godot; stale evidence/engine/runtime results in a retained
+reuse-rejection record and a new explicit native attempt. Failed receipts and
+unrecorded attempts are never overwritten or adopted as completed work. Once the
+final candidate/parent snapshot is recorded, continuation needs those frozen
+artifacts, not the original job or source folders. Snapshot changes block instead
+of regenerating them. New snapshots still use the ordinary strict job checks and
+do not run acquisition/generation or weaken stale-job fingerprints.
+
+For required-verification installation:
+
+```powershell
+$Handoff = Get-Content work\my_handoff\handoff.json -Raw | ConvertFrom-Json
+$Receipt = Join-Path work\my_handoff $Handoff.current_receipt
+.\.venv\Scripts\python.exe -m tools.map_generator install `
+  --package work\verified_export\city.json --output cities\verified_revision `
+  --require-verification --godot $Godot --receipt $Receipt
+# Expansions also require:
+# --parent (Join-Path work\my_handoff $Handoff.snapshot.parent)
+```
+
+Install checks the receipt before copying and again on staged bytes before
+atomic publication. Missing, failed, stale or internal-stage-only receipts cannot
+authorize a changed final export. The existing strict export/install resource
+profile is unchanged; GLB native support is not permission to install GLB.
+Required-verification arguments without the explicit flag are rejected rather
+than suggesting approval while taking an unverified path.
+
+The focused handoff suite passed 12 tests. Actual Godot 4.6.3 verified exports and
+receipt-required installs passed for flat and terrain-expansion fixtures, with
+byte-identical raw/verified/installed package files. Replay reused the same native
+attempt. A terrain expansion with no road seam failed two explicit attempts,
+retained both review-required receipts and its unchanged candidate, and published
+no output. Evidence is under `work/verified_handoff_*`; packages remain unselected.
+The combined generator/expansion-job/native/route/handoff regression subsequently
+ran 64 tests: 63 passed, one Windows symlink-privilege skip.
+
+This policy does not apply implicitly to `run`, `acquire`, `resume` or capture-only
+cache export. Generate first, then use the explicit verified export when desired.
+There is still no promotion command, implicit `--reviewed` flag, visual/rights
+approval or selection change.
 
 This bounded drive does **not** establish full-map traversability, legal access,
 turning/junction quality or coverage of every expansion seam. The separate

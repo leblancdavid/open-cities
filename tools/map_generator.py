@@ -339,7 +339,7 @@ def expand(parent, bbox, job, allow_download=False):
     return resume(job, allow_download)
 
 
-def copy_package(manifest, output, receipt=None):
+def copy_package(manifest, output, receipt=None, *, before_publish=None):
     """Atomic directory handoff for this slice's strict, embedded-glTF profile."""
     manifest, output = Path(manifest).resolve(), Path(output).resolve()
     city = validate(manifest)
@@ -389,6 +389,8 @@ def copy_package(manifest, output, receipt=None):
             copied["files"]["generator_validation.json"] = digest(temporary / "generator_validation.json")
             atomic_json(temporary / "city.json", copied)
         validate(temporary / "city.json")
+        if before_publish is not None:
+            before_publish(temporary / "city.json")
         if output.exists():
             raise ValueError("Package destination appeared during transfer.")
         temporary.rename(output)
@@ -398,25 +400,44 @@ def copy_package(manifest, output, receipt=None):
     return output / "city.json"
 
 
-def export(job, output):
+def _export_locked(job, output):
+    """Caller holds this job's writer lock; no generation stages are run."""
+    if (job / "expansion-job.json").exists():
+        from tools.map_expansion_job import export as export_expansion_job
+        return export_expansion_job(job, output)
+    if (job / "expansion.json").exists():
+        from tools.map_expansion_acquisition import export as export_expansion
+        return export_expansion(job, output)
+    state, _ = load_job(job)
+    source = stage_folder(job, state, "package")
+    checked = stage_folder(job, state, "validate")
+    return copy_package(source / "city.json", output, read_json(checked / "validation.json"))
+
+
+def export(job, output, *, require_verification=False, godot=None, verification_work=None):
+    if require_verification:
+        from tools.map_handoff import export_verified
+        return export_verified(job, output, godot, verification_work)
+    if godot is not None or verification_work is not None:
+        raise ValueError("--godot/--verification-work require --require-verification for export.")
     job = Path(job).resolve()
     with exclusive(job):
-        if (job / "expansion-job.json").exists():
-            from tools.map_expansion_job import export as export_expansion_job
-            return export_expansion_job(job, output)
-        if (job / "expansion.json").exists():
-            from tools.map_expansion_acquisition import export as export_expansion
-            return export_expansion(job, output)
-        state, _ = load_job(job)
-        source = stage_folder(job, state, "package")
-        checked = stage_folder(job, state, "validate")
-        return copy_package(source / "city.json", output, read_json(checked / "validation.json"))
+        return _export_locked(job, output)
 
 
-def install(manifest, output, root=ROOT):
+def install(manifest, output, root=ROOT, *, require_verification=False, godot=None, receipt=None, parent=None):
     output, root = Path(output).resolve(), Path(root).resolve()
     if not output.is_relative_to(root / "cities") or output == root / "cities":
         raise ValueError("Install into a new revision folder under the game's cities/.")
+    if require_verification:
+        if godot is None or receipt is None:
+            raise ValueError("Verified install requires --godot and --receipt (plus --parent for expansions).")
+        from tools.map_native_validation import check
+        check(manifest, godot, receipt, parent)
+        return copy_package(manifest, output,
+                            before_publish=lambda staged: check(staged, godot, receipt, parent))
+    if any(value is not None for value in (godot, receipt, parent)):
+        raise ValueError("--godot/--receipt/--parent require --require-verification for install.")
     return copy_package(manifest, output)
 
 
@@ -461,6 +482,10 @@ def main():
     handoff = commands.add_parser("export")
     handoff.add_argument("--job", type=Path, required=True)
     handoff.add_argument("--output", type=Path, required=True)
+    handoff.add_argument("--require-verification", action="store_true")
+    handoff.add_argument("--godot", type=Path)
+    handoff.add_argument("--verification-work", type=Path,
+                         help="Retained final-package snapshot, attempts and handoff journal; reuse to resume")
     native = commands.add_parser("verify")
     target = native.add_mutually_exclusive_group(required=True)
     target.add_argument("--job", type=Path)
@@ -477,6 +502,10 @@ def main():
     transfer.add_argument("--package", type=Path, required=True)
     transfer.add_argument("--output", type=Path, required=True)
     transfer.add_argument("--game-root", type=Path, default=ROOT)
+    transfer.add_argument("--require-verification", action="store_true")
+    transfer.add_argument("--godot", type=Path)
+    transfer.add_argument("--receipt", type=Path)
+    transfer.add_argument("--parent", type=Path)
     cache_check = commands.add_parser("validate-expansion-cache")
     cache_check.add_argument("--cache", type=Path, required=True)
     assemble = commands.add_parser("assemble-expansion")
@@ -522,9 +551,19 @@ def main():
             from tools.map_expansion import check
             print(json.dumps(check(read_json(args.plan), args.parent, args.input, args.manifest), indent=2))
         elif args.command == "install":
-            print("Installed without changing selection:", install(args.package, args.output, args.game_root))
+            result = install(args.package, args.output, args.game_root,
+                             require_verification=args.require_verification, godot=args.godot,
+                             receipt=args.receipt, parent=args.parent)
+            print("Installed with fresh native verification; visual approval/selection remain separate:"
+                  if args.require_verification else "Installed without changing selection:", result)
         elif args.command == "export":
-            print("Exported without rebuilding or changing selection:", export(args.job, args.output))
+            result = export(args.job, args.output, require_verification=args.require_verification,
+                            godot=args.godot, verification_work=args.verification_work)
+            print("Exported with fresh native verification; visual approval/selection remain separate:"
+                  if args.require_verification else "Exported without rebuilding or changing selection:", result)
+            if args.require_verification:
+                journal = read_json(args.verification_work / "handoff.json")
+                print("Native receipt:", args.verification_work / journal["current_receipt"])
         elif args.command == "verify":
             from tools.map_native_validation import verify, job_candidate
             if args.job:

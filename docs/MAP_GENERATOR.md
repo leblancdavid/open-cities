@@ -31,7 +31,10 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
   additive base geometry, immutable inherited assets/collision and repeat expansion.
 * Resumable `expand` jobs coordinate capture, cache export and limited assembly;
   `resume`, `status` and `export` support the same job directory.
-* `export --job ... --output ...` performs handoff only, without stage execution.
+* `export --job ... --output ...` performs handoff only, without generation-stage execution.
+  Optional `--require-verification --godot ... --verification-work ...` retains
+  the final candidate/parent and native attempts, then publishes only after
+  current native checks. See [native handoff policy](MAP_NATIVE_VALIDATION.md).
 * Explicit [isolated native smoke verification](MAP_NATIVE_VALIDATION.md) for
   completed jobs/exported packages: import, integration, bounded drive, an
   additional bidirectional road-join/terrain-seam gate for expansions, captures
@@ -39,7 +42,7 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
 
 **Not implemented:** location picker, AI/imagery,
 terrain-aware detailing, props/density generation, finished-map expansion migration,
-mandatory native gates during generation/export, or promotion.
+mandatory native gates during generation, automatic verified export, or promotion.
 No paid inference or rights approvals occur here.
 
 ## Try the network-free synthetic handoff
@@ -202,6 +205,12 @@ GLB and hashed local BIN/PNG/JPEG dependencies; see
 [MAP_NATIVE_VALIDATION.md](MAP_NATIVE_VALIDATION.md). This does not broaden
 `export`/`install` or authorize package scripts.
 
+An explicit `export --require-verification` workflow can verify the final export
+and atomically publish it with an external receipt, retaining failed attempts for
+resume. `install --require-verification --godot ... --receipt ...` checks that
+receipt again before publication; expansions also need their exact `--parent`.
+Default transfers remain unreviewed. See [MAP_NATIVE_VALIDATION.md](MAP_NATIVE_VALIDATION.md).
+
 For this particular synthetic fixture:
 
 ```powershell
@@ -231,8 +240,9 @@ without rebuilding or replacing existing geometry.
 Expansion preflight and parent-aware source acquisition are now available.
 Limited at-grade blockout assembly and its resumable coordinator are available.
 Next, broaden tested migration and add terrain-aware detail adapters.
-Explicit native smoke gates are available; broaden resource/route coverage and
-connect required-verification handoff policy before unattended promotion.
+Explicit native smoke gates and opt-in required-verification handoff are available.
+Broaden resource/route coverage and preservation-aware migration before considering
+unattended promotion.
 See the [continuation guide](GENERATOR_CONTINUATION.md) for the next bounded slices.
 Do not add AI or a location-picker UI ahead of reliable preservation and review.
 

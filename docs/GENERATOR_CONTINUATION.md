@@ -1,6 +1,6 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-05**, with native GLB snapshot support after commit `f4fc66e`. This is the engineering handoff,
+Updated **2026-12-05**, with native snapshot/seam gates and verified handoff progress. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
 
@@ -40,6 +40,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Native gates | Explicit `verify` for a job/package: isolated imports, integration, bounded drive, frozen captures; `check-verification` rejects stale evidence | Opt-in, not yet mandatory generation/export stages; no visual approval |
 | Native resources | Separate bounded glTF/GLB snapshot with hashed local BIN/PNG/JPEG dependencies and unchanged asset bytes | No scripts, native Godot resources, extensions or unknown extras; export/install remains stricter |
 | Expansion seam gate | Stable same-source road-join/terrain-boundary routes with native whole-car support/clearance probes and bidirectional crossing evidence | One eligible straight route only; absent/unsafe/short/curved coverage requires review |
+| Verified handoff | Opt-in final-byte native-verified export/install, retained candidate/parent snapshots, failed attempts and resumable receipt reuse | Defaults remain unreviewed; no visual/rights approval or automatic selection |
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
 
 Related shared work is also committed: selected-map iteration
@@ -62,9 +63,9 @@ or migrate every finished map.
 
 ## Current engineering focus
 
-The explicit native gate, bounded GLB snapshot and initial straight expansion-seam
-gate are implemented. The next bounded work is **required-verification handoff
-policy, then preservation-aware finished-map expansion**, with broader route
+The explicit native gate, bounded GLB snapshot, initial straight expansion-seam
+gate and opt-in required-verification handoff are implemented. The next bounded
+work is **preservation-aware finished-map expansion**, with broader route
 coverage remaining a separate quality milestone.
 Do not restart the coordinator or build a location-picker UI as the next slice.
 
@@ -82,12 +83,14 @@ Do not restart the coordinator or build a location-picker UI as the next slice.
    Whole-car collision/support preflight and actual grounded/on-road driving
    gate that route. Missing safe coverage remains review-required. Curved/short
    roads, junctions, multiple boundaries and whole-map coverage remain future work.
-3. **Connect verification to an explicit handoff policy.**
-   `verify` and freshness checking exist, but ordinary export/install can still
-   transfer an unreviewed candidate. Add an opt-in required-verification workflow
-   using the **final exported package identity**, retaining resumable immutable
-   artifacts and failed receipts. Keep visual approval and selection separate;
-   do not introduce unattended promotion merely because native smoke passes.
+3. **Exercise the explicit required-verification handoff.**
+   `export --require-verification` now freezes and verifies the **final exported
+   package identity**, retains parent/candidate artifacts and failed native
+   receipts, and rechecks staged bytes before atomic publication. Resume may
+   reuse a fresh receipt or obtain a new one for the same immutable package.
+   `install --require-verification` requires a current receipt and exact expansion
+   parent. Defaults remain unreviewed, and visual/rights approval and selection
+   stay separate; this is not mandatory unattended promotion.
 4. **Implement a narrow finished-map migration adapter.**
    Start with synthetic reviewed overrides/layers, then one supported real
    package. Preserve asset hashes, associations, material choices, collisions,
@@ -190,6 +193,19 @@ These are historical results, **not a substitute for checking a changed HEAD**:
   Windows symlink-privilege skip. Coverage includes alternate expansion shape,
   reordered/reversed features, finite budgets, unsupported/short/curved/gapped
   roads, missing seam evidence and unchanged inherited records.
+* Required-verification handoff focused suite: 12 tests passed, including final
+  export identity versus internal-stage receipts, retained failures, continuation
+  after the original job is moved, current/stale receipt reuse, staged-byte
+  freshness checks, snapshot preservation, CLI behavior and expansion parents.
+  Actual Godot 4.6.3 verified exports and receipt-required installs passed for
+  flat and terrain-expansion fixtures. Raw exports, verified outputs and installed
+  assets were byte-identical; an explicit replay reused the single existing
+  native attempt. A no-road-seam job failed two explicit handoff attempts,
+  retained both review-required receipts and one unchanged final snapshot, and
+  never published its output. No local map selection is configured here.
+* Latest combined generator/expansion-job/native/route/handoff regression:
+  64 tests run, 63 passed, one Windows symlink-privilege skip. This focused run
+  checks the stable verified-handoff tree; it is not a completed full-suite result.
 
 Recent implementation checks used invented/mocked provider fixtures; they do
 not establish live geographic coverage or redistribution rights. Existing source
@@ -254,6 +270,7 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 | Expansion planning/capture | `tools/map_expansion.py`, `tools/map_expansion_acquisition.py` |
 | Expansion assembly/coordinator | `tools/map_expansion_build.py`, `tools/map_expansion_job.py` |
 | Native gates/resources/routes | `tools/map_native_validation.py`, `tools/map_native_resources.py`, `tools/map_drive_routes.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py`, `tests/test_map_drive_routes.py`, `tests/export_native_glb_fixture.py` |
+| Required-verification handoff | `tools/map_handoff.py`, `tools/map_generator.py`, `tests/test_map_handoff.py` |
 | Capability limits | `config/map_generator.json` |
 | Synthetic expansion fixtures | `tests/export_expansion_build_fixture.py`, `tests/export_expansion_job_fixture.py`, `tests/godot_expansion_build_smoke.gd` |
 | Selected-map iteration | `tools/city_iterate.py`, `docs/MAP_ITERATION.md` |
@@ -267,4 +284,6 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 * `3a498d4`: resumable expansion coordinator and offline export.
 * `0aa5fc9`, `07b64fc`: related tree anatomy and street-height/clearance work.
 * `40c1979`: native gates, selected-map iteration, lamps and urban surfaces;
-  all then-outstanding tracked/untracked work committed and pushed.
+   all then-outstanding tracked/untracked work committed and pushed.
+* `1378f62`: bounded GLB/native dependencies, bidirectional expansion-seam gates
+  and fixed-rate captures. Verified-handoff policy is the subsequent work slice.

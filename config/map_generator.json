@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "verified_handoff_v1": {
+      "owner": "tools/map_handoff.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Opt-in export verifies immutable final exported bytes before atomic publication.",
+        "Failed native attempts and final candidate/parent snapshots remain outside published packages.",
+        "Resume reuses a current receipt or explicitly re-verifies the same frozen package.",
+        "Opt-in install checks receipt freshness again on staged bytes before publication.",
+        "Visual, rights and reconstruction approval remain separate; default transfer remains unreviewed."
+      ]
+    },
     "isolated_native_smoke_v1": {
       "owner": "tools/map_native_validation.py",
       "status": "available_with_review_limits",
