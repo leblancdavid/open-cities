@@ -186,6 +186,17 @@ A subsequent explicit attempt passed without changing the frozen assets and was
 installed with a fresh receipt. The final portable-profile/generator/preservation
 regression passed 27 tests, including archived-resource/external-texture rejection.
 
+The bounded pipeline/static-finish fixture also passed actual Godot 4.6.3
+verification, retaining 17 inherited meshes, two reviewed instances, one building
+collider and effective lighting. Both directions of the tested straight seam
+passed. Matched frozen building/bench captures were inspected; this is a
+synthetic preservation review, not real-map reconstruction or rights approval.
+Verified export, replay and receipt-required installation were byte-identical;
+replay reused the single passing native attempt. Evidence is under
+`work/finish_state_native_final_v2/` and `work/finish_state_handoff_v1/`.
+`cities/finish_state_portable_preview_v1` is an installed, **unselected** preview.
+No local map application was possible because `city.local.json` was absent.
+
 This policy does not apply implicitly to `run`, `acquire`, `resume` or capture-only
 cache export. Generate first, then use the explicit verified export when desired.
 There is still no promotion command, implicit `--reviewed` flag, visual/rights

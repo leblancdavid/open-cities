@@ -71,6 +71,17 @@ work is **broadening preservation-aware finished-map expansion**, with broader r
 coverage remaining a separate quality milestone.
 Do not restart the coordinator or build a location-picker UI as the next slice.
 
+The bounded choice/static-finish continuation milestone is implemented. Its
+synthetic package passed native preservation, both tested seam directions,
+verified export, receipt-required installation and receipt-reusing replay.
+Export/replay/install bytes match. The installed preview at
+`cities/finish_state_portable_preview_v1` is unselected; evidence lives under
+`work/finish_state_handoff_v1/`. There is still no `city.local.json`.
+Broader regression/release-suite results must be checked separately; native
+success is not a substitute for them. Next close those checks, then broaden
+mapped seam coverage with explicit synthetic/native fixtures rather than
+claiming that one straight route establishes whole-map traversability.
+
 ### Recommended next slices
 
 1. **Exercise the bounded native snapshot on an available finished package.**
