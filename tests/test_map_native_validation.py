@@ -1,4 +1,5 @@
 import io
+import copy
 from pathlib import Path
 import subprocess
 import unittest
@@ -8,6 +9,8 @@ from PIL import Image
 from tests import test_map_generator as fixtures
 from tools import map_generator as generator, map_native_validation as native
 from tools.reconstruct import read_json, write_json
+from tools import map_native_resources as resources
+from tests.export_native_glb_fixture import convert_scene, encode_glb
 
 
 class NativeValidationTests(unittest.TestCase):
@@ -28,8 +31,18 @@ class NativeValidationTests(unittest.TestCase):
         elif "res://tests/godot_building_integration_smoke.gd" in command:
             stdout.write('{"kind":"CITY_PACKAGE_INTEGRATION","passed":true}\n')
         elif "res://tests/godot_generator_drive.gd" in command:
-            write_json(Path(command[-1]), dict(kind="MAP_GENERATOR_NATIVE_DRIVE", passed=True,
-                                              status="passed", cases=[]))
+            arguments = command[command.index("--")+1:]
+            report = dict(kind="MAP_GENERATOR_NATIVE_DRIVE", passed=True, status="passed", cases=[])
+            if len(arguments) == 3:
+                routes = read_json(Path(arguments[-1]))
+                self.assertTrue(routes["candidates"])
+                route = routes["candidates"][0]
+                report["route_id"] = route["id"]
+                report["cases"] = [dict(reverse=reverse, passed=True, driven_m=route["length_m"],
+                                        road_join_crossed=True, terrain_seam_crossed=True,
+                                        airborne_frames=0, off_road_frames=0, contacts=False, resets=0,
+                                        maximum_lateral_error_m=0) for reverse in (False, True)]
+            write_json(Path(arguments[1]), report)
         elif "res://tests/godot_city_elevation_capture.gd" in command:
             output = Path(command[-1])
             output.mkdir()
@@ -158,12 +171,57 @@ class NativeValidationTests(unittest.TestCase):
         with patch.object(native.subprocess, "run", side_effect=self.run_engine):
             receipt = self.verify(parent=case.parent)
         self.assertEqual(receipt["parent_sha256"], generator.digest(case.parent))
+        self.assertTrue(receipt["seam_drive"]["passed"])
+        self.assertTrue(all(c["terrain_seam_crossed"] and c["road_join_crossed"]
+                            for c in receipt["seam_drive"]["cases"]))
         capture_commands = [c for c in self.calls if "res://tests/godot_city_elevation_capture.gd" in c]
         self.assertEqual(len(capture_commands), 2)
         self.assertEqual(capture_commands[0][-2], capture_commands[1][-2])
+        self.assertTrue(all(c[c.index("--fixed-fps")+1] == "60" for c in capture_commands))
         native.check(self.candidate, self.engine, self.output / "verification.json", case.parent)
         with self.assertRaisesRegex(ValueError, "stale"):
             native.check(self.candidate, self.engine, self.output / "verification.json")
+
+    def test_expansion_missing_native_seam_coverage_requires_review(self):
+        from tests.test_map_expansion_build import fixture
+        from tools.map_expansion_build import build
+        case, cache = fixture(self)
+        destination = case.folder / "expanded"
+        build(case.parent, cache, destination)
+        self.candidate = destination / "city.json"
+        def no_route(command, **kwargs):
+            if "res://tests/godot_generator_drive.gd" in command and command[-1].endswith("seam_routes.json"):
+                write_json(Path(command[-2]), dict(kind="MAP_GENERATOR_NATIVE_DRIVE",
+                                                   passed=False, status="review_required", cases=[]))
+                return subprocess.CompletedProcess(command, 0)
+            return self.run_engine(command, **kwargs)
+        with patch.object(native.subprocess, "run", side_effect=no_route):
+            with self.assertRaisesRegex(ValueError, "seam drive needs review"):
+                self.verify(parent=case.parent)
+        receipt = read_json(self.output / "verification.json")
+        self.assertEqual(receipt["status"], "review_required")
+        self.assertFalse(receipt["passed"])
+        self.assertTrue(receipt["drive"]["passed"])
+
+    def test_expansion_pass_flag_without_crossing_evidence_cannot_pass(self):
+        from tests.test_map_expansion_build import fixture
+        from tools.map_expansion_build import build
+        case, cache = fixture(self)
+        destination = case.folder / "expanded"
+        build(case.parent, cache, destination)
+        self.candidate = destination / "city.json"
+        def false_success(command, **kwargs):
+            result = self.run_engine(command, **kwargs)
+            if "res://tests/godot_generator_drive.gd" in command and command[-1].endswith("seam_routes.json"):
+                path = Path(command[-2])
+                report = read_json(path)
+                report["cases"][0]["terrain_seam_crossed"] = False
+                write_json(path, report)
+            return result
+        with patch.object(native.subprocess, "run", side_effect=false_success):
+            with self.assertRaisesRegex(ValueError, "seam drive needs review"):
+                self.verify(parent=case.parent)
+        self.assertFalse(read_json(self.output / "verification.json")["passed"])
 
     def test_missing_capture_cannot_pass(self):
         def missing_capture(command, **kwargs):
@@ -190,6 +248,108 @@ class NativeValidationTests(unittest.TestCase):
         write_json(self.candidate, city)
         with self.assertRaisesRegex(ValueError, "Unsupported import resource"):
             generator.copy_package(self.candidate, self.case.folder / "with_script")
+
+    def test_glb_native_snapshot_preserves_bytes_and_install_stays_strict(self):
+        convert_scene(self.candidate)
+        before = generator.tree_hashes(self.candidate.parent)
+        with patch.object(native.subprocess, "run", side_effect=self.run_engine):
+            receipt = self.verify()
+        self.assertTrue(receipt["passed"])
+        self.assertEqual(before, generator.tree_hashes(self.candidate.parent))
+        self.assertEqual(before, generator.tree_hashes(self.output / "project/cities/candidate"))
+        native.check(self.candidate, self.engine, self.output / "verification.json")
+        with self.assertRaisesRegex(ValueError, "Unsupported import resource"):
+            generator.copy_package(self.candidate, self.case.folder / "install_glb")
+
+    def test_glb_external_buffer_is_hashed_and_copied(self):
+        convert_scene(self.candidate, external=True)
+        copied = resources.copy_snapshot(self.candidate, self.case.folder / "snapshot")
+        self.assertEqual(generator.tree_hashes(copied.parent),
+                         generator.tree_hashes(self.candidate.parent))
+
+    def test_glb_local_image_dependency_and_unhashed_image_rejection(self):
+        target = convert_scene(self.candidate)
+        document, binary = resources.gltf_document(target)
+        image = target.parent / "texture.png"
+        Image.new("RGB", (4, 4), "red").save(image)
+        document["images"] = [dict(uri="texture.png")]
+        target.write_bytes(encode_glb(document, binary))
+        city = read_json(self.candidate)
+        city["files"][target.name] = generator.digest(target)
+        write_json(self.candidate, city)
+        with self.assertRaisesRegex(ValueError, "Missing/unhashed"):
+            resources.inspect_package(self.candidate)
+        city["files"]["texture.png"] = generator.digest(image)
+        write_json(self.candidate, city)
+        copied = resources.copy_snapshot(self.candidate, self.case.folder / "with_image")
+        self.assertEqual((copied.parent / "texture.png").read_bytes(), image.read_bytes())
+        image.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            resources.inspect_package(self.candidate)
+
+    def test_glb_dependency_symlink_escape_rejected(self):
+        target = convert_scene(self.candidate, external=True)
+        dependency = target.with_suffix(".bin")
+        outside = self.case.folder / "outside.bin"
+        outside.write_bytes(dependency.read_bytes())
+        dependency.unlink()
+        try:
+            dependency.symlink_to(outside)
+        except OSError:
+            self.skipTest("Creating symlinks requires Windows developer mode or privilege.")
+        with self.assertRaisesRegex(ValueError, "escaping"):
+            resources.inspect_package(self.candidate)
+
+    def test_glb_dependency_attacks_fail_before_engine(self):
+        target = convert_scene(self.candidate, external=True)
+        original, _ = resources.gltf_document(target)
+        for uri in ("../outside.bin", "/absolute.bin", "https://host/a.bin",
+                    "res://game/a.bin", "%2e%2e/escape.bin", "a.bin?query", "a\\b.bin",
+                    "missing.bin", "untrusted.gd", "shader.gdshader", "import.tres"):
+            with self.subTest(uri=uri):
+                document = copy.deepcopy(original)
+                document["buffers"][0]["uri"] = uri
+                target.write_bytes(encode_glb(document))
+                city = read_json(self.candidate)
+                city["files"][target.name] = generator.digest(target)
+                write_json(self.candidate, city)
+                with patch.object(native.subprocess, "run") as engine:
+                    with self.assertRaises(ValueError):
+                        self.verify()
+                    engine.assert_not_called()
+
+    def test_glb_malformed_chunks_and_unsafe_metadata_rejected(self):
+        target = convert_scene(self.candidate)
+        document, binary = resources.gltf_document(target)
+        unsafe = copy.deepcopy(document)
+        unsafe["nodes"][0]["extras"] = {"godot_script": "res://evil.gd"}
+        extensions = copy.deepcopy(document)
+        extensions["extensionsUsed"] = ["unknown"]
+        for raw in (b"bad", target.read_bytes()[:-1], encode_glb(unsafe, binary),
+                    encode_glb(extensions, binary), encode_glb(document, b"")):
+            with self.subTest(size=len(raw)):
+                target.write_bytes(raw)
+                city = read_json(self.candidate)
+                city["files"][target.name] = generator.digest(target)
+                write_json(self.candidate, city)
+                with self.assertRaises(ValueError):
+                    resources.inspect_package(self.candidate)
+
+    def test_resource_budget_and_executable_files_rejected(self):
+        target = convert_scene(self.candidate)
+        with patch.object(resources, "MAX_RESOURCE_BYTES", target.stat().st_size - 1):
+            with self.assertRaisesRegex(ValueError, "budget"):
+                resources.inspect_package(self.candidate)
+        for name in ("evil.gd", "evil.tscn", "evil.tres", "scene.glb.import"):
+            path = self.candidate.parent / name
+            path.write_text("untrusted", encoding="utf-8")
+            city = read_json(self.candidate)
+            city["files"][name] = generator.digest(path)
+            write_json(self.candidate, city)
+            with self.assertRaisesRegex(ValueError, "Unsupported native resource"):
+                resources.inspect_package(self.candidate)
+            del city["files"][name]
+            write_json(self.candidate, city)
 
 
 if __name__ == "__main__":

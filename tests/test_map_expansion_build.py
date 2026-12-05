@@ -11,12 +11,13 @@ from tests import test_map_expansion_acquisition as fixtures
 BOUNDS = [-.0008, -.0007, .0015, .0015]
 
 
-def fixture(test):
+def fixture(test, extend_roads=True):
     case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
     case.setUp()
     test.addCleanup(case.doCleanups)
-    case.raw["elements"][0]["geometry"][0]["lon"] = BOUNDS[0]
-    case.raw["elements"][0]["geometry"][-1]["lon"] = BOUNDS[2]
+    if extend_roads:
+        case.raw["elements"][0]["geometry"][0]["lon"] = BOUNDS[0]
+        case.raw["elements"][0]["geometry"][-1]["lon"] = BOUNDS[2]
     for point in case.raw["elements"][-1]["geometry"]:
         point["lon"] += .0006
     with patch.object(acquisition, "download_bbox", side_effect=case.download), \

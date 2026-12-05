@@ -5,9 +5,24 @@
       "owner": "tools/map_native_validation.py",
       "status": "available_with_review_limits",
       "automatic_selection": false,
+      "seam_route_limits": {
+        "maximum_pairs": 64,
+        "maximum_road_records": 8192,
+        "maximum_points_per_road": 512,
+        "minimum_length_m": 25,
+        "maximum_length_m": 80,
+        "approach_m": 8,
+        "departure_m": 8,
+        "sample_spacing_m": 1,
+        "endpoint_tolerance_m": 0.0001,
+        "straight_tolerance_m": 0.25
+      },
       "limits": [
         "Explicit Godot executable; isolated project import, integration, bounded drive and captures.",
-        "Drive tests one clear straight 40m mapped span, both directions; no whole-map or seam coverage.",
+        "Native-only glTF/GLB snapshot: hashed local BIN/PNG/JPEG dependencies, no scripts or extensions.",
+        "Resource limit 128 MiB, glTF JSON 16 MiB, package 8192 assets/2 GiB; install profile unchanged.",
+        "Drive tests one clear straight 40m mapped span, both directions; not whole-map coverage.",
+        "Expansions additionally require a mapped road join/terrain-seam route, driven both ways; no safe route requires review.",
         "No suitable span requires review rather than a passing drive receipt.",
         "Receipts bind package, parent, runtime, engine and artifacts; visual approval remains separate."
       ]

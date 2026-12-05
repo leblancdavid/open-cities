@@ -239,6 +239,10 @@ revision. The lower-level cache assembler still offers explicit replanning.
 
 Native verification is available through the explicit
 [`verify --job` gate](MAP_NATIVE_VALIDATION.md), not a mandatory generation stage.
+Expansion verification now requires a separate bounded road-join/terrain-seam
+drive in both directions in addition to the ordinary road smoke. A candidate
+with no safe eligible straight seam route remains review-required, even if its
+inherited roads drive successfully; one passing seam is not whole-map coverage.
 Fixed-camera review and selection remain separate. `candidate_ready` is not
 visual approval, reconstruction completeness or permission to replace the
 selected map. Nothing runs inside gameplay.
@@ -252,6 +256,16 @@ For a mocked-provider end-to-end fixture (fresh output suffix required):
 This creates `work/generator_expansion_job_my_check` and separate parent/expanded
 preview packages under `cities/generator_job_*_my_check`. It never selects them.
 The existing native expansion smoke script accepts this parent/expanded pair.
+
+For a negative terrain-expansion fixture with no new road continuation:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_expansion_build_fixture `
+  --suffix no_road_seam --no-road-continuation
+```
+
+It should load and pass ordinary inherited-road driving, but explicit expansion
+verification must return review-required rather than claiming seam coverage.
 
 ## Assemble an expanded blockout candidate
 

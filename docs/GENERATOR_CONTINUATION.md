@@ -1,6 +1,6 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-05**, after commit `40c1979`. This is the engineering handoff,
+Updated **2026-12-05**, with native GLB snapshot support after commit `f4fc66e`. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
 
@@ -38,6 +38,8 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Preservation | Inherited asset bytes, glTF array prefixes, feature/collision prefixes, spawn, overlapping support and existing finishes retained | Unsupported changes block publication instead of dropping/moving inherited content |
 | Expansion jobs | `expand` connects capture, cache export and assembly; separate attempts and reusable completed stages | Interrupted assembly restarts as a whole, not triangle-by-triangle |
 | Native gates | Explicit `verify` for a job/package: isolated imports, integration, bounded drive, frozen captures; `check-verification` rejects stale evidence | Opt-in, not yet mandatory generation/export stages; no visual approval |
+| Native resources | Separate bounded glTF/GLB snapshot with hashed local BIN/PNG/JPEG dependencies and unchanged asset bytes | No scripts, native Godot resources, extensions or unknown extras; export/install remains stricter |
+| Expansion seam gate | Stable same-source road-join/terrain-boundary routes with native whole-car support/clearance probes and bidirectional crossing evidence | One eligible straight route only; absent/unsafe/short/curved coverage requires review |
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
 
 Related shared work is also committed: selected-map iteration
@@ -60,27 +62,26 @@ or migrate every finished map.
 
 ## Current engineering focus
 
-The first explicit native gate is implemented. The next work is **strengthening
-and integrating those gates, then preservation-aware finished-map expansion**.
+The explicit native gate, bounded GLB snapshot and initial straight expansion-seam
+gate are implemented. The next bounded work is **required-verification handoff
+policy, then preservation-aware finished-map expansion**, with broader route
+coverage remaining a separate quality milestone.
 Do not restart the coordinator or build a location-picker UI as the next slice.
 
 ### Recommended next slices
 
-1. **Broaden the isolated native snapshot safely.**
-   The current adapter reuses the narrow generator-transfer profile. It accepts
-   embedded glTF/data/images and plain-text licences, but rejects GLB assets used
-   by finished packages. Add a bounded, tested GLB/resource-dependency adapter;
-   do not remove reviewed assets, convert them in place, copy arbitrary project
-   folders, or enable package-supplied scripts to make a check pass.
-   Acceptance: a synthetic GLB-bearing package verifies unchanged; escaping,
-   missing, oversized and executable dependencies are rejected; a supported
-   selected package can be checked without changing its selection.
-2. **Add generic expansion-seam/route checks.**
-   The present drive chooses one clear straight 40 m mapped span and drives
-   25 m each way. It is not full-map coverage, a junction test or proof of crossing
-   the old/new terrain boundary. Generate stable, evidence-backed seam routes,
-   then broaden curved/short-road coverage. Missing suitable coverage must remain
-   review-required, not turn into a skipped passing gate.
+1. **Exercise the bounded native snapshot on an available finished package.**
+   GLB/resource-dependency support is now implemented separately from transfer,
+   without stripping or rewriting assets. Unsupported extras/extensions/resources
+   remain explicit blockers. This checkout has no local selection or city assets;
+   verify a supported finished package when those are available, without selecting
+   it or weakening the resource policy. See `MAP_NATIVE_VALIDATION.md`.
+2. **Broaden route coverage beyond one straight seam.**
+   The verifier now additionally requires a stable same-source road-join and
+   inherited terrain-boundary crossing in both directions for expansion packages.
+   Whole-car collision/support preflight and actual grounded/on-road driving
+   gate that route. Missing safe coverage remains review-required. Curved/short
+   roads, junctions, multiple boundaries and whole-map coverage remain future work.
 3. **Connect verification to an explicit handoff policy.**
    `verify` and freshness checking exist, but ordinary export/install can still
    transfer an unreviewed candidate. Add an opt-in required-verification workflow
@@ -129,8 +130,12 @@ Do not restart the coordinator or build a location-picker UI as the next slice.
   unrelated tool edits can make a job stale. Do not weaken this check to reuse a
   development job; use an isolated snapshot or verify its exported package.
 * Native receipts are external, unsigned integrity records bound to package,
-  parent, runtime, verifier, engine and evidence hashes. They are not visual,
-  source-rights or reconstruction approvals.
+   parent, runtime, verifier, engine and evidence hashes. They are not visual,
+   source-rights or reconstruction approvals.
+* The capture helper freezes nodes after its first process frame. The verifier
+  now also supplies `--fixed-fps 60` to pin startup frame timing. Use that flag
+  for direct isolated-script comparisons too; otherwise a few car pixels can
+  differ even when map geometry is unchanged.
 * Ordinary initial-job export adds a Python-validation record and changes the
   package manifest. A receipt for its internal stage is not automatically a
   receipt for the exported manifest.
@@ -157,8 +162,34 @@ These are historical results, **not a substitute for checking a changed HEAD**:
   geography visibility, and drove 37.07 m across the seam without airborne
   frames, contacts or resets.
 * A finished selected-map baseline passed direct integration and bounded driving,
-  but the new full sandbox gate stopped at unsupported GLB resources. No assets
-  were stripped and no candidate was selected.
+   but the new full sandbox gate stopped at unsupported GLB resources. No assets
+   were stripped and no candidate was selected.
+* The subsequent native-resource adapter passed actual Godot 4.6.3 isolated
+  import/integration/drive/capture gates on a synthetic GLB base scene, driving
+  25.05 m each way with zero airborne frames; its receipt freshness check passed.
+  Equivalent embedded glTF and external-BIN GLB packages passed the same native
+  gates. Supplemental fixed-60-FPS frozen captures matched pixel-for-pixel across
+  all three representations, for both overview and spawn.
+  The overview shows the expected blockouts. The generic spawn camera is
+  obstructed by a fixture building, so that capture is not a useful street view
+  or visual approval. No local selection/package is available in this checkout.
+* Current native-resource focused suite: 22 tests run, 21 passed, one skipped
+  because this Windows account cannot create symlinks. Literal/encoded traversal,
+  missing/unhashed dependencies, malformed GLB, unsafe metadata, executable
+  resources, size budgets, byte preservation and receipt freshness were exercised.
+* The initial generic seam gate passed actual Godot 4.6.3 import, integration,
+  ordinary driving, bidirectional seam driving and fixed-rate frozen captures.
+  It drove 35.05/35.03 m across both road and terrain boundaries, with zero
+  airborne/off-road frames, contacts or resets and under 9 mm lateral error.
+  Its final receipt freshness check passed. A second terrain-expansion fixture
+  with no added road records passed ordinary driving but correctly returned
+  `review_required` for missing seam coverage. Neither package was selected.
+  Matched parent/candidate cameras retain the known clean-parent/new-finish
+  material boundary; ordinary overview road aliasing is visible in both.
+* Combined route/native focused suite: 30 tests run, 29 passed, one
+  Windows symlink-privilege skip. Coverage includes alternate expansion shape,
+  reordered/reversed features, finite budgets, unsupported/short/curved/gapped
+  roads, missing seam evidence and unchanged inherited records.
 
 Recent implementation checks used invented/mocked provider fixtures; they do
 not establish live geographic coverage or redistribution rights. Existing source
@@ -222,7 +253,7 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 | CLI, journals, transfer | `tools/map_generator.py`, `tools/map_acquisition.py` |
 | Expansion planning/capture | `tools/map_expansion.py`, `tools/map_expansion_acquisition.py` |
 | Expansion assembly/coordinator | `tools/map_expansion_build.py`, `tools/map_expansion_job.py` |
-| Native gates | `tools/map_native_validation.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py` |
+| Native gates/resources/routes | `tools/map_native_validation.py`, `tools/map_native_resources.py`, `tools/map_drive_routes.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py`, `tests/test_map_drive_routes.py`, `tests/export_native_glb_fixture.py` |
 | Capability limits | `config/map_generator.json` |
 | Synthetic expansion fixtures | `tests/export_expansion_build_fixture.py`, `tests/export_expansion_job_fixture.py`, `tests/godot_expansion_build_smoke.gd` |
 | Selected-map iteration | `tools/city_iterate.py`, `docs/MAP_ITERATION.md` |

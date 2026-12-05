@@ -33,7 +33,8 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
   `resume`, `status` and `export` support the same job directory.
 * `export --job ... --output ...` performs handoff only, without stage execution.
 * Explicit [isolated native smoke verification](MAP_NATIVE_VALIDATION.md) for
-  completed jobs/exported packages: import, integration, bounded drive, captures
+  completed jobs/exported packages: import, integration, bounded drive, an
+  additional bidirectional road-join/terrain-seam gate for expansions, captures
   and stale-receipt detection. No automatic selection or visual approval.
 
 **Not implemented:** location picker, AI/imagery,
@@ -195,6 +196,11 @@ paths. It is deliberately narrower than the general runtime package format.
 This is directory transfer, not arbitrary archive extraction or a general
 untrusted-asset sandbox. Only import sources you trust; manifests are integrity
 records, not authenticated signatures.
+
+Native verification uses a separate bounded snapshot profile that also accepts
+GLB and hashed local BIN/PNG/JPEG dependencies; see
+[MAP_NATIVE_VALIDATION.md](MAP_NATIVE_VALIDATION.md). This does not broaden
+`export`/`install` or authorize package scripts.
 
 For this particular synthetic fixture:
 

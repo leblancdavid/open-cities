@@ -1,17 +1,21 @@
 """Isolated native gates for generator packages; never approve or select a map."""
 import json
+import math
 from pathlib import Path
 import shutil
 import subprocess
 
 from tools.city_package import asset_path, digest, validate
-from tools.map_generator import atomic_json, copy_package, signature
+from tools.map_generator import atomic_json, signature
+from tools.map_native_resources import copy_snapshot, inspect_package
+from tools.map_drive_routes import seam_routes
 from tools.reconstruct import ROOT, read_json
 
 SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd")
-VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_generator.py",
-                  "tools/city_package.py", "config/map_generator.json")
+VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
+                  "tools/terrain_elevation.py", "tools/map_generator.py", "tools/city_package.py",
+                  "config/map_generator.json", "config/terrain.json")
 
 
 def verifier_state(root):
@@ -63,14 +67,12 @@ def camera_plan(data):
 def verify(candidate, godot, output, parent=None, root=ROOT):
     candidate, godot, output, root = map(lambda p: Path(p).resolve(), (candidate, godot, output, root))
     parent = Path(parent).resolve() if parent else None
-    city = validate(candidate)
+    city = inspect_package(candidate)
     policy = read_json(root / "config/map_generator.json")["capabilities"]["isolated_native_smoke_v1"]
     if policy["status"] != "available_with_review_limits" or policy["automatic_selection"] is not False:
         raise ValueError("Native validation requires its review-limited capability.")
     if city.get("expansion") and parent is None:
         raise ValueError("Expansion verification requires its exact --parent package.")
-    if parent:
-        preservation(parent, candidate)
     if (output.exists() or any(output.is_relative_to(p.parent) or p.parent.is_relative_to(output)
                                for p in (candidate, parent) if p)):
         raise ValueError("Native verification output must be new and separate from its packages.")
@@ -78,10 +80,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         raise ValueError("In-project native verification belongs under ignored work/.")
     for manifest in (candidate, parent):
         if manifest:
-            package = validate(manifest)
-            if (len(package["files"]) > 8192 or manifest.stat().st_size + sum(
-                    asset_path(manifest, p).stat().st_size for p in package["files"]) > 2*1024**3):
-                raise ValueError("Native package snapshot exceeds its file/byte budget.")
+            inspect_package(manifest)
+    if parent:
+        preservation(parent, candidate)
     if not godot.is_file():
         raise ValueError("Pass an explicit native Godot executable.")
     runtime = runtime_files(root)
@@ -121,9 +122,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             shutil.copyfile(root / relative, target)
         if any(digest(project / p) != expected for p, expected in runtime.items()):
             raise ValueError("Runtime changed during native snapshot.")
-        copy_package(candidate, project / "cities/candidate")
+        copy_snapshot(candidate, project / "cities/candidate")
         if parent:
-            copy_package(parent, project / "cities/parent")
+            copy_snapshot(parent, project / "cities/parent")
         uri = "res://cities/candidate/city.json"
         # A cold project resolves its custom theme before font imports exist.
         # Bootstrap only that setting, then restore and test the exact project.
@@ -151,10 +152,35 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if drive.get("kind") != "MAP_GENERATOR_NATIVE_DRIVE" or drive.get("passed") is not True:
             receipt["status"] = "review_required" if drive.get("status") == "review_required" else "failed"
             raise ValueError("Native drive needs review or failed; inspect drive.json.")
+        if parent:
+            old_city = validate(parent)
+            routes = seam_routes(read_json(asset_path(parent, old_city["map"])),
+                                 read_json(asset_path(candidate, city["map"])))
+            atomic_json(output / "seam_routes.json", routes)
+            run("seam_drive", ["--headless", "--fixed-fps", "60", "--script",
+                              "res://tests/godot_generator_drive.gd", "--", uri,
+                              str(output / "seam_drive.json"), str(output / "seam_routes.json")])
+            seam = read_json(output / "seam_drive.json")
+            receipt["seam_drive"] = seam
+            selected = next((r for r in routes["candidates"] if r["id"] == seam.get("route_id")), None)
+            cases = seam.get("cases", [])
+            if (seam.get("kind") != "MAP_GENERATOR_NATIVE_DRIVE" or seam.get("passed") is not True or
+                    seam.get("status") != "passed" or
+                    not selected or len(cases) != 2 or {c.get("reverse") for c in cases} != {False, True} or
+                    any(c.get("passed") is not True or c.get("road_join_crossed") is not True or
+                        c.get("terrain_seam_crossed") is not True or c.get("airborne_frames") != 0 or
+                        c.get("off_road_frames") != 0 or c.get("contacts") is not False or c.get("resets") != 0 or
+                        type(c.get("driven_m")) not in (int, float) or not math.isfinite(c["driven_m"]) or
+                        not c["driven_m"] >= selected["length_m"] or
+                        type(c.get("maximum_lateral_error_m")) not in (int, float) or
+                        not 0 <= c["maximum_lateral_error_m"] <= .75 for c in cases)):
+                receipt["status"] = "review_required" if seam.get("status") == "review_required" else "failed"
+                raise ValueError("Native expansion seam drive needs review or failed; inspect seam_drive.json.")
         views = camera_plan(read_json(asset_path(candidate, city["map"])))
         atomic_json(output / "views.json", views)
         for label, package in ([("baseline", "parent")] if parent else []) + [("candidate", "candidate")]:
-            run(label, ["--rendering-method", "gl_compatibility", "--resolution", "1000x750", "--script",
+            run(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility",
+                        "--resolution", "1000x750", "--script",
                         "res://tests/godot_city_elevation_capture.gd", "--", "res://cities/"+package+"/city.json",
                         str(output / "views.json"), str(output / label)])
             for view in views:
@@ -187,9 +213,10 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
 def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     """Unsigned freshness check, not visual approval or permission to promote."""
     candidate, godot, receipt_path, root = map(Path, (candidate, godot, receipt_path, root))
-    city = validate(candidate)
+    city = inspect_package(candidate)
     receipt = read_json(receipt_path)
-    required = {"bootstrap_import", "import", "integration", "drive", "candidate"} | ({"baseline"} if parent else set())
+    required = {"bootstrap_import", "import", "integration", "drive", "candidate"} | (
+        {"baseline", "seam_drive"} if parent else set())
     if (receipt.get("kind") != "MAP_GENERATOR_NATIVE_VERIFICATION" or receipt.get("passed") is not True or
             receipt.get("candidate_sha256") != digest(candidate) or
             receipt.get("candidate_files_sha256") != signature(city["files"]) or
@@ -203,6 +230,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if city.get("expansion") and parent is None:
         raise ValueError("Expansion verification requires its exact parent.")
     if parent:
+        inspect_package(parent)
         preservation(Path(parent), candidate)
     for relative, expected in receipt["artifacts"].items():
         if digest(asset_path(receipt_path, relative)) != expected:

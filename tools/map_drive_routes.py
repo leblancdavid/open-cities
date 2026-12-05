@@ -1,0 +1,128 @@
+"""Evidence-backed, bounded straight expansion-seam routes for offline native checks."""
+import math
+
+from shapely.geometry import LineString, Point, box
+from shapely.ops import substring
+
+from tools.map_generator import signature
+from tools.reconstruct import ROOT, read_json
+from tools.terrain_elevation import SupportGrid
+
+
+def ground_bounds(data):
+    center, size = data["ground"]["center"], data["ground"]["size"]
+    return box(center[0]-size[0]/2, center[2]-size[2]/2,
+               center[0]+size[0]/2, center[2]+size[2]/2)
+
+
+def supported_road(row):
+    tags = row.get("properties", {})
+    return (not row.get("is_bridge") and not row.get("is_tunnel") and
+            tags.get("bridge") in (None, "no") and tags.get("tunnel") in (None, "no") and
+            str(tags.get("layer", "0")) == "0" and row.get("width_m", 0) >= 2.2)
+
+
+def seam_routes(parent, candidate):
+    """Propose routes, not support approval. Native collision must accept one.
+
+    Only explicit same-source inherited/added road endpoints may connect. No
+    nearest-road guesses, navigation graph inference, or invented access.
+    """
+    limits = read_json(ROOT / "config/map_generator.json")["capabilities"][
+        "isolated_native_smoke_v1"]["seam_route_limits"]
+    result = dict(schema_version=1, kind="MAP_GENERATOR_SEAM_ROUTES",
+                  status="review_required", candidates=[], rejected=[], examined=0,
+                  search_truncated=False, limits=limits,
+                  coverage="One straight mapped road join and inherited terrain boundary, both directions; not all seams.")
+    prior, after = parent.get("roads", []), candidate.get("roads", [])
+    if after[:len(prior)] != prior:
+        raise ValueError("Seam planning requires unchanged inherited road prefixes.")
+    if (candidate.get("terrain", {}).get("status") != "applied" or
+            "support_grid" not in candidate["terrain"]):
+        result["reason"] = "Terrain-aware seam planning needs an applied inline support grid."
+        return result
+    if len(after) > limits["maximum_road_records"]:
+        result["reason"] = "Road inventory exceeds the bounded seam-planning budget."
+        return result
+    old_bounds, new_bounds = ground_bounds(parent), ground_bounds(candidate)
+    if old_bounds.equals(new_bounds) or not new_bounds.covers(old_bounds):
+        result["reason"] = "No supported enlarged terrain envelope."
+        return result
+    field = SupportGrid(candidate["terrain"]["support_grid"])
+    inherited = {}
+    for row in sorted(prior, key=lambda r: r["id"]):
+        if row.get("source_feature_id"):
+            inherited.setdefault(row["source_feature_id"], []).append(row)
+    approach, departure = limits["approach_m"], limits["departure_m"]
+    tolerance = limits["endpoint_tolerance_m"]
+    for added in sorted(after[len(prior):], key=lambda r: r["id"]):
+        for old in inherited.get(added.get("source_feature_id"), []):
+            if result["examined"] >= limits["maximum_pairs"]:
+                result["search_truncated"] = True
+                break
+            result["examined"] += 1
+            reason = None
+            if not supported_road(old) or not supported_road(added):
+                reason = "Unsupported road width, bridge, tunnel or layer."
+            rows = [old.get("centerline", []), added.get("centerline", [])]
+            if any(not 2 <= len(points) <= limits["maximum_points_per_road"] for points in rows):
+                reason = "Missing/oversized centerline."
+            if reason:
+                result["rejected"].append(dict(old_id=old["id"], added_id=added["id"], reason=reason))
+                continue
+            found = False
+            for old_reverse in (False, True):
+                before = rows[0][::-1] if old_reverse else rows[0]
+                for added_reverse in (False, True):
+                    tail = rows[1][::-1] if added_reverse else rows[1]
+                    anchor = Point(before[-1][0], before[-1][2])
+                    if anchor.distance(Point(tail[0][0], tail[0][2])) > tolerance:
+                        continue
+                    old_line = LineString([(p[0], p[2]) for p in before])
+                    new_points = [(p[0], p[2]) for p in tail]
+                    new_points[0] = anchor.coords[0]  # Numerical endpoint tolerance only.
+                    new_line = LineString(new_points)
+                    if old_line.length < approach or new_line.length < departure:
+                        continue
+                    window = substring(new_line, 0, min(new_line.length, limits["maximum_length_m"]-approach))
+                    crossing = window.intersection(old_bounds.boundary)
+                    if crossing.geom_type != "Point":
+                        continue  # Tangency, multiple crossings and corners/loops need review.
+                    offset = window.project(crossing)
+                    end_offset = max(limits["minimum_length_m"]-approach, offset+departure)
+                    if end_offset > window.length:
+                        continue
+                    head = substring(old_line, old_line.length-approach, old_line.length)
+                    tail_window = substring(new_line, 0, end_offset)
+                    start, end = Point(head.coords[0]), Point(tail_window.coords[-1])
+                    if not old_bounds.contains(start) or old_bounds.covers(end):
+                        continue
+                    route = LineString([start, end])
+                    if (not new_bounds.covers(route) or any(Point(p).distance(route) > limits["straight_tolerance_m"]
+                            for p in list(head.coords)+list(tail_window.coords))):
+                        continue
+                    if not limits["minimum_length_m"]-.001 <= route.length <= limits["maximum_length_m"]:
+                        continue
+                    def point3(point):
+                        x, z = point.coords[0]
+                        return [x, field.height(x, z)+.025, z]
+                    steps = math.ceil(route.length / limits["sample_spacing_m"])
+                    samples = [point3(route.interpolate(i/steps, normalized=True)) for i in range(steps+1)]
+                    identity = dict(old_road_id=old["id"], added_road_id=added["id"],
+                                    source_feature_id=added["source_feature_id"],
+                                    road_join=point3(anchor), terrain_seam=point3(crossing))
+                    result["candidates"].append(dict(
+                        id="seam/"+signature(identity)[:20], **identity, samples=samples,
+                        start=samples[0], end=samples[-1], length_m=route.length))
+                    found = True
+            if not found:
+                result["rejected"].append(dict(old_id=old["id"], added_id=added["id"],
+                                               reason="No bounded straight approach crossing both road join and terrain seam."))
+        if result["search_truncated"]:
+            break
+    result["candidates"].sort(key=lambda row: row["id"])
+    if result["candidates"]:
+        result["status"] = "planned"
+    else:
+        result["reason"] = "No eligible mapped seam route within the bounded search; curved/short/unconnected cases require review."
+    return result
