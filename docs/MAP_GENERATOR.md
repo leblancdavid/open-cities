@@ -20,9 +20,15 @@ desktop application**. The game does not invoke it.
 * Fresh hashed detail-coverage JSON/SVG inventory for each new blockout.
 * Explicitly authorized bounded bbox acquisition: OSM -> DEM -> frozen sources
   -> the same blockout/export workflow, with acquisition checkpoints.
+* Network-free [expansion preflight](MAP_EXPANSION.md): parent preservation,
+  cached source/terrain comparisons and stale-plan detection.
+* Parent-aware `acquire-expansion`: bounded frozen-parent snapshots, inherited
+  OSM/DEM capture, resumable source-cache export and `validate-expansion-cache`.
+* Offline `assemble-expansion` for supported generator-owned at-grade blockouts:
+  additive base geometry, immutable inherited assets/collision and repeat expansion.
 
 **Not implemented:** location picker, AI/imagery,
-terrain-aware detailing, props/density generation, expansion, automatic native
+terrain-aware detailing, props/density generation, finished-map expansion migration, automatic native
 quality gates or promotion. No paid inference or rights approvals occur here.
 
 ## Try the network-free synthetic handoff
@@ -206,7 +212,9 @@ without rebuilding or replacing existing geometry.
 
 ## Next increment
 
-Establish a parent-package expansion contract and terrain-aware detail adapters.
+Expansion preflight and parent-aware source acquisition are now available.
+Limited at-grade blockout assembly is available. Next, broaden tested migration,
+integrate the expansion job stages and add terrain-aware detail adapters.
 Add generic native quality gates before unattended promotion. Do not add AI or
 a location-picker UI until the job, portable handoff and preservation behavior
 are established.

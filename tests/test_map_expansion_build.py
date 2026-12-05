@@ -1,0 +1,265 @@
+import unittest
+from unittest.mock import patch
+
+from tools import map_acquisition as acquisition, map_expansion as preflight
+from tools import map_expansion_build as assembler, map_generator as generator
+from tools.city_package import asset_path, digest, validate
+from tools.reconstruct import read_json, write_json
+from tools.terrain_elevation import load_city_state
+from tests import test_map_expansion_acquisition as fixtures
+
+BOUNDS = [-.0008, -.0007, .0015, .0015]
+
+
+def fixture(test):
+    case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
+    case.setUp()
+    test.addCleanup(case.doCleanups)
+    case.raw["elements"][0]["geometry"][0]["lon"] = BOUNDS[0]
+    case.raw["elements"][0]["geometry"][-1]["lon"] = BOUNDS[2]
+    for point in case.raw["elements"][-1]["geometry"]:
+        point["lon"] += .0006
+    with patch.object(acquisition, "download_bbox", side_effect=case.download), \
+            patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):
+        generator.acquire_expansion(case.parent, BOUNDS, case.job, allow_download=True)
+    cache = generator.export(case.job, case.folder / "cache")
+    return case, cache
+
+
+class ExpansionBuildTests(unittest.TestCase):
+    def setUp(self):
+        self.case, self.cache = fixture(self)
+        self.parent = self.case.parent
+        self.folder = self.case.folder
+        self.output = self.folder / "expanded"
+
+    def build(self, **kwargs):
+        return assembler.build(self.parent, self.cache, self.output, **kwargs)
+
+    def test_additive_package_keeps_assets_collision_records_spawn_and_support(self):
+        parent = validate(self.parent)
+        old = read_json(asset_path(self.parent, parent["map"]))
+        before = generator.tree_hashes(self.parent.parent)
+        report = self.build()
+        manifest = self.output / "city.json"
+        city = validate(manifest)
+        data = read_json(asset_path(manifest, city["map"]))
+        self.assertEqual(generator.tree_hashes(self.parent.parent), before)
+        for relative, expected in parent["files"].items():
+            self.assertEqual(city["files"][relative], expected)
+            self.assertEqual(digest(self.output / relative), expected)
+        for key in ("buildings", "roads", "ground_collision_faces", "road_collision_faces", "traffic_controls"):
+            self.assertEqual(data[key][:len(old[key])], old[key])
+        self.assertEqual(data["spawn"], old["spawn"])
+        self.assertEqual(data["spawn_yaw"], old["spawn_yaw"])
+        original_scene = read_json(asset_path(self.parent, parent["scene"]))
+        combined = read_json(asset_path(manifest, city["scene"]))
+        for key in ("nodes", "meshes", "materials", "accessors", "bufferViews", "buffers"):
+            self.assertEqual(combined[key][:len(original_scene[key])], original_scene[key])
+        self.assertEqual(report["counts"]["added_buildings"], 1)
+        self.assertGreater(report["counts"]["added_road_records"], 0)
+        self.assertGreater(report["counts"]["added_ground_faces"], 0)
+        self.assertGreater(report["counts"]["added_road_faces"], 0)
+        _, prior = load_city_state(self.parent)
+        _, expanded = load_city_state(manifest)
+        self.assertTrue(preflight.source_overlap(prior, expanded))
+        materials = read_json(asset_path(manifest, city["scenery_finish"]))
+        self.assertFalse(materials["review_required"])
+        self.assertTrue(all(row["scope"] == "base" and row["mesh"].startswith("expansion_")
+                            for row in materials["assignments"]))
+        self.assertTrue(city["detail_coverage"] in city["files"])
+        self.assertEqual(report["native_validation"], "not_run")
+        self.assertFalse(report["selection_changed"])
+        added = read_json(asset_path(manifest, report["added_scene"]))
+        from tools.city_elevation import accessor, load_scene
+        mesh_data, buffers = load_scene(asset_path(manifest, report["added_scene"]))
+        new_building = next(row for row in data["buildings"] if row["source_feature_id"] == "osm/way/102")
+        bottoms, tops = [], []
+        for node in added["nodes"]:
+            if node["name"].startswith("osm_way_102_inferred_wall_"):
+                primitive = mesh_data["meshes"][node["mesh"]]["primitives"][0]
+                vertices = accessor(mesh_data, buffers, primitive["attributes"]["POSITION"])
+                bottoms.append(float(vertices[:, 1].min()))
+                tops.append(float(vertices[:, 1].max()))
+        self.assertTrue(bottoms)
+        self.assertTrue(all(abs(value-new_building["support"]["base_y"]) < 1e-5 for value in bottoms))
+        self.assertTrue(all(abs(value-new_building["support"]["base_y"]-new_building["height_m"]) < 1e-5
+                            for value in tops))
+
+    def test_repeated_builds_are_byte_identical_and_output_is_never_overwritten(self):
+        self.build()
+        again = self.folder / "again"
+        assembler.build(self.parent, self.cache, again)
+        self.assertEqual(generator.tree_hashes(self.output), generator.tree_hashes(again))
+        before = generator.tree_hashes(self.output)
+        with self.assertRaisesRegex(ValueError, "new output"):
+            self.build()
+        self.assertEqual(generator.tree_hashes(self.output), before)
+
+    def test_finished_parent_layers_and_authored_state_are_not_rebuilt(self):
+        city = read_json(self.parent)
+        city["visual_layers"] = [dict(scene=city["scene"], attribution=city["attribution"], translation=[0, 0, 0])]
+        write_json(self.parent, city)
+        with self.assertRaisesRegex(ValueError, "migration adapter"):
+            self.build()
+        self.assertFalse(self.output.exists())
+
+    def test_stale_plan_requires_explicit_replan_but_never_allows_changed_sources(self):
+        with patch.object(preflight, "toolchain", return_value={}):
+            with self.assertRaisesRegex(ValueError, "stale"):
+                self.build()
+            assembler.build(self.parent, self.cache, self.output, replan=True)
+        self.assertTrue(read_json(asset_path(self.output / "city.json",
+                                             validate(self.output / "city.json")["expansion"]))["explicit_replan"])
+
+    def test_cumulative_budgets_fail_without_dropping_parent_features(self):
+        limits = dict(assembler.policy(), maximum_new_triangles=1)
+        before = generator.tree_hashes(self.parent.parent)
+        with patch.object(assembler, "policy", return_value=limits):
+            with self.assertRaisesRegex(ValueError, "triangle budget"):
+                self.build()
+        self.assertFalse(self.output.exists())
+        self.assertEqual(generator.tree_hashes(self.parent.parent), before)
+
+    def test_new_building_in_parent_buffer_is_a_review_case(self):
+        for point in self.case.raw["elements"][-1]["geometry"]:
+            point["lon"] -= .0006
+            point["lat"] -= .00045
+        # Capture another immutable cache; never edit an accepted cache's hashes.
+        job = self.folder / "close_building_job"
+        with patch.object(acquisition, "download_bbox", side_effect=self.case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
+            generator.acquire_expansion(self.parent, BOUNDS, job, allow_download=True)
+        cache = generator.export(job, self.folder / "close_cache")
+        with self.assertRaisesRegex(ValueError, "protected terrain"):
+            assembler.build(self.parent, cache, self.output)
+        self.assertFalse(self.output.exists())
+
+    def test_material_definition_unknown_role_is_not_hidden(self):
+        with patch("tools.scenery_materials.classify_material", return_value=(None, "unknown_role_requires_review")):
+            with self.assertRaisesRegex(ValueError, "material coverage"):
+                self.build()
+        self.assertFalse(self.output.exists())
+
+    def test_next_expansion_uses_active_sources_and_preserves_earlier_layer(self):
+        self.build()
+        manifest = self.output / "city.json"
+        city = validate(manifest)
+        layout, source = preflight.source_paths(city)
+        self.assertTrue(layout.startswith("expansions/"))
+        self.assertEqual(read_json(asset_path(manifest, source))["bbox"], BOUNDS)
+        report = preflight.plan(manifest, [-.001, -.0008, .0016, .0016])
+        self.assertEqual(report["parent"]["source_bounds"], BOUNDS)
+        self.assertEqual(report["status"], "planned")
+        assembler.eligible(manifest, city, read_json(asset_path(manifest, city["map"])))
+        old_map = read_json(asset_path(manifest, city["map"]))
+        self.case.raw["elements"][0]["geometry"][0]["lon"] = -.001
+        self.case.raw["elements"][0]["geometry"][-1]["lon"] = .0022
+        self.case.raw["elements"].append(dict(
+            type="way", id=103, tags={"building": "yes"}, geometry=[
+                dict(lon=.0019, lat=.0011), dict(lon=.00198, lat=.0011),
+                dict(lon=.00198, lat=.00118), dict(lon=.0019, lat=.00118),
+                dict(lon=.0019, lat=.0011)]))
+        job = self.folder / "second_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=self.case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
+            generator.acquire_expansion(manifest, [-.001, -.0008, .0022, .0018], job, allow_download=True)
+        cache = generator.export(job, self.folder / "second_cache")
+        destination = self.folder / "second_expanded"
+        assembler.build(manifest, cache, destination)
+        second_city = validate(destination / "city.json")
+        second = read_json(asset_path(destination / "city.json", second_city["map"]))
+        for key in ("buildings", "roads", "ground_collision_faces", "road_collision_faces"):
+            self.assertEqual(second[key][:len(old_map[key])], old_map[key])
+        self.assertEqual(second_city.get("visual_layers", []), [])
+        for relative, expected in city["files"].items():
+            self.assertEqual(second_city["files"][relative], expected)
+        self.assertEqual(len(second["buildings"]), len(old_map["buildings"])+1)
+        old_finish = read_json(asset_path(manifest, city["scenery_finish"]))
+        new_finish = read_json(asset_path(destination / "city.json", second_city["scenery_finish"]))
+        for row in old_finish["assignments"]:
+            match = next(r for r in new_finish["assignments"] if
+                         r["mesh"] == row["mesh"] and r["surface"] == row["surface"])
+            self.assertEqual(match["selection"], row["selection"])
+            self.assertEqual(match["definition_sha256"], row["definition_sha256"])
+
+    def test_source_order_does_not_change_geometry_or_choice_records(self):
+        self.build()
+        self.case.raw["elements"].reverse()
+        job = self.folder / "reordered_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=self.case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
+            generator.acquire_expansion(self.parent, BOUNDS, job, allow_download=True)
+        cache = generator.export(job, self.folder / "reordered_cache")
+        destination = self.folder / "reordered"
+        assembler.build(self.parent, cache, destination)
+        first_city, second_city = validate(self.output / "city.json"), validate(destination / "city.json")
+        first = read_json(asset_path(self.output / "city.json", first_city["map"]))
+        second = read_json(asset_path(destination / "city.json", second_city["map"]))
+        first["terrain"].pop("source")
+        second["terrain"].pop("source")
+        self.assertEqual(first, second)
+        a = read_json(asset_path(self.output / "city.json", first_city["expansion"]))["added_scene"]
+        b = read_json(asset_path(destination / "city.json", second_city["expansion"]))["added_scene"]
+        self.assertEqual(digest(self.output / a), digest(destination / b))
+
+    def test_changed_source_is_blocked_even_when_framework_replan_is_requested(self):
+        self.case.raw["elements"][1]["tags"]["height"] = "30"
+        job = self.folder / "changed_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=self.case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
+            generator.acquire_expansion(self.parent, BOUNDS, job, allow_download=True)
+        cache = generator.export(job, self.folder / "changed_cache")
+        with self.assertRaisesRegex(ValueError, "review is blocked"):
+            assembler.build(self.parent, cache, self.output, replan=True)
+        self.assertFalse(self.output.exists())
+
+    def test_new_water_requires_a_dedicated_adapter(self):
+        self.case.raw["elements"].append(dict(
+            type="way", id=200, tags={"natural": "water"}, geometry=[
+                dict(lon=.0012, lat=.0011), dict(lon=.0013, lat=.0011),
+                dict(lon=.0013, lat=.0012), dict(lon=.0012, lat=.0012),
+                dict(lon=.0012, lat=.0011)]))
+        job = self.folder / "water_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=self.case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
+            generator.acquire_expansion(self.parent, BOUNDS, job, allow_download=True)
+        cache = generator.export(job, self.folder / "water_cache")
+        with self.assertRaisesRegex(ValueError, "Water, bridges and tunnels"):
+            assembler.build(self.parent, cache, self.output)
+        self.assertFalse(self.output.exists())
+
+    def test_other_new_building_shape_uses_shared_concave_blockout_and_foundation(self):
+        points = self.case.raw["elements"][-1]["geometry"]
+        left, right = min(p["lon"] for p in points), max(p["lon"] for p in points)
+        bottom, top = min(p["lat"] for p in points), max(p["lat"] for p in points)
+        midx, midy = (left+right)/2, (bottom+top)/2
+        self.case.raw["elements"][-1]["geometry"] = [
+            dict(lon=x, lat=y) for x, y in [(left, bottom), (right, bottom),
+            (right, midy), (midx, midy), (midx, top), (left, top), (left, bottom)]]
+        job = self.folder / "concave_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=self.case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
+            generator.acquire_expansion(self.parent, BOUNDS, job, allow_download=True)
+        cache = generator.export(job, self.folder / "concave_cache")
+        assembler.build(self.parent, cache, self.output)
+        city = validate(self.output / "city.json")
+        data = read_json(asset_path(self.output / "city.json", city["map"]))
+        new = next(row for row in data["buildings"] if row["source_feature_id"] == "osm/way/102")
+        self.assertEqual(len(new["footprint"]), 6)
+        self.assertFalse(new["foundation"]["entrances_inferred"])
+
+    def test_mapped_open_roof_is_not_silently_enclosed(self):
+        self.case.raw["elements"][-1]["tags"]["building"] = "roof"
+        job = self.folder / "roof_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=self.case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
+            generator.acquire_expansion(self.parent, BOUNDS, job, allow_download=True)
+        cache = generator.export(job, self.folder / "roof_cache")
+        with self.assertRaisesRegex(ValueError, "must not be enclosed"):
+            assembler.build(self.parent, cache, self.output)
+        self.assertFalse(self.output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

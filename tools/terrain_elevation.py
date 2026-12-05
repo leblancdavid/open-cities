@@ -308,8 +308,10 @@ def apply(surfaces, report, elevation, cfg=None, previous_support=None):
         base, skirts, foundation = generate(building, grid, min(heights), max(heights), cfg)
         foundation_surfaces.extend(skirts)
         building["foundation"] = foundation
-        for point in building["footprint"]:
-            point[1] = base
+        # Wall-bottom vertices in the source surfaces reference these same lists.
+        # Replace the report footprint rather than mutating the source vertices;
+        # the surface pass below applies the base height exactly once.
+        building["footprint"] = [[point[0], base, point[2]] for point in building["footprint"]]
         building["support"] = dict(base_y=base, terrain_min_y=min(heights), terrain_max_y=max(heights),
                                    basis="inferred level floor above terrain with a solid terrain-following foundation skirt")
         bases[re.sub(r"[^A-Za-z0-9_]", "_", building["id"])+"_inferred_"] = base

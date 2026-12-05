@@ -1,0 +1,386 @@
+# Preservation-safe map expansion
+
+`tools.map_generator plan-expansion` establishes a parent-package contract
+before acquiring or rebuilding a larger area. It is **preflight only**, not an
+expanded-map builder. It never downloads, merges geometry, changes packages or
+selects a map.
+
+The capability `parent_preservation_preflight_v1` is registered in
+`config/map_generator.json` with automatic expansion/selection disabled.
+The separate `parent_aware_acquisition_v1` capability captures inherited sources
+for review. `additive_at_grade_blockout_v1` can now assemble a **limited,
+generator-owned DEM blockout** into a larger candidate. Finished/reviewed map
+migration remains unsupported.
+
+## Plan against a parent
+
+Use the actual parent revision and a strictly larger WGS84 selection:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator plan-expansion `
+  --parent cities\my_map\city.json --bbox $West $South $East $North `
+  --output work\expansion_plan.json
+```
+
+The output must be new and outside the immutable parent package. Planning:
+
+* Validates the parent's hashed files, active geographic frame and source archive.
+* Rejects shrinking/equal bounds and records current small-area provider limits.
+* Pins the parent manifest, active map/collision, complete asset inventory,
+  spawn, generation settings and any recorded building/material choice state.
+* Pins the DEM provider, horizontal/vertical origins, source/support grid identity,
+  acquisition processing settings and source tile hashes.
+* Reserves inherited overrides, additive layers, controller ownership,
+  placements and attribution; reviewed content is never retemplated by this tool.
+* Reports flat parents as explicit terrain-migration cases, not flat fallbacks.
+
+`status: planned` means the checked preconditions passed, **not approval to
+rebuild**. `status: blocked` includes actionable reasons, such as missing state,
+reviewed-layer migration or source changes. `review_required` remains true and
+`automatic_expansion_build` remains false in both cases.
+
+With a finished map, a reviewed-layer migration blocker is expected: we have
+not implemented the package/geometry assembler that can retain those layers and
+their collision/support constraints while adding a new area. The plan inventories
+what that assembler must preserve rather than pretending that choice state
+alone contains the original assets.
+
+## Check a cached larger-area acquisition
+
+If a matching expanded cache already exists:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator plan-expansion `
+  --parent cities\my_map\city.json --bbox $West $South $East $North `
+  --input work\expanded_capture\layout.geojson `
+  --manifest work\expanded_capture\manifest.json `
+  --output work\cached_expansion_plan.json
+```
+
+Supply both source paths or neither. Cached-source comparison uses stable feature
+IDs and distinguishes:
+
+* Unchanged features and metadata-only changes to OSM versions/timestamps or
+  clipping notes.
+* Added features, including additions intersecting the inherited source area.
+* Changed or removed inherited features, which require review rather than
+  deletion or replacement.
+* Road extensions whose clipped geometry still equals the previous centerline
+  and whose evidence tags agree. These still need seam, junction and collision
+  validation; recognition is not permission to merge them.
+
+Geometry comparison is conservative. Ring/coordinate representation changes can
+require review even when a human would consider a footprint equivalent. Feature
+enumeration order does not change classifications; source byte hashes still pin
+the particular cache used to produce a plan.
+
+The cached manifest must use the **parent origin**, declare the exact enlarged
+bbox and reference both elevation and `terrain_state`/previous support. The
+preflight checks:
+
+* The previous support field and the existing adapter's inheritance hash match.
+* Source grid alignment and coverage retain every inherited source sample
+  exactly; recorded raw samples must also remain unchanged.
+* Provider, vertical reference metadata, smoothing, resolution and buffer settings
+  remain compatible.
+* All inherited provider tiles remain present and unchanged, and cached tile
+  bytes match their declared hashes.
+
+Missing/changed evidence blocks rather than being repaired or guessed.
+
+The existing acquisition adapter can prepare such a cache with explicit network
+authorization and `--terrain-state <parent city.json>`; see
+[TERRAIN_ELEVATION.md](TERRAIN_ELEVATION.md#expansion-must-inherit-terrain-state).
+The separate generator's current **independent `acquire` command is not an
+expansion command**: do not use its new bbox-centered origin for this workflow.
+Use the parent-aware command below to connect that terrain-state contract to the
+generator without invoking the independent new-location workflow.
+
+## Acquire with a frozen parent
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator acquire-expansion `
+  --parent cities\my_map\city.json --bbox $West $South $East $North `
+  --job work\expansion_capture_job --output work\expansion_capture `
+  --allow-download
+```
+
+This is **source capture only**, not an expanded-map build. It:
+
+1. Runs the parent preflight. All initial blockers except reviewed-layer migration
+   stop capture before network access. Layer migration blocks assembly, but does
+   not prevent safely collecting evidence for review.
+2. Copies the exact parent manifest and every manifest-listed asset into a
+   private, immutable job snapshot. It does not copy arbitrary neighboring files.
+   Choice state, collision, reviewed visuals, materials, controller ownership and
+   attribution remain available even if the original package later disappears.
+3. Freezes the bbox, original horizontal origin, parent identity and inherited
+   generation settings. It calls the shared terrain acquisition adapter with the
+   frozen `previous_city` (`--terrain-state` equivalent), retaining its vertical
+   origin, processing policy, source overlap and previous support field.
+4. Runs checkpointed OSM/DEM acquisition, assembles a source cache, then compares
+   it against the frozen parent. Source changes remain review records; no geometry
+   is merged, no choice is rerolled and no inherited feature is removed.
+5. Exports the cache and comparison reports to a new destination, without
+   selecting or installing anything in the game.
+
+Network access still requires `--allow-download`. Without it, initialization
+freezes the parent and pauses at `awaiting_download`, making no provider request.
+Resume explicitly:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator resume `
+  --job work\expansion_capture_job --output work\expansion_capture `
+  --allow-download
+```
+
+Completed network stages replay offline without that flag, including after the
+original parent is moved/deleted. Raw OSM is reused after a DEM failure. Interrupted
+review handoffs resume without repeating downloads. An incomplete parent-mode job
+cannot fall through to ordinary new-location generation.
+
+This initial implementation captures the **whole enlarged bbox**, with existing
+small-area/provider limits; delta-only downloads are future work. OSM source
+manifests and the registered AWS Terrarium terrain provider are required;
+explicit synthetic source manifests and unsupported parent providers are refused
+before requests. Tests use mocked provider responses and private synthetic terrain.
+
+Parent snapshots are bounded to 8,192 files and 2 GiB; exported cache content,
+including reports, is bounded to 128 MiB (`config/map_generator.json`). Snapshots
+currently duplicate assets rather than hard-linking mutable originals. This can
+be expensive for finished maps; a verified immutable asset store is future work.
+Failed initialization remains available for inspection and may require a new job.
+
+### Cache handoff and integrity
+
+The output contains:
+
+* `layout.geojson`, `manifest.json`, `overpass.json`.
+* `elevation/elevation.json`, provider tiles, attribution and
+  `elevation/previous_support.json`.
+* `parent-preflight.json` and `preflight.json`, preserving the parent contract and
+  cached-source comparison, including blockers.
+* `expansion_cache.json`: hashes, lineage, request bounds/origin and explicit
+  capture-only/review-required flags.
+
+There is no `city.json`, generated model or independent generation request in the
+export. Private job paths and the snapshot's asset files are not copied into the
+public cache. The frozen parent stays in the generator job for supported assembly.
+Output must be new and separate from both that job and the original parent.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator validate-expansion-cache `
+  --cache work\expansion_capture\expansion_cache.json
+```
+
+Validation checks hashes, closed file inventory, source/dependency layout and
+agreement between lineage/review records. It rejects playable-package resources
+and changed approval flags. These are unsigned integrity checks, **not native,
+geographic or rights approval**.
+
+A cache may be valid while `preflight_status` is `blocked`: for example, a mapped
+building changed or the parent has reviewed layers requiring migration. The
+evidence is retained for review, not applied. Ordinary `run` continues to reject
+terrain-inheritance inputs instead of accidentally rebuilding them as a new map.
+
+## Detect stale plans
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator check-expansion `
+  --parent cities\my_map\city.json --plan work\expansion_plan.json
+```
+
+For a cached-source plan, repeat the matching `--input` and `--manifest`.
+Checking recomputes the contract and rejects changed parent files/manifests,
+source/cache bytes, requested inputs or framework fingerprints. A matching
+blocked plan is still blocked; a successful check does not grant build or
+selection approval.
+
+Plans contain no machine-specific paths or operational timestamps. They pin
+content identities and require callers to supply the parent/cache locations.
+They are integrity/planning records, not signed attestations.
+
+Keep standalone source caches under ignored `work/` or outside the Godot project.
+Editor-generated import sidecars are not source evidence and will fail a closed
+cache inventory check. When extracting a cache from an installed package, copy
+only its cache-manifest-listed files, not engine sidecars.
+
+## Assemble an expanded blockout candidate
+
+For a generator-owned at-grade DEM blockout, use the frozen parent and a validated
+cache from that exact revision:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator assemble-expansion `
+  --parent work\expansion_capture_job\parent\city.json `
+  --cache work\expansion_capture\expansion_cache.json `
+  --output cities\my_area_expanded
+```
+
+Assembly is offline. It publishes a new, ordinary data-only city package, never
+an in-place edit. Interrupted/failed attempts leave no partially published city;
+rerunning against the same inputs produces byte-identical output on the same
+toolchain. This initial assembly stage restarts as a whole, rather than resuming
+individual geometry substeps.
+
+### Supported scope and preservation
+
+* The parent must be a generator-owned DEM blockout, with no authored overrides,
+  decorative layers, custom presentation or unsupported runtime/finish contracts.
+  Verified prior expansions of this same type are supported.
+* No water, bridges, tunnels, open roofs/carports, constrained inherited terrain, excessive road
+  grades or unsupported new building footprints are automatically assembled.
+* Parent hashed assets remain byte-identical in the new package. A combined
+  embedded glTF appends new geometry while retaining every old node, mesh,
+  material, accessor and buffer entry/index as an unchanged prefix.
+* Parent building/control/road records and ground/road collision triangles remain
+  exact prefixes. New mapped road continuations have separate stable IDs; old
+  centerlines are not resampled or replaced.
+* New terrain triangles are clipped outside the inherited ground rectangle.
+  Additional mapped paving excludes all inherited paving and cannot change it
+  within the old source-selection area. A continuation can pave the acquisition
+  buffer beyond that source edge while preserving the underlying old ground.
+* New buildings must clear the old ground envelope by 3 m. Unsupported or
+  conflicting mapped geometry requires review; it is not moved or invented.
+* The horizontal/vertical frame, complete overlapping support field, spawn and
+  prior material selections remain fixed. Global terrain bounds/overview and
+  the downward fall-reset threshold may grow with the new area.
+* The default scenery-material coverage audit runs with inherited targets
+  protected. Known new roles receive shared finishes; unknown roles block
+  publication. Detail coverage is refreshed. No blanket texture retrofit occurs.
+
+Expansion geometry is part of the **base scene**, not a decorative layer: F6/F9
+must not hide new terrain while leaving collision active. `generation_sources`
+points to the new hashed source archive; older archives remain intact. This
+lets another capture/assembly continue from the larger revision without reading
+the original smaller bbox as if it were current.
+
+Limits are registered in `config/map_generator.json`: 64 new buildings, 200,000
+new triangles, 500,000 cumulative ground/road collision faces, 25% maximum road
+grade and a 2 GiB candidate budget. Exceeding a budget never drops inherited
+features. The 10 µm clipping tolerance handles numerical boundary slivers, not
+placement/clearance relaxation.
+
+### Stale plans and quality boundaries
+
+By default, stale generator/source/parent plans block assembly. After a generator
+update, `--replan` explicitly recomputes the preflight against the **same frozen
+source bytes and parent revision**, without downloads. It records that decision
+and does not waive changed sources, terrain, asset hashes or other blockers.
+
+Native validation and visual review remain pending in the package's expansion
+report until separately checked. Assembly is not automatic selection or proof
+that a whole area has been reconstructed.
+
+Preserving a clean/untextured parent while finishing new surfaces can leave a
+visible material boundary. This first path prioritizes preservation; a consistent
+whole-map finish needs an explicit reviewed retrofit, not a silent material
+change. New geometry remains a procedural geographic blockout.
+
+### Native fixture
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_expansion_build_fixture --suffix grounded
+& $Godot --headless --editor --path . --import --quit
+& $Godot --headless --fixed-fps 60 --path . `
+  --script res://tests/godot_expansion_build_smoke.gd -- `
+  res://cities/generator_assembly_parent_preview_grounded/city.json `
+  res://cities/generator_assembly_expanded_preview_grounded/city.json `
+  res://work/generator_assembly_grounded_native_receipt.json
+
+# One-launch preview; does not change local selection:
+& $Godot --path . -- --city=res://cities/generator_assembly_expanded_preview_grounded/city.json
+```
+
+Use fresh fixture suffixes/output paths. This invented, mocked-provider fixture
+checks inherited imported meshes, collision/record prefixes, spawn, F6 behavior
+and actual steering/throttle travel through a road continuation/terrain seam.
+It is not verification of live geographic source coverage.
+
+## Selected-map application and next work
+
+Run the preflight against the **currently selected package**, not an older
+candidate. The assembler must retain the current selection when that parent has
+reviewed content it cannot safely migrate. The selected-map iteration loop is
+still the appropriate place for supported additive finish work; this separate
+source-expansion adapter does not replace it or blindly retemplate finished maps.
+
+Next work:
+
+1. Broaden assembly beyond the supported at-grade blockout path. Finished layers
+   need tested migration and complete feature/anchor state, not replacement.
+2. Integrate the offline stages into one resumable expansion job and improve
+   immutable asset storage, source-delta acquisition and bounded invalidation.
+3. Add generic native integration/drive gates and identical frozen-camera review
+   before any promotion. Recheck local selection immediately before switching.
+
+Assembly reuses shared source-blockout/foundation generators and semantic
+material policies. It introduces no bespoke prop family or location-specific
+generation rule.
+
+## Initial verification (2026-12-04)
+
+* Full Python suite: 568 tests passed. The 42 targeted expansion/generator/
+  acquisition tests also passed in a clean-checkout simulation without unrelated
+  working-tree changes, covering source
+  ordering, another expansion shape, metadata-only updates, clipped road
+  extensions, changed/removed features, raw/processed DEM overlap, datum/tile/
+  support changes, stale plans and protected-parent output paths.
+* Preflight against the selected local finished package reserved 691 hashed
+  files, 37 visual overrides and 139 additive layers. It correctly reported
+  reviewed-layer migration as blocked; no expanded package was built or selected.
+* Native Godot import/integration and the unchanged 705.63 m driving loop passed,
+  with zero airborne/off-road frames or loop contacts/resets. Repeated frozen
+  overview/two-street captures had identical pixels on the same renderer.
+* Baseline data still has one incomplete-multipolygon normalization warning and
+  six skipped features with restricted/area-road or unsupported grade-separated
+  road reasons. This work does not fix or conceal them.
+
+Local reports, logs and captures remain under `work/generator_expansion_*` and
+`work/generator_selected_expansion_*`; native checks do not approve expansion.
+
+### Parent-aware acquisition verification
+
+* Full Python suite: 583 tests passed. The latest 58 focused tests also passed
+  in a clean-checkout simulation, including frozen-parent survival after the
+  original is deleted, inherited origin/support, provider refusal, interrupted
+  capture/review, source-order/area-shape changes, budgets, cache integrity and
+  rejection of accidental independent-map resume.
+* Provider responses were mocked, including a real terrain-adapter HTTP-fixture
+  test. No live provider requests were made for this follow-up.
+* The selected local finished package's 691 hashed files (about 1,005.55 MiB)
+  were frozen byte-for-byte, then capture paused at the explicit permission gate.
+  No map geometry, materials, collision, reviewed layer or selection changed.
+* Native import/integration and the unchanged 705.63 m route passed; repeated
+  frozen overview/street captures were pixel-identical on this machine.
+  The existing source warning/skipped-feature baseline remains unresolved.
+
+These earlier checks establish source-capture behavior, not native validation of
+an expanded package or redistribution clearance.
+
+### At-grade assembly verification
+
+* The full Python suite passed 600 tests after the grounding fix; 95 focused
+  tests also passed in a clean-checkout simulation. The latest 25 assembly/
+  terrain tests additionally cover explicit rejection of mapped open roofs.
+* Successive expansions, feature-order changes, concave building footprints,
+  immutable source assets/record prefixes, pinned finishes, stale plans, budgets
+  and unknown-material/source-conflict failures are tested.
+* The final mocked-provider native fixture added one building, two continuation
+  road records and 3,727 triangles. Godot retained all nine inherited imported
+  meshes and collision/data prefixes, loaded new building collision, confirmed
+  wall/foundation grounding and full height, and kept geography visible under F6.
+* Actual steering/throttle driving crossed the inherited road and terrain
+  boundaries over 37.07 m with zero airborne frames, contacts or resets.
+* Fixed-camera before/after views were inspected. New wall bottoms meet their
+  foundation skirts; the legacy clean-parent/new-finish boundary remains an
+  explicit quality limitation, not an implicit retrofit.
+* The currently selected finished map was checked and refused by the strict
+  assembler because reviewed overrides require migration. Its native integration
+  and unchanged 705.63 m loop passed; selection was retained. Existing source
+  warnings/skips remain unresolved.
+
+The shared wall-grounding correction applies to new generation, not automatic
+replacement of inherited models. No live provider queries, AI jobs or automatic
+selection occurred. Logs, receipts and captures remain under
+`work/generator_assembly_*`; fixture candidates are unselected.

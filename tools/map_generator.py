@@ -258,7 +258,13 @@ def execute_stage(name, job, state, lock, output):
 def resume(job, allow_download=False):
     job = Path(job).resolve()
     with exclusive(job):
+        if (job / "expansion.json").exists():
+            from tools.map_expansion_acquisition import resume as resume_expansion
+            return resume_expansion(job, allow_download)
         if not (job / "job.json").exists() and (job / "acquisition.json").exists():
+            from tools.map_acquisition import load
+            if load(job).get("parent"):
+                raise ValueError("Parent-aware acquisition requires its expansion journal; never resume as an independent map.")
             from tools.map_acquisition import prepare
             snapshot(prepare(job, allow_download), job, network_used=True)
         state, lock = load_job(job)
@@ -305,6 +311,17 @@ def acquire(bbox, job, city_id, name, config=None, seed="open-corners-v1", allow
     from tools.map_acquisition import initialize
     with exclusive(job):
         initialize(job, bbox, city_id, name, config, seed)
+    return resume(job, allow_download=allow_download)
+
+
+def acquire_expansion(parent, bbox, job, allow_download=False):
+    parent, job = Path(parent).resolve(), Path(job).resolve()
+    if job.is_relative_to(parent.parent) or parent.is_relative_to(job):
+        raise ValueError("Expansion jobs must stay separate from the immutable parent package.")
+    job.mkdir(parents=True, exist_ok=False)
+    from tools.map_expansion_acquisition import initialize
+    with exclusive(job):
+        initialize(parent, bbox, job)
     return resume(job, allow_download=allow_download)
 
 
@@ -370,6 +387,9 @@ def copy_package(manifest, output, receipt=None):
 def export(job, output):
     job = Path(job).resolve()
     with exclusive(job):
+        if (job / "expansion.json").exists():
+            from tools.map_expansion_acquisition import export as export_expansion
+            return export_expansion(job, output)
         state, _ = load_job(job)
         source = stage_folder(job, state, "package")
         checked = stage_folder(job, state, "validate")
@@ -400,6 +420,13 @@ def main():
     capture.add_argument("--job", type=Path, required=True)
     capture.add_argument("--output", type=Path, required=True)
     capture.add_argument("--allow-download", action="store_true")
+    capture_parent = commands.add_parser("acquire-expansion")
+    capture_parent.add_argument("--parent", type=Path, required=True)
+    capture_parent.add_argument("--bbox", type=float, nargs=4, required=True,
+                                metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+    capture_parent.add_argument("--job", type=Path, required=True)
+    capture_parent.add_argument("--output", type=Path, required=True)
+    capture_parent.add_argument("--allow-download", action="store_true")
     again = commands.add_parser("resume")
     again.add_argument("--job", type=Path, required=True)
     again.add_argument("--output", type=Path, required=True)
@@ -411,13 +438,58 @@ def main():
     transfer.add_argument("--package", type=Path, required=True)
     transfer.add_argument("--output", type=Path, required=True)
     transfer.add_argument("--game-root", type=Path, default=ROOT)
+    cache_check = commands.add_parser("validate-expansion-cache")
+    cache_check.add_argument("--cache", type=Path, required=True)
+    assemble = commands.add_parser("assemble-expansion")
+    assemble.add_argument("--parent", type=Path, required=True)
+    assemble.add_argument("--cache", type=Path, required=True)
+    assemble.add_argument("--output", type=Path, required=True)
+    assemble.add_argument("--replan", action="store_true",
+                          help="Explicitly re-evaluate frozen source evidence under the current generator revision")
+    for command in ("plan-expansion", "check-expansion"):
+        expand = commands.add_parser(command)
+        expand.add_argument("--parent", type=Path, required=True)
+        expand.add_argument("--input", type=Path, help="Optional cached expanded source layout")
+        expand.add_argument("--manifest", type=Path, help="Matching cached expanded source manifest")
+        if command == "plan-expansion":
+            expand.add_argument("--bbox", type=float, nargs=4, required=True,
+                                metavar=("WEST", "SOUTH", "EAST", "NORTH"))
+            expand.add_argument("--output", type=Path, required=True)
+        else:
+            expand.add_argument("--plan", type=Path, required=True)
     args = parser.parse_args()
     try:
-        if args.command == "install":
+        if args.command == "assemble-expansion":
+            from tools.map_expansion_build import build
+            result = build(args.parent, args.cache, args.output, args.replan)
+            print("Expanded blockout candidate; native/visual review pending:", result["counts"], args.output)
+        elif args.command == "validate-expansion-cache":
+            from tools.map_expansion_acquisition import validate_cache
+            report = validate_cache(args.cache)
+            print("Expansion cache integrity passed; review/build still required:", report["preflight_status"])
+        elif args.command == "plan-expansion":
+            from tools.map_expansion import plan
+            if args.output.exists():
+                raise ValueError("Expansion plan output must be a new file.")
+            if args.output.resolve().is_relative_to(args.parent.resolve().parent):
+                raise ValueError("Expansion plans must stay outside the immutable parent package.")
+            report = plan(args.parent, args.bbox, args.input, args.manifest)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            # Exclusive creation, not replacement of an existing review record.
+            with args.output.open("xb") as stream:
+                stream.write(canonical(report))
+            print("Expansion preflight:", report["status"], "; no build or selection:", args.output)
+        elif args.command == "check-expansion":
+            from tools.map_expansion import check
+            print(json.dumps(check(read_json(args.plan), args.parent, args.input, args.manifest), indent=2))
+        elif args.command == "install":
             print("Installed without changing selection:", install(args.package, args.output, args.game_root))
         elif args.command == "status":
             with exclusive(args.job):
-                if (args.job / "job.json").exists():
+                if (args.job / "expansion.json").exists():
+                    from tools.map_expansion_acquisition import load
+                    state, _ = load(args.job)
+                elif (args.job / "job.json").exists():
                     state, _ = load_job(args.job)
                 else:
                     from tools.map_acquisition import load
@@ -431,9 +503,20 @@ def main():
             elif args.command == "acquire":
                 acquire(args.bbox, args.job, args.id, args.name, args.config, args.seed,
                         allow_download=args.allow_download)
+            elif args.command == "acquire-expansion":
+                from tools.map_expansion_acquisition import destination
+                destination(args.output, args.job, args.parent.resolve().parent)
+                acquire_expansion(args.parent, args.bbox, args.job, allow_download=args.allow_download)
             else:
+                if (args.job / "expansion.json").exists():
+                    from tools.map_expansion_acquisition import destination, load
+                    state, _ = load(args.job)
+                    destination(args.output, args.job, state["original_parent_root"])
                 resume(args.job, allow_download=args.allow_download)
-            print("Exported blockout; native/visual review pending:", export(args.job, args.output))
+            result = export(args.job, args.output)
+            print(("Exported expansion source cache; no expanded map:"
+                   if result.name == "expansion_cache.json" else
+                   "Exported blockout; native/visual review pending:"), result)
     except (ValueError, OSError, KeyError, TypeError) as error:
         raise SystemExit(str(error)) from None
 

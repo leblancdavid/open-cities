@@ -6,14 +6,14 @@ import re
 import shutil
 import tempfile
 
-from tools.city_package import asset_path, digest
+from tools.city_package import asset_path, digest, validate
 from tools.fetch_osm import bbox_query, download_bbox, normalize
 from tools.map_generator import atomic_json, signature, toolchain, tree_hashes
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import acquire_for_area
 
 
-def initialize(job, bbox, city_id, name, config=None, seed="open-corners-v1"):
+def initialize(job, bbox, city_id, name, config=None, seed="open-corners-v1", *, parent=None):
     if (not isinstance(bbox, (list, tuple)) or len(bbox) != 4 or any(
             isinstance(v, bool) or not isinstance(v, (float, int)) or not math.isfinite(v) for v in bbox)):
         raise ValueError("Acquisition requires four finite WGS84 bbox values.")
@@ -24,14 +24,29 @@ def initialize(job, bbox, city_id, name, config=None, seed="open-corners-v1"):
     job = Path(job)
     folder = job / "acquisition"
     folder.mkdir()
-    config = Path(config) if config else ROOT / "config/map.json"
-    if config.stat().st_size > 128 * 1024 * 1024:
-        raise ValueError("Acquisition configuration is oversized.")
-    read_json(config)
-    shutil.copyfile(config, folder / "map_config.json")
-    request = dict(bbox=list(bbox), origin_lon_lat=[(bbox[0]+bbox[2])/2, (bbox[1]+bbox[3])/2],
+    parent_record = None
+    origin = [(bbox[0]+bbox[2])/2, (bbox[1]+bbox[3])/2]
+    if parent is not None:
+        parent = Path(parent).resolve()
+        if not parent.is_relative_to(job.resolve()) or config is not None:
+            raise ValueError("Parent-aware acquisition requires a frozen job-local parent and inherited settings.")
+        city = validate(parent)
+        data = read_json(asset_path(parent, city["map"]))
+        origin = data["georeference"]["origin_lon_lat"]
+        atomic_json(folder / "map_config.json", data["config"])
+        parent_record = dict(manifest=parent.relative_to(job.resolve()).as_posix(),
+                             sha256=digest(parent), files_sha256=signature(city["files"]))
+    else:
+        config = Path(config) if config else ROOT / "config/map.json"
+        if config.stat().st_size > 128 * 1024 * 1024:
+            raise ValueError("Acquisition configuration is oversized.")
+        read_json(config)
+        shutil.copyfile(config, folder / "map_config.json")
+    request = dict(bbox=list(bbox), origin_lon_lat=origin,
                    recipe=dict(schema_version=1, id=city_id, name=name, quality="blockout", seed=seed),
                    config_sha256=digest(folder / "map_config.json"), toolchain=toolchain())
+    if parent_record:
+        request["parent"] = parent_record
     atomic_json(folder / "request.json", request)
     state = dict(schema_version=1, kind="MAP_GENERATOR_ACQUISITION", status="awaiting_download",
                  **request, request_sha256=signature(request),
@@ -52,6 +67,12 @@ def load(job):
         raise ValueError("Acquisition toolchain changed; start a new job revision.")
     if digest(job / "acquisition/map_config.json") != state["config_sha256"]:
         raise ValueError("Acquisition configuration changed.")
+    if state.get("parent"):
+        parent = asset_path(job / "acquisition.json", state["parent"]["manifest"])
+        city = validate(parent)
+        if (digest(parent) != state["parent"]["sha256"] or
+                signature(city["files"]) != state["parent"]["files_sha256"]):
+            raise ValueError("Frozen acquisition parent changed.")
     return state
 
 
@@ -120,8 +141,10 @@ def prepare(job, allow_download=False):
 
     raw_source = step("osm", osm)
     data = read_json(raw_source / "layout.geojson")
+    inherited = (dict(previous_city=asset_path(job / "acquisition.json", state["parent"]["manifest"]))
+                 if state.get("parent") else {})
     elevation = step("elevation", lambda output: acquire_for_area(
-        data, state["bbox"], state["origin_lon_lat"], output / "elevation"))
+        data, state["bbox"], state["origin_lon_lat"], output / "elevation", **inherited))
 
     def source(output):
         for filename in ("overpass.json", "layout.geojson"):
@@ -135,6 +158,12 @@ def prepare(job, allow_download=False):
             shutil.copyfile(asset_path(elevation_path, relative), target)
         manifest = read_json(raw_source / "manifest.json")
         manifest["elevation"] = "elevation/elevation.json"
+        if state.get("parent"):
+            shutil.copyfile(asset_path(elevation_path, "previous_support.json"),
+                            output / "elevation/previous_support.json")
+            manifest["terrain_state"] = "elevation/previous_support.json"
+        (output / "elevation/ATTRIBUTION.md").write_text(
+            dem["provenance"]["attribution"] + "\n", encoding="utf-8")
         atomic_json(output / "manifest.json", manifest)
         recipe = dict(state["recipe"], input="layout.geojson", manifest="manifest.json",
                       config=(job / "acquisition/map_config.json").resolve().as_posix())

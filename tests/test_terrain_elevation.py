@@ -122,6 +122,13 @@ class TerrainTests(unittest.TestCase):
             self.assertLess(building["foundation"]["collision_bottom_y"], building["support"]["terrain_min_y"])
             self.assertGreater(building["support"]["base_y"]+building["height_m"],
                                building["support"]["terrain_max_y"])
+            import re
+            prefix = re.sub(r"[^A-Za-z0-9_]", "_", building["id"])+"_inferred_wall_"
+            walls = [surface[1] for surface in surfaces if surface[0].startswith(prefix)]
+            self.assertTrue(walls)
+            for wall in walls:
+                self.assertAlmostEqual(min(p[1] for p in wall), building["support"]["base_y"])
+                self.assertAlmostEqual(max(p[1] for p in wall), building["support"]["base_y"]+building["height_m"])
         x, y, z = report["spawn"]
         self.assertAlmostEqual(y, grid.height(x, z)+.8)
         self.assertTrue(report["fall_reset_y"] < report["terrain_height_range"][0])

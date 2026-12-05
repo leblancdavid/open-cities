@@ -1,0 +1,354 @@
+"""Additive at-grade blockout expansion; inherited assets/collision stay unchanged."""
+import copy
+import math
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+import numpy as np
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import unary_union
+
+from tools import map_expansion as preflight
+from tools.building_templates import classify
+from tools.city_package import asset_path, digest, validate
+from tools.map_expansion_acquisition import validate_cache
+from tools.map_generator import atomic_json, signature, toolchain
+from tools.map_layout import build_layout
+from tools.reconstruct import ROOT, export_gltf, read_json
+from tools.river_layout import polygons, triangles, upward
+from tools.terrain_elevation import SupportGrid, load_city_state, settings
+
+CAPABILITY = "additive_at_grade_blockout_v1"
+ALLOWED = {
+    "schema_version", "id", "name", "units", "up", "forward", "map", "scene",
+    "attribution", "provenance", "georeference", "visual_overrides", "credits",
+    "redistribution_approved", "files", "detail_coverage", "visual_layers",
+    "scenery_finish", "expansion", "generation_sources",
+}
+
+
+def policy():
+    result = read_json(ROOT / "config/map_generator.json")["capabilities"][CAPABILITY]
+    if result.get("status") != "available_with_review_limits" or result.get("automatic_selection") is not False:
+        raise ValueError("Blockout assembly requires its declared review-limited capability.")
+    return result
+
+
+def eligible(parent, city, data):
+    if city["visual_overrides"]:
+        raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
+    if set(city) - ALLOWED:
+        raise ValueError("Unsupported parent finish/runtime contracts require migration: " +
+                         ", ".join(sorted(set(city) - ALLOWED)))
+    if ("generator.json" not in city["files"] or
+            read_json(asset_path(parent, "generator.json")).get("kind") != "MAP_GENERATOR_BUILD"):
+        raise ValueError("Assembly currently requires a generator-owned blockout parent.")
+    if data.get("terrain", {}).get("status") != "applied":
+        raise ValueError("A DEM parent is required; flat-ground migration is not expansion.")
+    if (data.get("water") or data.get("bridge_rails") or
+            data["terrain"].get("capability") != settings()["capability"]):
+        raise ValueError("Water/bridge/constrained-support expansion needs a dedicated adapter.")
+    if city.get("visual_layers"):
+        raise ValueError("Authored/additive layers require a tested migration adapter.")
+    if city.get("expansion"):
+        record = read_json(asset_path(parent, city["expansion"]))
+        if record.get("capability") != CAPABILITY or record.get("combined_scene") != city["scene"]:
+            raise ValueError("Active expansion-scene ownership record does not match.")
+    for road in data["roads"]:
+        if road.get("is_bridge") or road.get("maximum_grade", 0) > policy()["maximum_road_grade"]:
+            raise ValueError("Unsupported parent road/grade requires review.")
+    if any(classify(row.get("properties", {}))[0] == "roof_only" for row in data["buildings"]):
+        raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
+
+
+def ground_box(data):
+    center, size = data["ground"]["center"], data["ground"]["size"]
+    return box(center[0]-size[0]/2, center[2]-size[2]/2,
+               center[0]+size[0]/2, center[2]+size[2]/2)
+
+
+def union_faces(faces):
+    return unary_union([Polygon([(p[0], p[2]) for p in face]) for face in faces])
+
+
+def clipped_faces(faces, reserved, field, offset, tolerance):
+    result = []
+    for face in faces:
+        polygon = Polygon([(p[0], p[2]) for p in face])
+        remainder = polygon.difference(reserved)
+        for part in polygons(remainder):
+            if part.area <= tolerance*tolerance:
+                continue
+            for triangle in triangles(part):
+                if Polygon(triangle).area > tolerance*tolerance:
+                    face = upward([[x, field.height(x, z)+offset, z] for x, z in triangle])
+                    vertices = np.asarray(face, dtype="<f4")
+                    if np.linalg.norm(np.cross(vertices[1]-vertices[0], vertices[2]-vertices[0])) > 1e-9:
+                        result.append(face)
+    return result
+
+
+def road_tails(previous, generated, field, tolerance):
+    """Keep old road records verbatim; publish separately identified continuation records."""
+    result = []
+    for road in generated:
+        previous_rows = [r for r in previous if r["source_feature_id"] == road["source_feature_id"]]
+        if not previous_rows:
+            result.append(copy.deepcopy(road))
+            continue
+        owned = unary_union([LineString([(p[0], p[2]) for p in r["centerline"]]) for r in previous_rows])
+        line = LineString([(p[0], p[2]) for p in road["centerline"]])
+        # A microscopic buffer avoids floating-point slivers on unchanged centerlines.
+        remainder = line.difference(owned.buffer(tolerance, cap_style=2))
+        parts = [remainder] if remainder.geom_type == "LineString" else list(getattr(remainder, "geoms", []))
+        for part in sorted(parts, key=lambda p: p.wkb_hex):
+            if part.geom_type != "LineString" or part.length <= tolerance*4:
+                continue
+            points = list(part.coords)
+            if line.project(Point(points[0])) > line.project(Point(points[-1])):
+                points.reverse()
+            row = copy.deepcopy(road)
+            row["id"] = road["source_feature_id"] + "/continuation/" + signature(points)[:16]
+            row["centerline"] = [[x, field.height(x, z)+.025, z] for x, z in points]
+            row["expansion_basis"] = "mapped centerline outside inherited road coverage; not new access inference"
+            result.append(row)
+    return sorted(result, key=lambda row: row["id"])
+
+
+def merge_scene(parent, added, prefix):
+    """Append exporter-owned glTF arrays without changing any inherited index/value."""
+    allowed = {"asset", "scene", "scenes", "nodes", "meshes", "materials", "accessors", "bufferViews", "buffers"}
+    for scene in (parent, added):
+        if (set(scene) - allowed or scene.get("scene") != 0 or len(scene["scenes"]) != 1 or
+                scene["scenes"][0]["nodes"] != list(range(len(scene["nodes"]))) or
+                any(set(node) - {"name", "mesh", "extras"} for node in scene["nodes"]) or
+                any(not buffer.get("uri", "").startswith("data:") for buffer in scene["buffers"])):
+            raise ValueError("Base-scene format requires a migration adapter; only flat embedded exporter scenes are supported.")
+    result, addition = copy.deepcopy(parent), copy.deepcopy(added)
+    offsets = {key: len(result[key]) for key in ("buffers", "bufferViews", "accessors", "materials", "meshes", "nodes")}
+    for view in addition["bufferViews"]:
+        view["buffer"] += offsets["buffers"]
+    for accessor in addition["accessors"]:
+        accessor["bufferView"] += offsets["bufferViews"]
+    for mesh in addition["meshes"]:
+        mesh["name"] = prefix + mesh["name"]
+        for primitive in mesh["primitives"]:
+            primitive["attributes"] = {key: value + offsets["accessors"] for key, value in primitive["attributes"].items()}
+            if "indices" in primitive:
+                primitive["indices"] += offsets["accessors"]
+            primitive["material"] += offsets["materials"]
+    for node in addition["nodes"]:
+        node["name"] = prefix + node["name"]
+        node["mesh"] += offsets["meshes"]
+    for key in offsets:
+        result[key].extend(addition[key])
+    result["scenes"][0]["nodes"].extend(range(offsets["nodes"], len(result["nodes"])))
+    if len({node["name"] for node in result["nodes"]}) != len(result["nodes"]):
+        raise ValueError("Expanded base scene has ambiguous inherited/new mesh names.")
+    return result
+
+
+def prepare(parent, cache, replan=False):
+    parent, cache = Path(parent).resolve(), Path(cache).resolve()
+    limits = policy()
+    city = validate(parent)
+    data = read_json(asset_path(parent, city["map"]))
+    eligible(parent, city, data)
+    metadata = validate_cache(cache)
+    root = cache.parent
+    if metadata["parent_manifest_sha256"] != digest(parent):
+        raise ValueError("Expansion cache belongs to a different parent revision.")
+    report = preflight.plan(parent, metadata["bbox"], root / "layout.geojson", root / "manifest.json")
+    if not replan:
+        preflight.check(read_json(root / "preflight.json"), parent, root / "layout.geojson", root / "manifest.json")
+    if report["status"] != "planned":
+        raise ValueError("Expansion source/terrain review is blocked: " +
+                         ", ".join(sorted({row["code"] for row in report["blockers"]})))
+    source = read_json(root / "layout.geojson")
+    manifest = read_json(root / "manifest.json")
+    for feature in source["features"]:
+        tags = feature["properties"]
+        if classify(tags)[0] == "roof_only":
+            raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
+        if (tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
+                tags.get("highway") and (tags.get("bridge") not in (None, "no") or
+                                        tags.get("tunnel") not in (None, "no") or str(tags.get("layer", "0")) != "0")):
+            raise ValueError("Water, bridges and tunnels are outside the blockout assembler's capability.")
+    _, previous = load_city_state(parent)
+    elevation = read_json(asset_path(root / "manifest.json", manifest["elevation"]))
+    surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous)
+    support = generated["terrain"]["support_grid"]
+    if not preflight.source_overlap(previous, support):
+        raise ValueError("Generated support changed the inherited overlap.")
+    if generated["georeference"] != data["georeference"]:
+        raise ValueError("Expanded geographic/vertical frame changed.")
+    reserved = ground_box(data)
+    if not ground_box(generated).covers(reserved):
+        raise ValueError("Expanded terrain envelope would shrink the parent.")
+    tolerance = limits["boundary_tolerance_m"]
+    if not union_faces(data["ground_collision_faces"]).symmetric_difference(reserved).area < tolerance:
+        raise ValueError("Parent ground is not a supported rectangular blockout surface.")
+    field = SupportGrid(support)
+    old_ids = {row["id"] for row in data["buildings"]}
+    new_buildings = [row for row in generated["buildings"] if row["id"] not in old_ids]
+    if len(new_buildings) > limits["maximum_new_buildings"]:
+        raise ValueError("New-building budget exceeded; inherited buildings cannot be dropped.")
+    safe_names = [re.sub(r"[^A-Za-z0-9_]", "_", row["id"]) for row in generated["buildings"]]
+    if len(set(safe_names)) != len(safe_names):
+        raise ValueError("Source feature names collide after mesh-name normalization.")
+    for row in new_buildings:
+        polygon = Polygon([(p[0], p[2]) for p in row["footprint"]])
+        if polygon.buffer(limits["minimum_building_clearance_m"]).intersects(reserved):
+            raise ValueError("New building conflicts with the protected terrain/feature envelope: " + row["id"])
+    indexed = preflight.features(source)
+    expected_buildings = {key for key in report["source_diff"]["added"]
+                          if indexed[key]["properties"].get("building") not in (None, "no")}
+    actual_sources = {row["source_feature_id"] for row in new_buildings}
+    if expected_buildings - actual_sources:
+        raise ValueError("Unsupported new building geometry requires review: " + ", ".join(sorted(expected_buildings-actual_sources)))
+    ground = clipped_faces(generated["ground_collision_faces"], reserved, field, 0, tolerance)
+    paving = union_faces(data["road_collision_faces"])
+    roads = clipped_faces(generated["road_collision_faces"], paving, field, .025, tolerance)
+    old_bounds = report["parent"]["source_bounds"]
+    from tools.map_layout import EARTH_RADIUS
+    lon, lat = data["georeference"]["origin_lon_lat"]
+    scale = EARTH_RADIUS*math.pi/180
+    protected_query = box((old_bounds[0]-lon)*scale*math.cos(math.radians(lat)),
+                          (lat-old_bounds[3])*scale,
+                          (old_bounds[2]-lon)*scale*math.cos(math.radians(lat)),
+                          (lat-old_bounds[1])*scale)
+    if roads and union_faces(roads).intersection(protected_query.buffer(-tolerance)).area > tolerance:
+        raise ValueError("Road continuation would change paving inside the inherited source area.")
+    buildings = unary_union([Polygon([(p[0], p[2]) for p in row["footprint"]]) for row in data["buildings"]])
+    if roads and union_faces(roads).intersection(buildings).area > tolerance*tolerance:
+        raise ValueError("New paving conflicts with inherited building collision.")
+    tails = road_tails(data["roads"], generated["roads"], field, tolerance)
+    if any(row.get("maximum_grade", 0) > limits["maximum_road_grade"] for row in tails):
+        raise ValueError("New road grade requires engineering review.")
+    prefixes = tuple(re.sub(r"[^A-Za-z0-9_]", "_", row["id"])+"_inferred_" for row in new_buildings)
+    foundations = tuple("foundation_"+re.sub(r"[^A-Za-z0-9_]", "_", row["id"])+"_" for row in new_buildings)
+    additions = [(f"elevation_ground_{i}", face, data["config"]["ground_color"], True) for i, face in enumerate(ground)]
+    additions += [(f"road_{i}", face, data["config"]["road_color"], True) for i, face in enumerate(roads)]
+    additions += [surface for surface in surfaces if
+                  (prefixes and surface[0].startswith(prefixes)) or (foundations and surface[0].startswith(foundations))]
+    triangle_count = sum(1 if len(surface[1]) == 3 else 2 for surface in additions)
+    if not additions or triangle_count > limits["maximum_new_triangles"]:
+        raise ValueError("No supported additive geometry or new triangle budget exceeded.")
+    result = copy.deepcopy(data)
+    result["buildings"] += new_buildings
+    result["roads"] += tails
+    existing_controls = {row["id"] for row in result.get("traffic_controls", [])}
+    result.setdefault("traffic_controls", []).extend(
+        row for row in generated.get("traffic_controls", []) if row["id"] not in existing_controls)
+    result["ground_collision_faces"] += ground
+    result["road_collision_faces"] += roads
+    if len(result["ground_collision_faces"])+len(result["road_collision_faces"]) > limits["maximum_collision_faces"]:
+        raise ValueError("Cumulative collision budget exceeded; parent geometry cannot be removed.")
+    for key in ("ground", "overview", "terrain", "terrain_height_range"):
+        result[key] = generated[key]
+    result["fall_reset_y"] = min(data["fall_reset_y"], generated["fall_reset_y"])
+    seen = {signature(row) for row in result.get("skipped", [])}
+    result.setdefault("skipped", []).extend(row for row in generated.get("skipped", []) if signature(row) not in seen)
+    result["source_warnings"] = copy.deepcopy(data.get("source_warnings", []))
+    for row in manifest.get("normalization_warnings", []):
+        if row not in result["source_warnings"]:
+            result["source_warnings"].append(row)
+    return city, data, metadata, report, result, additions, dict(
+        added_buildings=len(new_buildings), added_road_records=len(tails),
+        added_ground_faces=len(ground), added_road_faces=len(roads), added_triangles=triangle_count)
+
+
+def build(parent, cache, output, replan=False):
+    parent, cache, output = map(lambda path: Path(path).resolve(), (parent, cache, output))
+    if (output.exists() or output.is_relative_to(parent.parent) or parent.parent.is_relative_to(output) or
+            output.is_relative_to(cache.parent) or cache.parent.is_relative_to(output)):
+        raise ValueError("Choose a new output separate from the parent and source cache.")
+    parent_hash, cache_hash = digest(parent), digest(cache)
+    city, old_data, metadata, report, data, surfaces, counts = prepare(parent, cache, replan)
+    key = signature(dict(parent=parent_hash, cache=cache_hash, framework=signature(toolchain())))[:16]
+    prefix = "expansions/" + key
+    if any(path.startswith(prefix + "/") for path in city["files"]):
+        raise ValueError("Expansion output namespace already belongs to inherited content.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=".blockout-expansion-", dir=output.parent))
+    try:
+        for relative in city["files"]:
+            target = temporary / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(asset_path(parent, relative), target)
+        folder = temporary / prefix
+        folder.mkdir(parents=True)
+        for relative in ("expansion_cache.json", *metadata["files"]):
+            target = folder / "sources" / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(cache if relative == "expansion_cache.json" else asset_path(cache, relative), target)
+        data["terrain"]["source"] = prefix + "/sources/elevation/elevation.json"
+        atomic_json(folder / "map.json", data)
+        scene = prefix + "/combined.gltf"
+        export_gltf(surfaces, folder / "additions.gltf",
+                    batch_prefixes={"elevation_ground_": "elevation_ground", "road_": "mapped_roads",
+                                    "foundation_": "Foundation_concrete"})
+        from tools.city_elevation import load_scene
+        from tools.terrain_shading import smooth_scene
+        gltf, buffers = load_scene(folder / "additions.gltf")
+        rendering = settings()["rendering"]
+        if rendering.get("smooth_ground_normals"):
+            smooth_scene(gltf, buffers, SupportGrid(data["terrain"]["support_grid"]), rendering["normal_sample_radius_m"])
+            atomic_json(folder / "additions.gltf", gltf)
+        parent_gltf, _ = load_scene(asset_path(parent, city["scene"]))
+        combined = merge_scene(parent_gltf, gltf, "expansion_"+key+"_")
+        atomic_json(folder / "combined.gltf", combined)
+        attribution = (asset_path(parent, city["attribution"]).read_text(encoding="utf-8") + "\n\n" +
+                       (cache.parent / "ATTRIBUTION.md").read_text(encoding="utf-8") +
+                       "\nAdded geometry is an inferred at-grade blockout, not photographic reconstruction.\n")
+        (folder / "ATTRIBUTION.md").write_text(attribution, encoding="utf-8")
+        record = dict(schema_version=1, kind="MAP_GENERATOR_BLOCKOUT_EXPANSION", capability=CAPABILITY,
+                      parent_manifest_sha256=parent_hash, source_cache_sha256=cache_hash,
+                      framework_sha256=signature(toolchain()), explicit_replan=replan,
+                      added_scene=prefix+"/additions.gltf", combined_scene=scene,
+                      counts=counts, parent_files_sha256=signature(city["files"]),
+                      inherited_map_sha256=city["files"][city["map"]], parent_scene=city["scene"],
+                      preserved_spawn=old_data["spawn"], preserved_spawn_yaw=old_data["spawn_yaw"],
+                      inherited_collision_prefixes_preserved=True, inherited_assets_preserved=True,
+                      native_validation="not_run", visual_review="pending", selection_changed=False,
+                      review_required=True, limitations=policy()["limits"])
+        atomic_json(folder / "report.json", record)
+        result = copy.deepcopy(city)
+        result.update(map=prefix+"/map.json", scene=scene, attribution=prefix+"/ATTRIBUTION.md",
+                      expansion=prefix+"/report.json",
+                      generation_sources=dict(layout=prefix+"/sources/layout.geojson", manifest=prefix+"/sources/manifest.json"))
+        for path in folder.rglob("*"):
+            if path.is_file():
+                result["files"][path.relative_to(temporary).as_posix()] = digest(path)
+        from tools.scenery_materials import rebase_scene_paths
+        rebase_scene_paths(temporary, city, result, prefix+"/inherited_materials.json")
+        atomic_json(temporary / "city.json", result)
+        from tools.scenery_materials import audit
+        old_targets = {("base", scene, node["name"]) for node in parent_gltf["nodes"] if "mesh" in node}
+        materials = audit(temporary / "city.json", inherited_scenes=set(city["files"]),
+                          preserve_inherited=True, preserved_targets=old_targets)
+        if materials["review_required"]:
+            raise ValueError("Scenery material coverage requires review; no automatic unknown-role finish.")
+        atomic_json(folder / "scenery_materials.json", materials)
+        result["scenery_finish"] = prefix+"/scenery_materials.json"
+        result["files"][result["scenery_finish"]] = digest(folder / "scenery_materials.json")
+        atomic_json(temporary / "city.json", result)
+        from tools.city_coverage import publish
+        publish(temporary / "city.json", prefix+"/coverage")
+        final = validate(temporary / "city.json")
+        if any(final["files"].get(path) != value or digest(temporary/path) != value for path, value in city["files"].items()):
+            raise ValueError("Expanded package would change inherited asset bytes.")
+        if (digest(parent) != parent_hash or digest(cache) != cache_hash or validate(parent) != city):
+            raise ValueError("Parent/cache changed during assembly.")
+        validate_cache(cache)
+        if sum(path.stat().st_size for path in temporary.rglob("*") if path.is_file()) > policy()["maximum_package_bytes"]:
+            raise ValueError("Expanded package exceeds its file-byte budget.")
+        if output.exists():
+            raise ValueError("Expansion destination appeared during assembly.")
+        temporary.rename(output)
+    finally:
+        if temporary.exists():
+            shutil.rmtree(temporary)  # Only this invocation's private candidate.
+    return record

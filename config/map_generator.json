@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "capabilities": {
+    "parent_preservation_preflight_v1": {
+      "owner": "tools/map_expansion.py",
+      "status": "available_preflight_only",
+      "network_used": false,
+      "automatic_expansion_build": false,
+      "automatic_selection": false,
+      "limits": [
+        "Plans and checks parent/cached-source preservation contracts only.",
+        "Does not acquire, merge, rebuild or select an expanded package.",
+        "Reviewed layers, source changes and unsupported terrain require review."
+      ]
+    },
+    "parent_aware_acquisition_v1": {
+      "owner": "tools/map_expansion_acquisition.py",
+      "status": "available_capture_only",
+      "providers": ["aws_terrarium"],
+      "maximum_parent_files": 8192,
+      "maximum_parent_bytes": 2147483648,
+      "maximum_cache_bytes": 134217728,
+      "automatic_expansion_build": false,
+      "automatic_selection": false,
+      "limits": [
+        "Requires explicit download authorization for missing acquisition stages.",
+        "Freezes the complete parent package and inherits its origin and terrain state.",
+        "Produces a source cache and comparison report, not a playable expanded package."
+      ]
+    },
+    "additive_at_grade_blockout_v1": {
+      "owner": "tools/map_expansion_build.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_new_buildings": 64,
+      "maximum_new_triangles": 200000,
+      "maximum_collision_faces": 500000,
+      "maximum_package_bytes": 2147483648,
+      "boundary_tolerance_m": 0.00001,
+      "minimum_building_clearance_m": 3,
+      "maximum_road_grade": 0.25,
+      "limits": [
+        "Generator-owned at-grade DEM blockouts and verified prior expansion base scenes only.",
+        "No water, bridges, tunnels, open roofs/carports, authored overrides or finish/prop migration.",
+        "Native driving and visual review are required before selection."
+      ]
+    }
+  }
+}

@@ -253,6 +253,14 @@ continues to use protected level support pads, not automatic foundation/entrance
 replacement. `tests/test_terrain_foundations.py` and the foundation-aware native
 terrain smoke test cover the shared geometry, support and collision contract.
 
+Source-blockout wall grounding now replaces report footprint vertices instead of
+mutating lists shared with the unlifted wall surfaces. This prevents applying
+the foundation floor height twice to wall bottoms. New walls meet their skirts
+at the recorded floor and retain the full height above it. Synthetic wall
+min/max tests and the expanded native fixture cover the fix. Previously generated
+assets are not silently rebuilt; reviewed/inherited packages need an explicit
+migration if their old visuals exhibit this gap.
+
 ## Smoother geometry, not only lighting
 
 `protected_smooth_surface_v1` in `config/terrain.json` now refines the actual

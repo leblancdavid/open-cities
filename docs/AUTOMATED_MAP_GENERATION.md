@@ -106,7 +106,7 @@ after the first vertical slice measures stage failures, coverage, time and cost.
 | Imagery | Mapillary discovery/private review capture; separate undistortion, pose and depth experiments | Rights-policy ingestion, automated visibility/masking/calibration, reliable map alignment and fusion |
 | Materials and lighting | Semantic material registry/audits, inferred finishes, runtime lighting controls | General image-derived material fitting, exposure/de-lighting and repeatable quality checks |
 | Validation/publication | Resumable blockout coordinator, package hashes, review queues, separate native smoke/drive/capture checks | Generic route coverage and native quality gates integrated with the coordinator |
-| Expansion | Persistent building/material choices, terrain-state inheritance, protected existing layers | Complete asset/placement migration, dependency-based rebuilds, chunking and streaming |
+| Expansion | Parent preflight/capture and additive at-grade blockout assembly; stable material choices and inherited terrain | Finished-map asset/placement migration, unified expansion job, broader structures and streaming |
 
 Evidence: `tools/fetch_osm.py`, `tools/fetch_osm_xml.py`,
 `tools/map_layout.py`, `tools/city_pipeline.py`, `tools/city_package.py`,
@@ -350,13 +350,19 @@ opt-in auto-promotion only after repeatable gate performance is demonstrated.
 ## Next engineering slice
 
 The **network-free replay fixture, thin coordinator and opt-in bounded acquisition**
-now establish the initial phase-1 path. Next, define preservation-safe
-parent-package expansion and integrate generic native gates. Inventory each
+now establish the initial phase-1 path. A [parent-preservation expansion preflight](MAP_EXPANSION.md)
+defines the initial contract; parent-aware acquisition now captures a source cache
+using a frozen parent and inherited terrain. A limited additive at-grade
+blockout assembler now publishes a larger candidate while retaining inherited
+assets, collision and support. Finished-map migration remains unsupported.
+Next, integrate the stages and generic native gates. Inventory each
 DEM-deferred adapter's support requirements; phase 2 remains the main blocker
 to the requested detailed unattended experience.
 
 Implementation tracking: `tools.map_generator` now wraps cached-source blockout
 generation and opt-in bounded OSM/DEM acquisition, source locks, resume, Python
 validation and export/install. Its synthetic fixtures exercise the handoff
-without selecting it. Generic native gates, expansion and detailed generation
+without selecting it. Expansion preflight and parent-aware source capture are
+available; generic native gates,
+finished-map expansion migration and detailed generation
 remain future work; phase 1 is not complete.

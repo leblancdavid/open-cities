@@ -110,10 +110,11 @@ def validate_report(report, city):
     return report
 
 
-def audit(city_path, retrofit=False, inherited_scenes=None):
+def audit(city_path, retrofit=False, inherited_scenes=None, preserve_inherited=False, preserved_targets=None):
     city = validate(city_path)
     if inherited_scenes is None:
         inherited_scenes = set(city["files"])
+    preserved_targets = set() if preserved_targets is None else preserved_targets
     cfg, legacy = policy(), None
     legacy = legacy_roles(cfg)
     old = read_json(asset_path(city_path, city["scenery_finish"])) if city.get("scenery_finish") else {"assignments": []}
@@ -173,6 +174,11 @@ def audit(city_path, retrofit=False, inherited_scenes=None):
                 if texture is None:
                     coverage.append(dict(record, status="intentional_clean" if basis != "unknown_role_requires_review" else "review_required",
                                          reason=basis))
+                    continue
+                if ((preserve_inherited and scene in inherited_scenes) or
+                        (scope, scene, name) in preserved_targets):
+                    coverage.append(dict(record, status="preserved_inherited_material",
+                                         reason="Known material role retained without an implicit finish retrofit."))
                     continue
                 # Existing known kit layers are permitted; bespoke building
                 # overrides require the explicit retrofit operation.
