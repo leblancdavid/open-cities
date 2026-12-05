@@ -352,3 +352,40 @@ The natural-prop budget remains two million triangles. Review multiple park and
 street close-ups, comparing fixed cameras and frozen clocks, then run the native
 iteration checks before promotion. Fresh source regeneration and automatic
 worldwide species/anatomy selection remain review-required.
+
+## Lower the maximum street-tree height
+
+For an approved revision-eleven anatomy package:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_iterate build `
+  --output cities\shorter_street_trees --street-height
+```
+
+Revision twelve derives an explicit cap at 67% of the source's maximum **height
+above each street tree's support anchor**, not 67% of world altitude. Only trees
+above that cap are modified. Park trees and shorter street-tree scenes remain
+byte-identical and active. Roots, anchors, materials, terrain, collision and other
+props are preserved. The cap and affected stable IDs are stored in the report.
+
+Whole blades keep their original shape, size, semantic role and horizontal
+location. Their vertical positions fit the shorter crown while roadside blades
+retain road clearance. Natural tapered leaders/scaffolds are rebuilt at the new
+height, rather than squashing or bulging existing tubes. Unsafe limbs are
+repositioned higher on the parent or omitted within a finite branch budget; fewer
+than three safe scaffold boughs requires review, not a pole substitute.
+
+`tools.placement_surfaces.TriangleSurface` clips actual inherited road/paving
+triangles to the placement query and samples their height planes. A distant
+elevated road cannot inflate the clearance required on a flat street. Existing
+2.8 m pedestrian and 5.2 m road minima, full wind envelopes, support and whole
+fixture/building/water/bridge exclusions remain mandatory. Inferred path buffers
+without an exported surface retain the conservative terrain fallback. No legal
+access, new surfaces, collision or engineering approval is inferred.
+
+If the requested cap cannot retain those constraints, the old tree and a review
+record are kept. Use the normal native verify/review/promote loop, including
+identical-camera street comparisons and parked/park-tree preservation checks.
+The total natural-prop budget remains two million triangles. This is a one-time
+explicit migration: future expansion must reuse or explicitly review its stored
+cap, not silently derive a larger maximum from newly acquired trees.

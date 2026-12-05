@@ -40,14 +40,16 @@ def surface_clearance(points, guard, wind=0., soil=None):
     clearance = float("inf")
     all_foot = box(low[:, 0].min()-wind, low[:, 2].min()-wind,
                    high[:, 0].max()+wind, high[:, 2].max()+wind)
-    for area, headroom in ((guard.roads, guard.settings["road_headroom_m"]+guard.road_bias),
-                           (guard.paving, guard.settings["pedestrian_headroom_m"]+guard.paving_bias)):
+    for kind, area, headroom, bias in (
+            ("road", guard.roads, guard.settings["road_headroom_m"], guard.road_bias),
+            ("paving", guard.paving, guard.settings["pedestrian_headroom_m"], guard.paving_bias)):
         overlap = all_foot.intersection(area)
         if overlap.is_empty:
             continue
         conflict = shapely.intersects(polygons, area) & ~exempt
         if conflict.any():
-            support = guard.ground_height(overlap)
+            support = (guard.surface_height(overlap, kind) if hasattr(guard, "surface_height")
+                       else guard.ground_height(overlap)+bias)
             clearance = min(clearance, float(low[conflict, 1].min()-support-headroom))
     return clearance
 
@@ -58,7 +60,8 @@ def interpolated(points, t, knots=None):
     return np.array([np.interp(t, knots, np.asarray(points)[:, axis]) for axis in range(3)])
 
 
-def natural_wood(root, old_radius, leaves, identity, street, spec):
+def natural_wood(root, old_radius, leaves, identity, street, spec, clearance_guard=None, soil=None,
+                 upright=False):
     """One tapering leader, upper scaffold boughs and short subordinate twigs."""
     root, leaves = np.asarray(root, dtype=float), np.asarray(leaves)
     r = values(identity+"/natural_anatomy")
@@ -75,7 +78,7 @@ def natural_wood(root, old_radius, leaves, identity, street, spec):
     radius = min(radius, old_radius*(3.0 if street else 1.2))
     lean = target[[0, 2]]-root[[0, 2]]
     length = np.linalg.norm(lean)
-    maximum_lean = height*.18
+    maximum_lean = height*(.035 if upright else .18)
     if length > maximum_lean:
         target[[0, 2]] = root[[0, 2]]+lean*(maximum_lean/length)
     radius_knots = np.array([0., .12, .30, .50, .70, .87, 1.])
@@ -109,21 +112,36 @@ def natural_wood(root, old_radius, leaves, identity, street, spec):
                                  (choice[0]-.5)*half[1]*.9, np.sin(angle)*half[2]*.72])
         end = leaves[np.argmin(np.linalg.norm((leaves-desired)/np.maximum(half, .15), axis=1))].copy()
         fraction = np.clip((branch_floor-root[1])/height+(choice[1]-.5)*.15, .3, .85)
-        start = interpolated(centers, fraction, times)
-        # Do not build down-pointing scaffold limbs or long parallel basal poles.
-        if end[1] < start[1]+.15:
-            candidates = leaves[leaves[:, 1] >= start[1]+.15]
-            if not len(candidates):
+        attempts = [fraction]
+        if clearance_guard is not None:
+            attempts += list(np.arange(fraction+.04, .985, .04))+[.985]
+        accepted = None
+        for attach in attempts:
+            start = interpolated(centers, attach, times)
+            endpoint = end.copy()
+            # Do not build down-pointing scaffold limbs or long basal poles.
+            if endpoint[1] < start[1]+.15:
+                candidates = leaves[leaves[:, 1] >= start[1]+.15]
+                if not len(candidates):
+                    continue
+                endpoint = candidates[np.argmin(np.linalg.norm(
+                    (candidates-desired)/np.maximum(half, .15), axis=1))].copy()
+            delta = endpoint-start
+            rise = min(height*.055, np.linalg.norm(delta)*.12)
+            branch = [start, start+delta*.25+[0, rise, 0],
+                      start+delta*.62+[0, rise*.5, 0], endpoint]
+            trunk_radius = float(np.interp(attach, times, radii))
+            base_radius = trunk_radius*(.36+.12*choice[2])
+            bradii = base_radius*np.array([1., .70, .34, .035])
+            branch_mesh = curved_tube(branch, bradii, 10)
+            if clearance_guard is not None and surface_clearance(branch_mesh, clearance_guard, soil=soil) < -1e-5:
                 continue
-            end = candidates[np.argmin(np.linalg.norm((candidates-desired)/np.maximum(half, .15), axis=1))].copy()
-        delta = end-start
-        rise = min(height*.055, np.linalg.norm(delta)*.12)
-        branch = [start, start+delta*.25+[0, rise, 0],
-                  start+delta*.62+[0, rise*.5, 0], end]
-        trunk_radius = float(np.interp(fraction, times, radii))
-        base_radius = trunk_radius*(.36+.12*choice[2])
-        bradii = base_radius*np.array([1., .70, .34, .035])
-        wood.append(curved_tube(branch, bradii, 10))
+            accepted = branch_mesh, branch, endpoint, attach
+            break
+        if accepted is None:
+            continue
+        branch_mesh, branch, end, fraction = accepted
+        wood.append(branch_mesh)
         records.append(dict(id=f"scaffold/{index}", kind="scaffold", parent="leader", centerline=np.asarray(branch).tolist(),
                             radii_m=bradii.tolist(), attach_fraction=float(fraction)))
         for twig_index, t in enumerate((.52, .76)):
@@ -135,7 +153,10 @@ def natural_wood(root, old_radius, leaves, identity, street, spec):
                 continue
             twig = [joint, joint+(tip-joint)*.55+[0, .04, 0], tip]
             tradii = base_radius*np.array([.30, .13, .015])
-            wood.append(curved_tube(twig, tradii, 8))
+            twig_mesh = curved_tube(twig, tradii, 8)
+            if clearance_guard is not None and surface_clearance(twig_mesh, clearance_guard, soil=soil) < -1e-5:
+                continue
+            wood.append(twig_mesh)
             records.append(dict(id=f"scaffold/{index}/twig/{twig_index}", kind="twig", parent=f"scaffold/{index}",
                                 centerline=np.asarray(twig).tolist(),
                                 radii_m=tradii.tolist(), attach_fraction=t))

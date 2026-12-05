@@ -181,6 +181,9 @@ class OverheadPlanting:
         buildings = unary_union([Polygon(np.asarray(b["footprint"])[:, [0, 2]]) for b in data["buildings"]])
         self.blocked = unary_union([buildings.buffer(.8), water.buffer(1.5), bridges.buffer(5)])
         self.paving, self.fixtures = [], []
+        self.paving_triangles = []
+        self.road_triangles = data.get("road_collision_faces", [])
+        self.surface_samplers = {}
         for entry in city["visual_overrides"]:
             if not any(n == "mapped_roads" or n.startswith("road_") for n in entry["original_visual_names"]):
                 continue
@@ -194,6 +197,7 @@ class OverheadPlanting:
                     self.paving_bias = max(self.paving_bias, float(np.max(
                         p[:, 1]-self.heights(p[:, 0], p[:, 2]))))
                     ids = accessor(g, buffers, primitive["indices"]).reshape(-1).astype(int)
+                    self.paving_triangles.append(p[ids].reshape(-1, 3, 3))
                     self.paving.append(projected_faces(p[ids].reshape(-1, 3, 3)))
         for field in ("pedestrian", "riverfront"):
             if city.get(field):
@@ -246,6 +250,26 @@ class OverheadPlanting:
                     self.parks[identity] = transform(projection(city["georeference"]["origin_lon_lat"]), shape(feature["geometry"]))
         self.ground_reservations = {}
         self.canopy_overlap_policy = "Foliage may overlap foliage; trunks/roots retain separate supported ground envelopes."
+
+    def surface_height(self, area, kind):
+        """Local inherited surface height; remote bridges cannot raise a street."""
+        from tools.placement_surfaces import TriangleSurface
+        if kind not in self.surface_samplers:
+            triangles = (self.road_triangles if kind == "road" else
+                         np.concatenate(self.paving_triangles) if self.paving_triangles else [])
+            self.surface_samplers[kind] = TriangleSurface(triangles)
+        sampler = self.surface_samplers[kind]
+        height = sampler.maximum(area)
+        missing = area.difference(sampler.coverage.buffer(1e-6))
+        if not missing.is_empty:
+            # Legacy inferred path buffers without an exported surface retain
+            # the existing conservative support fallback, never flat zero.
+            bias = self.road_bias if kind == "road" else self.paving_bias
+            fallback = self.ground_height(missing)+bias
+            height = fallback if height is None else max(height, fallback)
+        if height is None:
+            raise ValueError("No inherited support under requested placement surface")
+        return height
 
     def heights(self, x, z):
         u, v = (x-self.grid.x0)/self.grid.spacing, (z-self.grid.z0)/self.grid.spacing

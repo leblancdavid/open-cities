@@ -92,6 +92,8 @@ func run() -> void:
 			roots_key = "natural_crown_resize"
 		if world.city_manifest.has("natural_tree_anatomy"):
 			roots_key = "natural_tree_anatomy"
+		if world.city_manifest.has("natural_street_height"):
+			roots_key = "natural_street_height"
 		var bulk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest[roots_key])))
 		var root_count := 0
@@ -146,6 +148,23 @@ func run() -> void:
 				taper = taper and float(radii[i]) < float(radii[i-1])
 			check(taper, "rebuilt leader tapers monotonically instead of bulging")
 		check(refined > 0, "native natural-anatomy trees loaded: %d" % refined)
+	if world.city_manifest.has("natural_street_height"):
+		var height: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_street_height)))
+		var capped := 0
+		for item: Dictionary in height.objects:
+			if not item.get("street", false):
+				continue
+			check(float(item.height_after_m) <= float(height.profile.maximum_street_height_m)+.001,
+				"street tree remains below the reduced maximum")
+			if item.get("street_height_capped", false):
+				var radii: Array = item.leader_radii_m
+				var taper := true
+				for i in range(1, radii.size()):
+					taper = taper and float(radii[i]) < float(radii[i-1])
+				check(taper and int(item.scaffold_count) >= 3, "capped street tree retains natural taper and attached boughs")
+			capped += 1 if item.get("street_height_capped", false) else 0
+		check(capped > 0, "native reduced street-height package loaded: %d" % capped)
 	if world.city_manifest.has("natural_tree_scale"):
 		var scaled: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 			world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.natural_tree_scale)))

@@ -28,6 +28,10 @@
     "maximum_crown_offset_m": 2.5,
     "maximum_street_crown_offset_m": 0.8
   },
+  "street_tree_height": {
+    "maximum_height_multiplier": 0.67,
+    "triangle_budget": 2000000
+  },
   "tree_anatomy": {
     "lower_street_crowns_m": 2.0,
     "street_slenderness_limit": 38.0,
