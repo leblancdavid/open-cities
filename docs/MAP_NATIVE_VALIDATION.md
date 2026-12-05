@@ -45,7 +45,8 @@ package verification does not require its old offline generator to be unchanged.
    inherited/added road endpoints (0.1 mm numerical tolerance). It plans stable
    straight routes crossing both that road join and the inherited rectangular
    terrain boundary. Native collision probes check whole-car road support and
-   obstacle clearance before driving a chosen route **both ways**. Both crossings,
+    obstacle clearance before driving one chosen route **both ways for each
+    planned boundary side** (up to four). Both crossings,
    grounded/on-road travel, lateral error, contacts and resets are recorded.
    A passing ordinary road smoke cannot substitute for missing seam coverage.
 7. Fixed-60-FPS, frozen-clock overview/spawn captures. Expansion baseline and candidate use
@@ -73,13 +74,39 @@ not a passing drive. The output retains logs and a failed/pending receipt.
 Seam planning considers at most 64 same-source record pairs from 8,192 road
 records (512 points per centerline), with 25–80 m routes, 8 m approach/departure
 margins and support samples no more than 1 m apart. Native checking examines at
-most 64 routes, including a conservative 1.8 × 3.4 m car envelope and corner
-support probes. Only one safe route is driven; this does not cover every seam,
-curves, junctions or the complete road network. Missing/short/curved/unconnected
+most 64 routes per planned side, including a conservative 1.8 × 3.4 m car envelope
+and corner support probes. Stable east/north/south/west groups use the package's
+`x=east, z=south` frame. Every planned group must pass; one passing side cannot
+hide another blocked side. An exhausted planning budget blocks coverage even
+when an earlier candidate is drivable. Expanded sides without supported planned
+routes are listed as `uncovered_boundaries`, not silently counted as tested.
+This samples one route per planned side, not every seam,
+curve, junction or the complete road network. Missing/short/curved/unconnected
 routes, unsupported support-grid formats and exhausted search budgets remain
 review-required. No nearest-road association or access claim is inferred.
-The external receipt hashes `seam_routes.json` and `seam_drive.json`; freshness
-checking also requires the seam gate and fingerprints its planner/terrain inputs.
+The external receipt hashes `seam_routes.json`, aggregate `seam_drive.json` and
+per-side plans/results under `seams/<side>/`. Aggregate results retain partial
+evidence on a later failure. Freshness checking recomputes the obligations,
+requires each side's native gate and rejects omitted/duplicated/cross-side
+evidence. Runtime/planner/terrain changes invalidate earlier receipts.
+
+```powershell
+# Larger synthetic acquisition leaves whole-car room beyond both seam windows.
+.\.venv\Scripts\python.exe -m tests.export_reviewed_expansion_fixture `
+  --suffix boundary_coverage --finished --wide-seams
+```
+
+The earlier narrow fixture is intentionally not repaired in place: under this
+broader gate its east side passes but its west side needs review because the
+car envelope extends beyond the road endpoint. Keep that failed evidence;
+do not reduce support clearances to recover the old one-route approval.
+The wider finished fixture passed actual Godot 4.6.3 east and west drives in both
+directions (four cases), ordinary drive/integration and inherited-render/lighting
+preservation. The north side remains explicitly uncovered. A fresh receipt was
+accepted; evidence is under `work/boundary_coverage_native_wide_v1/` in the seam
+coverage worktree. The narrower fixture's retained failed attempt is under
+`work/boundary_coverage_native_v1/`. Matched overview captures retain the baseline
+road/ground speckling; this work does not claim to resolve that visual warning.
 
 The native snapshot has its own bounded data-only profile, separate from the
 stricter generator export/install profile. It accepts glTF 2.0 and GLB 2.0,

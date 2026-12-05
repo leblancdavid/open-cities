@@ -115,6 +115,8 @@ def main():
     parser.add_argument("--suffix", required=True)
     parser.add_argument("--finished", action="store_true",
                         help="Include actual pipeline choice-state plus a static opaque/lighting presentation.")
+    parser.add_argument("--wide-seams", action="store_true",
+                        help="Use a larger synthetic acquisition with room beyond both seam driving windows.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -126,7 +128,8 @@ def main():
     from tests.test_map_expansion_build import fixture
     owner = unittest.TestCase()
     try:
-        case, cache = fixture(owner, decorate_parent=add_finished_assets if args.finished else add_reviewed_assets)
+        case, cache = fixture(owner, decorate_parent=add_finished_assets if args.finished else add_reviewed_assets,
+                              bounds=[-.0011, -.0007, .0018, .0015] if args.wide_seams else None)
         shutil.copytree(case.parent.parent, parent)
         shutil.copytree(cache.parent, sources)
         report = build(parent / "city.json", sources / "expansion_cache.json", expanded, preserve_reviewed=True)

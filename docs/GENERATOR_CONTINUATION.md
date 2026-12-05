@@ -92,10 +92,13 @@ claiming that one straight route establishes whole-map traversability.
    it or weakening the resource policy. See `MAP_NATIVE_VALIDATION.md`.
 2. **Broaden route coverage beyond one straight seam.**
    The verifier now additionally requires a stable same-source road-join and
-   inherited terrain-boundary crossing in both directions for expansion packages.
+    inherited terrain-boundary crossing in both directions for expansion packages.
+    Bounded coverage now groups eligible straight routes by boundary side and
+    requires one passing route per planned side (up to four); uncovered sides are
+    explicit, and a passing side cannot hide another blocked side.
    Whole-car collision/support preflight and actual grounded/on-road driving
    gate that route. Missing safe coverage remains review-required. Curved/short
-   roads, junctions, multiple boundaries and whole-map coverage remain future work.
+    roads, junctions, every crossing on a side and whole-map coverage remain future work.
 3. **Exercise the explicit required-verification handoff.**
    `export --require-verification` now freezes and verifies the **final exported
    package identity**, retains parent/candidate artifacts and failed native

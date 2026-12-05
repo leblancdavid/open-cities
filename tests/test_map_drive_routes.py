@@ -23,6 +23,51 @@ def fixture():
 
 
 class SeamRouteTests(unittest.TestCase):
+    def test_multiple_boundaries_have_stable_separate_native_obligations(self):
+        parent, candidate = fixture()
+        candidate["ground"] = dict(center=[0, 0, 0], size=[220, .2, 160])
+        vertical = dict(id="fixture/vertical", source_feature_id="fixture/vertical",
+                        centerline=[[0, 0, -10], [0, 0, 10]], width_m=6, properties={})
+        parent["roads"].append(vertical)
+        candidate["roads"].insert(1, copy.deepcopy(vertical))
+        for side, source, points in (
+                ("west", "fixture/source", [[-40, 0, 0], [-100, 0, 0]]),
+                ("south", "fixture/vertical", [[0, 0, 10], [0, 0, 70]]),
+                ("north", "fixture/vertical", [[0, 0, -10], [0, 0, -70]])):
+            candidate["roads"].append(dict(id="fixture/"+side, source_feature_id=source,
+                                            centerline=points, width_m=6, properties={}))
+        plan = routes.seam_routes(parent, candidate)
+        self.assertEqual(plan["status"], "planned")
+        self.assertEqual([g["id"] for g in plan["coverage_groups"]], ["east", "north", "south", "west"])
+        self.assertEqual(plan["uncovered_boundaries"], [])
+        self.assertEqual(len(plan["candidates"]), 4)
+        for group in plan["coverage_groups"]:
+            self.assertEqual(group["candidate_ids"], [row["id"] for row in plan["candidates"]
+                                                      if row["boundary"] == group["boundary"]])
+        self.assertLess(next(row for row in plan["candidates"] if row["boundary"] == "north")["end"][2], 0)
+        candidate["roads"][2:] = reversed(candidate["roads"][2:])
+        self.assertEqual(routes.seam_routes(parent, candidate), plan)
+
+    def test_unmapped_sides_are_explicitly_uncovered_not_invented_routes(self):
+        parent, candidate = fixture()
+        candidate["ground"]["size"][2] = 100
+        plan = routes.seam_routes(parent, candidate)
+        self.assertEqual([g["id"] for g in plan["coverage_groups"]], ["east"])
+        self.assertEqual(plan["uncovered_boundaries"], ["north", "south"])
+
+    def test_truncated_search_cannot_claim_complete_boundary_plan_even_with_a_route(self):
+        parent, candidate = fixture()
+        extra = copy.deepcopy(candidate["roads"][-1])
+        extra["id"] = "fixture/z-extra"
+        candidate["roads"].append(extra)
+        config = routes.read_json(routes.ROOT / "config/map_generator.json")
+        config["capabilities"]["isolated_native_smoke_v1"]["seam_route_limits"]["maximum_pairs"] = 1
+        with patch.object(routes, "read_json", return_value=config):
+            plan = routes.seam_routes(parent, candidate)
+        self.assertTrue(plan["candidates"])
+        self.assertTrue(plan["search_truncated"])
+        self.assertEqual(plan["status"], "review_required")
+
     def test_route_crosses_explicit_join_and_ground_boundary_on_shared_support(self):
         parent, candidate = fixture()
         before = copy.deepcopy((parent, candidate))

@@ -1,4 +1,4 @@
-"""Evidence-backed, bounded straight expansion-seam routes for offline native checks."""
+"""Evidence-backed straight seam routes, grouped by inherited terrain boundary."""
 import math
 
 from shapely.geometry import LineString, Point, box
@@ -31,9 +31,10 @@ def seam_routes(parent, candidate):
     limits = read_json(ROOT / "config/map_generator.json")["capabilities"][
         "isolated_native_smoke_v1"]["seam_route_limits"]
     result = dict(schema_version=1, kind="MAP_GENERATOR_SEAM_ROUTES",
-                  status="review_required", candidates=[], rejected=[], examined=0,
-                  search_truncated=False, limits=limits,
-                  coverage="One straight mapped road join and inherited terrain boundary, both directions; not all seams.")
+                   status="review_required", candidates=[], rejected=[], examined=0,
+                   search_truncated=False, limits=limits,
+                   coverage_groups=[], uncovered_boundaries=[],
+                   coverage="One supported straight mapped join per planned terrain-boundary side, both directions; not all roads or seams.")
     prior, after = parent.get("roads", []), candidate.get("roads", [])
     if after[:len(prior)] != prior:
         raise ValueError("Seam planning requires unchanged inherited road prefixes.")
@@ -48,6 +49,12 @@ def seam_routes(parent, candidate):
     if old_bounds.equals(new_bounds) or not new_bounds.covers(old_bounds):
         result["reason"] = "No supported enlarged terrain envelope."
         return result
+    # The package frame is x=east, z=south (not Cartesian y=north).
+    west, north, east, south = old_bounds.bounds
+    new_west, new_north, new_east, new_south = new_bounds.bounds
+    expanded = sorted(name for name, changed in (
+        ("west", new_west < west), ("north", new_north < north),
+        ("east", new_east > east), ("south", new_south > south)) if changed)
     field = SupportGrid(candidate["terrain"]["support_grid"])
     inherited = {}
     for row in sorted(prior, key=lambda r: r["id"]):
@@ -88,6 +95,12 @@ def seam_routes(parent, candidate):
                     crossing = window.intersection(old_bounds.boundary)
                     if crossing.geom_type != "Point":
                         continue  # Tangency, multiple crossings and corners/loops need review.
+                    sides = [name for name, delta in (
+                        ("west", crossing.x-west), ("east", crossing.x-east),
+                        ("south", crossing.y-south), ("north", crossing.y-north))
+                        if abs(delta) <= tolerance]
+                    if len(sides) != 1 or sides[0] not in expanded:
+                        continue  # Corner attribution or unchanged boundary needs review.
                     offset = window.project(crossing)
                     end_offset = max(limits["minimum_length_m"]-approach, offset+departure)
                     if end_offset > window.length:
@@ -113,7 +126,7 @@ def seam_routes(parent, candidate):
                                     road_join=point3(anchor), terrain_seam=point3(crossing))
                     result["candidates"].append(dict(
                         id="seam/"+signature(identity)[:20], **identity, samples=samples,
-                        start=samples[0], end=samples[-1], length_m=route.length))
+                        boundary=sides[0], start=samples[0], end=samples[-1], length_m=route.length))
                     found = True
             if not found:
                 result["rejected"].append(dict(old_id=old["id"], added_id=added["id"],
@@ -121,8 +134,16 @@ def seam_routes(parent, candidate):
         if result["search_truncated"]:
             break
     result["candidates"].sort(key=lambda row: row["id"])
-    if result["candidates"]:
+    for side in expanded:
+        ids = [row["id"] for row in result["candidates"] if row["boundary"] == side]
+        if ids:
+            result["coverage_groups"].append(dict(id=side, boundary=side, candidate_ids=ids))
+        else:
+            result["uncovered_boundaries"].append(side)
+    if result["candidates"] and not result["search_truncated"]:
         result["status"] = "planned"
+    elif result["search_truncated"]:
+        result["reason"] = "Seam search budget exhausted; boundary coverage is incomplete and requires review."
     else:
         result["reason"] = "No eligible mapped seam route within the bounded search; curved/short/unconnected cases require review."
     return result

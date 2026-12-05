@@ -178,6 +178,10 @@ class NativeValidationTests(unittest.TestCase):
             receipt = self.verify(parent=case.parent)
         self.assertEqual(receipt["parent_sha256"], generator.digest(case.parent))
         self.assertTrue(receipt["seam_drive"]["passed"])
+        self.assertEqual(receipt["seam_drive"]["required_groups"], ["east", "west"])
+        self.assertEqual(len(receipt["seam_drive"]["cases"]), 4)
+        self.assertEqual(len([command for command in self.calls
+                              if command[-1].endswith("seam_routes.json")]), 2)
         self.assertTrue(all(c["terrain_seam_crossed"] and c["road_join_crossed"]
                             for c in receipt["seam_drive"]["cases"]))
         capture_commands = [c for c in self.calls if "res://tests/godot_city_elevation_capture.gd" in c]
@@ -185,6 +189,12 @@ class NativeValidationTests(unittest.TestCase):
         self.assertEqual(capture_commands[0][-2], capture_commands[1][-2])
         self.assertTrue(all(c[c.index("--fixed-fps")+1] == "60" for c in capture_commands))
         native.check(self.candidate, self.engine, self.output / "verification.json", case.parent)
+        incomplete = copy.deepcopy(receipt)
+        incomplete["seam_drive"]["groups"].pop()
+        write_json(self.output / "verification.json", incomplete)
+        with self.assertRaisesRegex(ValueError, "seam coverage"):
+            native.check(self.candidate, self.engine, self.output / "verification.json", case.parent)
+        write_json(self.output / "verification.json", receipt)
         with self.assertRaisesRegex(ValueError, "stale"):
             native.check(self.candidate, self.engine, self.output / "verification.json")
 

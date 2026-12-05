@@ -50,6 +50,7 @@
       "status": "available_with_review_limits",
       "automatic_selection": false,
       "seam_route_limits": {
+        "maximum_boundary_groups": 4,
         "maximum_pairs": 64,
         "maximum_road_records": 8192,
         "maximum_points_per_road": 512,
@@ -66,7 +67,7 @@
         "Native-only glTF/GLB snapshot: hashed local BIN/PNG/JPEG dependencies, no scripts or extensions.",
         "Resource limit 128 MiB, glTF JSON 16 MiB, package 8192 assets/2 GiB; install profile unchanged.",
         "Drive tests one clear straight 40m mapped span, both directions; not whole-map coverage.",
-        "Expansions additionally require a mapped road join/terrain-seam route, driven both ways; no safe route requires review.",
+        "Expansions require one safe mapped road join per planned inherited-boundary side, driven both ways (up to four sides); missing or truncated coverage requires review.",
         "No suitable span requires review rather than a passing drive receipt.",
         "Receipts bind package, parent, runtime, engine and artifacts; visual approval remains separate."
       ]

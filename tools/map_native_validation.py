@@ -94,6 +94,72 @@ def camera_plan(data, reviewed=()):
     return views
 
 
+def valid_seam_result(seam, candidates):
+    selected = next((row for row in candidates if row["id"] == seam.get("route_id")), None)
+    cases = seam.get("cases", [])
+    return (seam.get("kind") == "MAP_GENERATOR_NATIVE_DRIVE" and seam.get("passed") is True and
+            seam.get("status") == "passed" and selected is not None and
+            len(cases) == 2 and {case.get("reverse") for case in cases} == {False, True} and
+            all(type(case.get("reverse")) is bool and
+                case.get("passed") is True and case.get("road_join_crossed") is True and
+                case.get("terrain_seam_crossed") is True and case.get("airborne_frames") == 0 and
+                case.get("off_road_frames") == 0 and case.get("contacts") is False and case.get("resets") == 0 and
+                type(case.get("driven_m")) in (int, float) and math.isfinite(case["driven_m"]) and
+                case["driven_m"] >= selected["length_m"] and
+                type(case.get("maximum_lateral_error_m")) in (int, float) and
+                0 <= case["maximum_lateral_error_m"] <= .75 for case in cases))
+
+
+def drive_seam_groups(routes, output, uri, run):
+    """Require native evidence for each planned side; never hide a failed side behind another."""
+    summary = dict(kind="MAP_GENERATOR_SEAM_COVERAGE", passed=False, status="review_required",
+                   coverage=routes["coverage"], groups=[], cases=[],
+                   uncovered_boundaries=routes["uncovered_boundaries"],
+                   required_groups=[group["id"] for group in routes["coverage_groups"]])
+    try:
+        groups = routes["coverage_groups"]
+        if (routes["status"] != "planned" or not groups or
+                len(groups) > routes["limits"]["maximum_boundary_groups"]):
+            summary["reason"] = routes.get("reason", "Mapped boundary coverage exceeds the bounded native budget.")
+            return summary
+        for index, group in enumerate(groups):
+            folder = output / "seams" / group["id"]
+            folder.mkdir(parents=True)
+            candidates = [row for row in routes["candidates"] if row["id"] in group["candidate_ids"]]
+            plan = dict(routes, candidates=candidates, coverage_groups=[group])
+            atomic_json(folder / "seam_routes.json", plan)
+            run("seam_drive" if index == 0 else "seam_drive_"+group["id"],
+                ["--headless", "--fixed-fps", "60", "--script", "res://tests/godot_generator_drive.gd",
+                 "--", uri, str(folder / "seam_drive.json"), str(folder / "seam_routes.json")])
+            seam = read_json(folder / "seam_drive.json")
+            summary["groups"].append(dict(id=group["id"], result=seam))
+            summary["cases"] += [dict(case, boundary=group["boundary"], route_id=seam.get("route_id"))
+                                 for case in seam.get("cases", [])]
+            if not valid_seam_result(seam, candidates):
+                summary["status"] = "review_required" if seam.get("status") == "review_required" else "failed"
+                summary["reason"] = "Missing/failed native evidence for boundary: "+group["id"]
+                return summary
+        summary.update(passed=True, status="passed")
+        return summary
+    finally:
+        atomic_json(output / "seam_drive.json", summary)
+
+
+def valid_seam_coverage(routes, seam):
+    groups = routes["coverage_groups"]
+    results = seam.get("groups", [])
+    if (routes["status"] != "planned" or not groups or routes["search_truncated"] or
+            len(groups) > routes["limits"]["maximum_boundary_groups"] or
+            seam.get("kind") != "MAP_GENERATOR_SEAM_COVERAGE" or seam.get("passed") is not True or
+            seam.get("status") != "passed" or seam.get("required_groups") != [row["id"] for row in groups] or
+            [row.get("id") for row in results] != [row["id"] for row in groups] or
+            seam.get("uncovered_boundaries") != routes["uncovered_boundaries"]):
+        return False
+    return all(valid_seam_result(result.get("result", {}), [
+        row for row in routes["candidates"] if row["id"] in group["candidate_ids"]])
+        for group, result in zip(groups, results))
+
+
 def verify(candidate, godot, output, parent=None, root=ROOT):
     candidate, godot, output, root = map(lambda p: Path(p).resolve(), (candidate, godot, output, root))
     parent = Path(parent).resolve() if parent else None
@@ -200,23 +266,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             routes = seam_routes(read_json(asset_path(parent, old_city["map"])),
                                  read_json(asset_path(candidate, city["map"])))
             atomic_json(output / "seam_routes.json", routes)
-            run("seam_drive", ["--headless", "--fixed-fps", "60", "--script",
-                              "res://tests/godot_generator_drive.gd", "--", uri,
-                              str(output / "seam_drive.json"), str(output / "seam_routes.json")])
-            seam = read_json(output / "seam_drive.json")
+            seam = drive_seam_groups(routes, output, uri, run)
             receipt["seam_drive"] = seam
-            selected = next((r for r in routes["candidates"] if r["id"] == seam.get("route_id")), None)
-            cases = seam.get("cases", [])
-            if (seam.get("kind") != "MAP_GENERATOR_NATIVE_DRIVE" or seam.get("passed") is not True or
-                    seam.get("status") != "passed" or
-                    not selected or len(cases) != 2 or {c.get("reverse") for c in cases} != {False, True} or
-                    any(c.get("passed") is not True or c.get("road_join_crossed") is not True or
-                        c.get("terrain_seam_crossed") is not True or c.get("airborne_frames") != 0 or
-                        c.get("off_road_frames") != 0 or c.get("contacts") is not False or c.get("resets") != 0 or
-                        type(c.get("driven_m")) not in (int, float) or not math.isfinite(c["driven_m"]) or
-                        not c["driven_m"] >= selected["length_m"] or
-                        type(c.get("maximum_lateral_error_m")) not in (int, float) or
-                        not 0 <= c["maximum_lateral_error_m"] <= .75 for c in cases)):
+            if not valid_seam_coverage(routes, seam):
                 receipt["status"] = "review_required" if seam.get("status") == "review_required" else "failed"
                 raise ValueError("Native expansion seam drive needs review or failed; inspect seam_drive.json.")
         reviewed = (read_json(asset_path(candidate, city["expansion"])).get("reviewed_preservation", {})
@@ -266,6 +318,12 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         old = validate(parent)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
             required.add("inherited_visuals")
+        routes = seam_routes(read_json(asset_path(parent, old["map"])),
+                             read_json(asset_path(candidate, city["map"])))
+        required.update("seam_drive" if index == 0 else "seam_drive_"+group["id"]
+                        for index, group in enumerate(routes["coverage_groups"]))
+        if not valid_seam_coverage(routes, receipt.get("seam_drive", {})):
+            raise ValueError("Missing, stale or failed native seam coverage.")
     if (receipt.get("kind") != "MAP_GENERATOR_NATIVE_VERIFICATION" or receipt.get("passed") is not True or
             receipt.get("candidate_sha256") != digest(candidate) or
             receipt.get("candidate_files_sha256") != signature(city["files"]) or
