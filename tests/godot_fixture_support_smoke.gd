@@ -16,7 +16,12 @@ func _initialize() -> void:
 
 func paving_triangles(world: Node3D) -> Array:
 	var result: Array = []
-	for model: Node3D in world.replacements:
+	var models: Array = world.replacements.duplicate()
+	for index in range(world.city_manifest.get("visual_layers", []).size()):
+		var entry: Dictionary = world.city_manifest.visual_layers[index]
+		if entry.get("kind", "") == "authored_sidewalk_support" and entry.get("reviewed", false) == true:
+			models.append(world.detail_layers[index])
+	for model: Node3D in models:
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			for surface in range(mesh.mesh.get_surface_count()):
 				var material := mesh.mesh.surface_get_material(surface)

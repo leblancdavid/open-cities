@@ -65,7 +65,7 @@ def plan(city_path, root=ROOT):
 
 
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
-          tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False):
+          tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -75,9 +75,13 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
+    if street_props and extend_street_props:
+        raise ValueError("Choose initial street props or explicit continuation, not both.")
+    if extend_street_props and urban:
+        raise ValueError("Run fixture continuation separately from unrelated surface changes.")
     if sum(map(bool, (tree_scale, tree_structure, tip_foliage, resize_crowns, tree_anatomy, street_height))) > 1:
         raise ValueError("Choose one explicit tree migration")
-    if tree_migration and (urban or street_props):
+    if tree_migration and (urban or street_props or extend_street_props):
         raise ValueError("Run the explicit tree migration separately from unrelated surface/fixture additions.")
     if tree_migration:
         from tools.natural_bulk import build as migrate_trees
@@ -93,9 +97,9 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     with tempfile.TemporaryDirectory(prefix="open_corners_iteration_") as temp:
         temporary = Path(temp)
         current = source
-        if street_props and not original.get("lamp_props"):
+        if (street_props and not original.get("lamp_props")) or extend_street_props:
             from tools.city_lamp_props import build as fixtures
-            fixtures(source, temporary / "fixtures")
+            fixtures(source, temporary / "fixtures", extend_existing=extend_street_props)
             current = temporary / "fixtures/city.json"
         cfg = profile()
         cfg["stages"]["urban_surfaces"] = urban
@@ -103,7 +107,11 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         write_json(cfg_path, cfg)
         prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
         state = asset_path(source, prior["choices"]) if prior.get("choices") else None
-        if not tree_migration:
+        if extend_street_props:
+            from tools.city_pipeline import copy_package
+            copy_package(current, output)
+            report = dict(review_required=True)
+        elif not tree_migration:
             report = pipeline(current, output, cfg_path, state_path=state)
         if urban and any(s["stage"] == "urban_surfaces" and s["status"] == "review_required"
                          for s in report["stages"]):
@@ -113,7 +121,8 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     folder = "iteration/"+source_hash[:16]
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
-                   enabled=dict(urban_surfaces=urban, street_props=street_props, tree_scale=tree_scale,
+                    enabled=dict(urban_surfaces=urban, street_props=street_props,
+                                 extend_street_props=extend_street_props, tree_scale=tree_scale,
                                   tree_structure=tree_structure, tip_foliage=tip_foliage, resize_crowns=resize_crowns,
                                    tree_anatomy=tree_anatomy, street_height=street_height),
                   build_review_required=report["review_required"],
@@ -220,6 +229,16 @@ def verification(city_path, godot, output, root=ROOT):
             from tools.city_lamp_props import check_native_support
             check_native_support(run_godot("fixture_support", [
                 "--headless", "--script", "tests/godot_fixture_support_smoke.gd", "--", uri]), city_path, city)
+        if run.get("enabled", {}).get("extend_street_props"):
+            run_godot("fixture_preservation", ["--headless", "--fixed-fps", "60", "--script",
+                "tests/godot_generator_preservation.gd", "--",
+                "res://"+source.relative_to(root).as_posix(), uri, str(output / "fixture_preservation.json"), "additive_fixtures"])
+            evidence = read_json(output / "fixture_preservation.json")
+            added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
+            if (evidence.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or evidence.get("passed") is not True or
+                    evidence.get("lighting_preserved") is not True or not evidence.get("inherited_meshes") or
+                    evidence.get("added_reviewed_instances") != added or added <= 0):
+                raise ValueError("Missing or failed native fixture preservation evidence.")
         if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")):
             run_godot("tree_scale", ["--headless", "--script", "tests/godot_natural_props_smoke.gd", "--",
                                    uri, "res://unused_headless_views.json", "res://work/unused_headless_captures"])
@@ -228,6 +247,13 @@ def verification(city_path, godot, output, root=ROOT):
         views = [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
                       target=[center[0], center[1], center[2]], fov=65)]
         views += [dict(camera, name=f"street_{i}") for i, camera in enumerate(city.get("design_views", [])[:2])]
+        if run.get("enabled", {}).get("extend_street_props"):
+            fixtures = read_json(asset_path(city_path, city["lamp_props"]))
+            added = fixtures["placements"][fixtures["retained_instances"]:]
+            for index, item in enumerate(added[:2]):
+                p, n, t = item["position"], item["outward"], item["tangent"]
+                views.append(dict(name=f"new_fixture_{index}", fov=55, target=[p[0], p[1]+2.7, p[2]],
+                    position=[p[0]+n[0]*10+t[0]*4, p[1]+3.7, p[2]+n[1]*10+t[1]*4]))
         # Include actual generated areas, rather than only the spawn neighborhood.
         if city.get("urban_surfaces"):
             added = read_json(asset_path(city_path, city["urban_surfaces"])).get("placements", [])
@@ -271,6 +297,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT):
     if city.get("lamp_props") and not any(
             c.get("check") == "fixture_support" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native fixture support verification is missing.")
+    if run.get("enabled", {}).get("extend_street_props") and not any(
+            c.get("check") == "fixture_preservation" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native inherited fixture preservation verification is missing.")
     if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")) and not any(
             c.get("check") == "tree_scale" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native double-width tree verification is missing.")
@@ -296,6 +325,8 @@ def main():
     parser.add_argument("--receipt", type=Path)
     parser.add_argument("--urban-surfaces", action="store_true")
     parser.add_argument("--street-props", action="store_true")
+    parser.add_argument("--extend-street-props", action="store_true",
+                        help="Explicit street-slot continuation; retain all inherited fixture assets/records.")
     parser.add_argument("--tree-scale", action="store_true", help="Explicit reviewed revision-six tree migration, with fresh coverage.")
     parser.add_argument("--tree-structure", action="store_true", help="Refine revision-seven roots/leaders without changing foliage.")
     parser.add_argument("--tip-foliage", action="store_true", help="Add bounded leaf sprays around reviewed branch tips.")
@@ -314,7 +345,7 @@ def main():
         result = build(args.output, args.urban_surfaces, args.street_props, tree_scale=args.tree_scale,
                        tree_structure=args.tree_structure, tip_foliage=args.tip_foliage,
                        resize_crowns=args.resize_crowns, tree_anatomy=args.tree_anatomy,
-                       street_height=args.street_height)
+                        street_height=args.street_height, extend_street_props=args.extend_street_props)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:

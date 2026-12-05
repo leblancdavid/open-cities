@@ -100,7 +100,7 @@ func inspect_world(world: Node3D) -> Dictionary:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3:
+	if args.size() not in [3, 4] or (args.size() == 4 and args[3] != "additive_fixtures"):
 		quit(1)
 		return
 	var snapshots: Array = []
@@ -123,7 +123,8 @@ func run() -> void:
 		for key: String in snapshots[0][group]:
 			if not snapshots[1][group].has(key) or snapshots[0][group][key] != snapshots[1][group][key]:
 				failures.append("Inherited "+group+" changed: "+key)
-	if snapshots[0].reviewed_instances != snapshots[1].reviewed_instances:
+	var added: int = snapshots[1].reviewed_instances-snapshots[0].reviewed_instances
+	if (args.size() == 3 and added != 0) or (args.size() == 4 and added <= 0):
 		failures.append("Reviewed instance count changed.")
 	var lighting_preserved: bool = (snapshots[0].lighting == snapshots[1].lighting and
 		float(snapshots[1].shadow_distance)+.001 >= float(snapshots[0].shadow_distance))
@@ -133,6 +134,8 @@ func run() -> void:
 		"failures": failures, "inherited_meshes": snapshots[0].render.size(),
 		"inherited_building_colliders": snapshots[0].buildings.size(),
 		"reviewed_instances": snapshots[0].reviewed_instances, "lighting_preserved": lighting_preserved}
+	if args.size() == 4:
+		report.added_reviewed_instances = added
 	var output := FileAccess.open(args[2], FileAccess.WRITE)
 	if output == null:
 		quit(1)

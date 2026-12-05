@@ -45,6 +45,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Pipeline/static finish continuation | Same explicit mode can retain validated generic-pipeline rows/seed/catalogs/material signatures and static opaque presentation/lighting; new features stay review-required | Does not finish new geography or preserve/regenerate every prop family's state; broader render/controller contracts still block |
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
 | Exported prop support | Shared whole-base clipped-triangle coverage/grade/relief/height checks, local support fingerprints and native imported-base gate; consumed by explicit street-fixture placement | Requires real exported paving; no automatic sidewalk creation, DEM substitution or complete persistent prop migration |
+| Street-fixture continuation | Explicit qualified-state street slots, frozen inherited rows/assets/supports and cumulative budgets; existing iteration loop plus native additive preservation | New street slots only; no legacy migration, new wall attachments, general street-replacement expansion or other prop-family state |
 
 Related shared work is also committed: selected-map iteration
 (`tools.city_iterate`), explicit additive lamp fixtures, opt-in urban mineral
@@ -82,6 +83,13 @@ Broader regression/release-suite results must be checked separately; native
 success is not a substitute for them. Next close those checks, then broaden
 mapped seam coverage with explicit synthetic/native fixtures rather than
 claiming that one straight route establishes whole-map traversability.
+
+The `e8ef598` release baseline completed all 679 Python tests: 652 passed,
+27 optional/private-fixture/platform skips. The later seam/support milestones
+also passed their focused/native checks and are integrated on `main` at
+`999ae36`; that baseline run must not be misreported as a full-suite run of
+those later commits. Explicit fixture continuation is a subsequent isolated
+slice with its own synthetic/iteration/native evidence.
 
 ### Recommended next slices
 
@@ -127,7 +135,10 @@ claiming that one straight route establishes whole-map traversability.
     review-required; no new DEM sidewalk adapter is implied.
    Inventory support requirements for buildings, sidewalks, vegetation and
    props; add shared adapters with whole-object clearances, contextual budgets
-   and persistent placement state. Reuse existing kits rather than adding
+    and persistent placement state. A bounded explicit street-fixture
+    continuation now exists for new qualified-state reports, preserving old rows
+    and assets while adding only safe new slots. It is not general expansion or
+    state migration for every prop family. Reuse existing kits rather than adding
    competing generators.
 
 ### Larger remaining milestones

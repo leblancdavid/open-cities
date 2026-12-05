@@ -57,12 +57,70 @@ output. Review and validate it before changing `city.local.json`.
 * The default whole-scene scenery-material audit runs on the candidate and
   preserves inherited assignments.
 
-Automatic pipeline integration remains **review-required**; this is an explicit
-additive retrofit. Reapplying to a package already containing `lamp_props` is
-rejected. Fresh expanded-map reapplication is only stable for unchanged source
-IDs, centerline origin/direction, support and profile; it is not a persistent
-per-anchor migration system. Preserve inherited fixture layers on expansion.
-Profile/road changes require review rather than silently relocating old lights.
+Automatic pipeline placement remains **review-required**; this is an explicit
+additive retrofit. Default reapplication still rejects inherited `lamp_props`.
+New reports additionally freeze a bounded continuation contract, described below.
+
+## Explicit street-slot continuation
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_lamp_props `
+  --city cities\current\city.json --output cities\continued_fixtures `
+  --allow-inferred-props --extend-existing
+
+# Selected-map loop: separate from initial --street-props, urban or tree passes.
+.\.venv\Scripts\python.exe -m tools.city_iterate build `
+  --output cities\continued_fixtures --extend-street-props
+```
+
+`tools/fixture_continuation.py` validates the frozen recipe, kit geometry,
+georeference, source-road prefixes and inherited building/wall associations.
+It checks each stable street slot against the shared anchor calculation,
+actual hashed backing geometry/bounds, exact layer descriptor and local exported
+support. Existing records, variants, geometry, material assignments and walls
+are retained; new wall fittings are not generated. Changed origins/directions,
+widths/tags, supports, attachments, recipes or kit geometry require review.
+
+Actual exported sidewalk support is still mandatory. In addition to the
+existing road-replacement paving, explicitly supplied additive layers with
+`kind: "authored_sidewalk_support"` and `reviewed: true` may supply `sidewalk`
+material triangles. Unreviewed or unrelated layers are ignored. This contract
+does not generate paving or establish surveyed/legal access. It permits additive
+support without duplicating or replacing an existing road override.
+
+Only new safe street anchors are appended. Instance and triangle budgets are
+cumulative, including triangles decoded from inherited scenes; the recipe cannot
+be changed to bypass the budget. Reports are bounded to 16 MiB. Prior report
+bytes remain archived, and a new active report preserves inherited rows verbatim.
+No available slots means no new package, not duplicate props or quota filling.
+Assembly is private/atomic, and detail coverage is refreshed.
+
+The selected-map continuation mode does **not** run the unrelated finish
+pipeline. Its native verification requires both `fixture_support` and an
+additive-mode `fixture_preservation` gate, with matched frozen new-fixture
+close-ups. It compares inherited imported geometry/materials/transforms,
+building collision and lighting while allowing only the additional instances.
+Missing preservation evidence blocks promotion. It never selects automatically.
+
+Legacy reports without this frozen state need explicit migration review.
+This is not a general finished-map expansion adapter: generator-owned DEM
+expansion still rejects street replacements and the broader fixture-report
+contract. All other prop families remain outside this continuation capability.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_fixture_continuation --suffix continuation
+```
+
+The synthetic continuation retained 11 fixtures and added six street slots.
+Actual Godot 4.6.3 iteration verification retained 86 inherited meshes, seven
+building colliders and lighting, with native support evidence for all 13 street
+bases. Matched new-fixture close-ups were inspected. Evidence is under
+`work/fixture_continuation_native_v2/` in the continuation worktree.
+The first cold import failed on a missing generated font cache; its failed
+receipt/log remain under `work/fixture_continuation_native_v1/`. The explicit
+fresh attempt passed without changing the source/candidate package.
+The combined continuation/support/fixture/iteration/native/pipeline/handoff
+regression ran 92 tests: 91 passed, one Windows symlink-privilege skip.
 
 ## Verification
 

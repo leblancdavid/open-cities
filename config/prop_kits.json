@@ -51,6 +51,13 @@
     "limits": "Known embedded shared-kit meshes only, no authored textures/UVs, no added collision, species inference or placement."
   },
   "record_contract": {
+    "fixture_continuation": {
+      "version": 1,
+      "owner": "tools/fixture_continuation.py",
+      "consumer": "tools/city_lamp_props.py",
+      "iteration_flag": "--extend-street-props",
+      "scope": "Explicit qualified street-slot continuation only. Frozen recipe, kit geometry, road prefixes, building attachments and local supports; inherited rows/assets stay exact. Cumulative instance/triangle budgets. Legacy reports, moved supports and general expansion street-replacement migration remain review-required."
+    },
     "support_qualification": {
       "owner": "tools/placement_surfaces.py",
       "profile": "config/placement_support.json",

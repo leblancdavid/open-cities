@@ -60,10 +60,11 @@ def check_native_support(text, city_path, city):
 
 def sidewalk_faces(city_path, city):
     faces = []
-    for entry in city["visual_overrides"]:
-        if not any(name == "mapped_roads" or name.startswith("road_")
-                   for name in entry.get("original_visual_names", [])):
-            continue
+    entries = [entry for entry in city["visual_overrides"] if any(
+        name == "mapped_roads" or name.startswith("road_") for name in entry.get("original_visual_names", []))]
+    entries += [entry for entry in city.get("visual_layers", []) if
+                entry.get("kind") == "authored_sidewalk_support" and entry.get("reviewed") is True]
+    for entry in entries:
         gltf, buffers = load_scene(asset_path(city_path, entry["scene"]))
         offsets = node_offsets(gltf)
         for i, node in enumerate(gltf["nodes"]):
@@ -106,7 +107,22 @@ class Paving:
         return self.surface.qualify(footprint, limits)
 
 
-def street_placements(data, paving, reserved, existing_lamps, cfg):
+def supported_street_road(road):
+    tags = road.get("properties", {})
+    return (not road.get("is_bridge") and not road.get("is_tunnel") and
+            tags.get("bridge") in (None, "no") and tags.get("tunnel") in (None, "no") and
+            str(tags.get("layer", "0")) == "0")
+
+
+def street_anchor(line, width_m, side, along):
+    p = np.asarray(line.interpolate(along).coords[0])
+    tangent = np.asarray(line.interpolate(along+.1).coords[0])-np.asarray(line.interpolate(along-.1).coords[0])
+    tangent /= np.linalg.norm(tangent)
+    outward = np.array([-tangent[1], tangent[0]])*side
+    return p+outward*(width_m/2+1.25), tangent, outward
+
+
+def street_placements(data, paving, reserved, existing_lamps, cfg, inherited_ids=()):
     """Fixed source-distance slots; skipped slots remain holes, never shifted to fill quotas."""
     obstacles = unary_union([
         reserved,
@@ -115,22 +131,23 @@ def street_placements(data, paving, reserved, existing_lamps, cfg):
         *[LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(r["width_m"]/2+.5)
           for r in data["roads"]]])
     placed, skipped = [], []
+    if len({road["id"] for road in data["roads"]}) != len(data["roads"]):
+        raise ValueError("Street-fixture slots require unique stable road IDs.")
     support_limits = support_policy()
     lamps = [Point(p) for p in existing_lamps]
     for road in sorted(data["roads"], key=lambda r: r["id"]):
         line = LineString(np.asarray(road["centerline"])[:, [0, 2]])
-        if road.get("is_bridge") or line.length < 2*cfg["end_clearance_m"]:
-            skipped.append(dict(source_id=road["id"], reason="Bridge or insufficient supported length."))
+        if not supported_street_road(road) or line.length < 2*cfg["end_clearance_m"]:
+            skipped.append(dict(source_id=road["id"], reason="Unsupported bridge/tunnel/layer or insufficient supported length."))
             continue
         for side in (-1, 1):
             start = cfg["end_clearance_m"]+(cfg["spacing_m"]/2 if side == 1 else 0)
             for slot, along in enumerate(np.arange(start, line.length-cfg["end_clearance_m"], cfg["spacing_m"])):
                 identity = f"{road['id']}/lamp/{side}/{slot}"
-                p = np.asarray(line.interpolate(along).coords[0])
-                tangent = np.asarray(line.interpolate(along+.1).coords[0])-np.asarray(line.interpolate(along-.1).coords[0])
-                tangent /= np.linalg.norm(tangent)
-                outward = np.array([-tangent[1], tangent[0]])*side
-                anchor = p+outward*(road["width_m"]/2+1.25)
+                if identity in inherited_ids:
+                    continue
+                anchor, tangent, outward = street_anchor(line, road["width_m"], side, along)
+                p = anchor-outward*(road["width_m"]/2+1.25)
                 # All variants fit this envelope, including the complete overhead arm.
                 envelope = Polygon([anchor+tangent*x+outward*z for x, z in
                                     [(-.30, -.67), (.30, -.67), (.30, .30), (-.30, .30)]])
@@ -208,34 +225,47 @@ def world_geometry(item):
     return result
 
 
-def build(city_path, output, profile=ROOT / "config/lamp_props.json"):
+def build(city_path, output, profile=ROOT / "config/lamp_props.json", extend_existing=False):
     city_path, output = Path(city_path), Path(output)
     original = validate(city_path)
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Choose a new, separate fixture package.")
-    if original.get("lamp_props"):
+    if original.get("lamp_props") and not extend_existing:
         raise ValueError("Fixtures already applied; preserve inherited placements.")
+    if extend_existing and not original.get("lamp_props"):
+        raise ValueError("Fixture continuation requires an inherited fixture report.")
     cfg = policy(profile)
     data = read_json(asset_path(city_path, original["map"]))
     faces = sidewalk_faces(city_path, original)
+    paving = Paving(faces)
+    previous = {}
+    if extend_existing:
+        from tools.fixture_continuation import load
+        previous = load(city_path, original, data, cfg, paving)
+    retained = copy.deepcopy(previous.get("placements", []))
+    inherited_ids = {item["anchor_id"] for item in retained}
+    remaining = dict(cfg, maximum_street_instances=cfg["maximum_street_instances"]-previous.get("street_count", 0))
     reserved = [existing_prop_footprints(city_path, original).buffer(.4),
                 entrance_reservations(city_path, original, data)]
     # Conservative endpoint exclusions include intersections, crossings, ramps and bridge approaches.
     reserved.extend(Point(p).buffer(10) for r in data["roads"]
                     for p in np.asarray(r["centerline"])[[0, -1]][:, [0, 2]])
     reserved.extend(LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(r["width_m"]/2+5)
-                    for r in data["roads"] if r.get("is_bridge"))
+                    for r in data["roads"] if not supported_street_road(r))
     if original.get("intersections"):
         junctions = read_json(asset_path(city_path, original["intersections"]))
         reserved.extend(shape(c["area"]).buffer(3) for j in junctions["junctions"] for c in j["crossings"])
     inherited = read_json(asset_path(city_path, "finish/report.json")).get("instances_data", []) if "finish/report.json" in original["files"] else []
     lamps = [i["position"][::2] for i in inherited if i["kind"] == "lamp"]
-    placements, skipped = street_placements(data, Paving(faces), unary_union(reserved), lamps, cfg) if len(faces) else (
+    lamps += [item["position"][::2] for item in retained if item["kit"] == "street_furniture"]
+    placements, skipped = street_placements(data, paving, unary_union(reserved), lamps, remaining, inherited_ids) if len(faces) else (
         [], [dict(reason="No inspectable exported sidewalk; street placement requires review.")])
     lookup = {b["id"]: b for b in data["buildings"]}
     walls = []
     for entry in sorted(original["visual_overrides"], key=lambda e: e.get("building_id", "")):
+        if extend_existing:
+            break  # Street-only continuation; inherited wall fixtures/attachments remain exact.
         identity = entry.get("building_id")
         if not identity:
             continue
@@ -286,13 +316,31 @@ def build(city_path, output, profile=ROOT / "config/lamp_props.json"):
             skipped.append(dict(building_id=identity, reason=str(error)))
     placements += walls
     if not placements:
-        raise ValueError("No safe fixture placements; current map retained.")
+        raise ValueError("No new safe fixture placements; current map retained.")
     geometry = [world_geometry(p) for p in placements]
     triangles = sum(len(face)-2 for g in geometry for _, face, _, _ in g)
-    if triangles > cfg["triangle_budget"]:
+    if triangles+previous.get("geometry_triangles", 0) > cfg["triangle_budget"]:
         raise ValueError("Fixture triangle budget exceeded; no partial package published.")
+    return publish(city_path, original, output, data, cfg, placements, walls, skipped, geometry, triangles, previous, retained)
+
+
+def publish(city_path, original, output, data, cfg, placements, walls, skipped, geometry, triangles, previous, retained):
+    """Assemble privately and publish only a validated additive package."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=".fixture-candidate-", dir=output.parent))
+    try:
+        report = assemble(city_path, original, temporary, data, cfg, placements, walls, skipped, geometry, triangles, previous, retained)
+        if output.exists():
+            raise ValueError("Fixture destination appeared during assembly.")
+        temporary.rename(output)
+        return report
+    finally:
+        if temporary.exists():
+            shutil.rmtree(temporary)  # Only this invocation's private assembly directory.
+
+
+def assemble(city_path, original, output, data, cfg, placements, walls, skipped, geometry, triangles, previous, retained):
     city = copy.deepcopy(original)
-    output.mkdir(parents=True)
     for relative in original["files"]:
         target = output / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -310,28 +358,48 @@ def build(city_path, output, profile=ROOT / "config/lamp_props.json"):
         export_gltf(local, output / scene, batch_prefixes={"metal_": "Fixture_metal", "lamp_": "Fixture_lamp"})
         points = np.array([p for _, face, _, _ in surfaces for p in face])
         item.update(scene=scene, bounds_min=points.min(axis=0).tolist(), bounds_max=points.max(axis=0).tolist(),
-                    footprint=list(map(list, MultiPoint(points[:, [0, 2]]).convex_hull.exterior.coords)))
-        city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=attribution, translation=center.tolist()))
+                     footprint=list(map(list, MultiPoint(points[:, [0, 2]]).convex_hull.exterior.coords)))
+        descriptor = dict(scene=scene, attribution=attribution, translation=center.tolist())
+        from tools.fixture_continuation import signature
+        item.update(scene_sha256=digest(output / scene), instance_sha256=signature(descriptor))
+        city.setdefault("visual_layers", []).append(descriptor)
+    from tools.fixture_continuation import state
     report = dict(schema_version=1, kind="INFERRED_UNLIT_FIXTURE_PROPS", source_city_sha256=digest(city_path),
-        placements=placements, skipped=skipped, profile=cfg, geometry_triangles=triangles,
-        street_count=len(placements)-len(walls), wall_count=len(walls), map_changed=False,
+        placements=retained+placements, skipped=previous.get("skipped", [])+skipped, profile=cfg,
+        geometry_triangles=previous.get("geometry_triangles", 0)+triangles,
+        street_count=previous.get("street_count", 0)+len(placements)-len(walls),
+        wall_count=previous.get("wall_count", 0)+len(walls), map_changed=False,
+        added_street_count=len(placements)-len(walls), retained_instances=len(retained),
+        new_geometry_triangles=triangles, continuation_state=state(data, retained+placements, city),
         collision_changed=False, inherited_assets_preserved=True, active_lights_added=False,
         automatic_pipeline_adapter="review_required_explicit_additive_adapter_only",
         spacing_policy="Fixed source-distance slots; inherited lights preserved, blocked slots reported, no uniform illumination claim.")
+    if previous:
+        report["inherited_report"] = dict(path=original["lamp_props"], sha256=original["files"][original["lamp_props"]])
+        report["continuation_scope"] = "Street slots only; no inherited fixture or wall attachment regeneration."
     relative = folder+"/report.json"
     write_json(output / relative, report)
+    from tools.fixture_continuation import MAXIMUM_REPORT_BYTES
+    if (output / relative).stat().st_size > MAXIMUM_REPORT_BYTES:
+        raise ValueError("Expanded fixture report exceeds its byte budget.")
     city["lamp_props"] = relative
     for path in (output / folder).iterdir():
         city["files"][folder+"/"+path.name] = digest(path)
     write_json(output / "city.json", city)
     validate(output / "city.json")
-    coverage = audit(output / "city.json", inherited_scenes=set(original["files"]))
+    coverage = audit(output / "city.json", inherited_scenes=set(original["files"]), preserve_inherited=True)
     coverage_path = folder+"/scenery_finish.json"
     write_json(output / coverage_path, coverage)
     city["files"][coverage_path] = digest(output / coverage_path)
     city["scenery_finish"] = coverage_path
     write_json(output / "city.json", city)
     validate(output / "city.json")
+    from tools.city_coverage import publish as publish_coverage
+    publish_coverage(output / "city.json", folder+"/coverage")
+    final = validate(output / "city.json")
+    if (any(final["files"].get(path) != value or digest(output / path) != value for path, value in original["files"].items())
+            or validate(city_path) != original):
+        raise ValueError("Inherited fixture package changed during assembly.")
     return report
 
 
@@ -341,8 +409,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", type=Path, default=ROOT / "config/lamp_props.json")
     parser.add_argument("--allow-inferred-props", action="store_true", required=True)
+    parser.add_argument("--extend-existing", action="store_true",
+                        help="Continue qualified street slots only; preserve inherited fixture bytes/records.")
     args = parser.parse_args()
-    report = build(args.city, args.output, args.profile)
+    report = build(args.city, args.output, args.profile, extend_existing=args.extend_existing)
     print("Unlit fixtures:", report["street_count"], "street,", report["wall_count"], "wall;", len(report["skipped"]), "review/skipped.")
 
 

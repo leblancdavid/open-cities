@@ -51,6 +51,15 @@ explicit limits and local support fingerprints. Verification/promotion requires
 the native `fixture_support` gate for packages with fixture reports; it checks
 imported bases/paving and unlit visual-only ownership. This does not enable
 automatic sidewalks, arbitrary slope placement or migration of reviewed props.
+
+`--extend-street-props` is a separate explicit continuation mode for new
+qualified-state reports. It validates/preserves inherited slots, assets,
+attachments and supports, then adds safe street slots within cumulative budgets.
+It skips the unrelated finish pipeline and cannot be combined with initial
+street props, urban surfaces or tree migration. Both `fixture_support` and
+native `fixture_preservation` evidence are required before promotion.
+See [LAMP_PROPS.md](LAMP_PROPS.md#explicit-street-slot-continuation) for limits;
+legacy fixture and general street-replacement expansion migration remain blocked.
 Other prop families, changed fixture recipes, new source associations and
 unsupported terrain adapters remain follow-up work. Not every missing cell can
 be automatically filled.

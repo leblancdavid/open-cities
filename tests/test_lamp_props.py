@@ -107,6 +107,16 @@ class LampPropsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             paving.height([100, 100])
 
+    def test_tunnels_nonzero_layers_and_duplicate_source_ids_are_not_placed(self):
+        for tags in (dict(tunnel="yes"), dict(bridge="yes"), dict(layer="1")):
+            data, paving = street_fixture()
+            data["roads"][0]["properties"] = tags
+            self.assertEqual(street_placements(data, paving, Polygon(), [], policy())[0], [])
+        data, paving = street_fixture()
+        data["roads"].append(copy.deepcopy(data["roads"][0]))
+        with self.assertRaisesRegex(ValueError, "unique stable"):
+            street_placements(data, paving, Polygon(), [], policy())
+
     def test_interior_base_overlap_blocks_only_affected_slot_without_moving_other_anchors(self):
         from tests.test_placement_surfaces import rectangle
         data, paving = street_fixture()

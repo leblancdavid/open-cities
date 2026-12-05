@@ -19,6 +19,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/map_reviewed_preservation.py", "tools/city_elevation.py",
                   "tools/map_finish_preservation.py", "tools/city_pipeline.py", "tools/surface_policy.py",
                   "tools/city_finish.py", "tools/city_lamp_props.py", "tools/placement_surfaces.py",
+                  "tools/fixture_continuation.py",
                   "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json")
 

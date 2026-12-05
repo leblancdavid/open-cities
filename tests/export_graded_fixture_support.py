@@ -12,7 +12,7 @@ from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.scenery_materials import audit
 
 
-def make_source(source, output):
+def make_source(source, output, support_end_x=None):
     manifest = copy_package(source, output)
     city = validate(manifest)
     data = read_json(asset_path(manifest, city["map"]))
@@ -32,6 +32,8 @@ def make_source(source, output):
     road = next(row for row in data["roads"] if "east_west" in row["source_feature_id"])
     points = np.asarray(road["centerline"])
     x0, x1 = points[:, 0].min(), points[:, 0].max()
+    if support_end_x is not None:
+        x1 = min(x1, support_end_x)
     z = points[0, 2]
     for side in (-1, 1):
         near, far = sorted((z+side*3.5, z+side*8))
@@ -54,6 +56,47 @@ def make_source(source, output):
     coverage = audit(manifest, inherited_scenes=set(city["files"])-{"graded_paving/paving.gltf"})
     write_json(folder / "scenery_finish.json", coverage)
     city["scenery_finish"] = "graded_paving/scenery_finish.json"
+    city["files"][city["scenery_finish"]] = digest(folder / "scenery_finish.json")
+    write_json(manifest, city)
+    validate(manifest)
+    return manifest
+
+
+def extend_paving(source, output, start_x=0, end_x=None):
+    """Synthetic upstream additive paving, separate from fixture generation."""
+    manifest = copy_package(source, output)
+    city = validate(manifest)
+    data = read_json(asset_path(manifest, city["map"]))
+    road = next(row for row in data["roads"] if "east_west" in row["source_feature_id"])
+    points = np.asarray(road["centerline"])
+    x1 = float(points[:, 0].max()) if end_x is None else end_x
+    z = float(points[0, 2])
+    geometry = []
+    for side in (-1, 1):
+        near, far = sorted((z+side*3.5, z+side*8))
+        def p(x, zz):
+            return [x, .8+.002*x+.001*zz, zz]
+        for face in ([p(start_x, near), p(x1, far), p(x1, near)],
+                     [p(start_x, near), p(start_x, far), p(x1, far)]):
+            geometry.append(("sidewalk_"+str(len(geometry)), face, [.58, .6, .62], True))
+    prefix = "paving_continuation/"+digest(source)[:16]
+    folder = output / prefix
+    folder.mkdir(parents=True)
+    export_gltf(geometry, folder / "paving.gltf", batch_prefixes={"sidewalk_": "sidewalk"})
+    (folder / "ATTRIBUTION.md").write_text(
+        "Synthetic additive authored paving patch. No real acquisition, collision, access or engineering approval.\n",
+        encoding="utf-8")
+    city.setdefault("visual_layers", []).append(dict(scene=prefix+"/paving.gltf",
+        attribution=prefix+"/ATTRIBUTION.md", translation=[0, 0, 0],
+        kind="authored_sidewalk_support", reviewed=True,
+        note="Synthetic authored support contract, not surveyed paving or real-city review."))
+    for path in folder.iterdir():
+        city["files"][path.relative_to(output).as_posix()] = digest(path)
+    write_json(manifest, city)
+    inherited = set(validate(source)["files"])
+    coverage = audit(manifest, inherited_scenes=inherited, preserve_inherited=True)
+    write_json(folder / "scenery_finish.json", coverage)
+    city["scenery_finish"] = prefix+"/scenery_finish.json"
     city["files"][city["scenery_finish"]] = digest(folder / "scenery_finish.json")
     write_json(manifest, city)
     validate(manifest)
