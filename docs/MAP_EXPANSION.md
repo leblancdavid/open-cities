@@ -237,9 +237,11 @@ the completed candidate to a fresh destination without acquisition or rebuilding
 No automatic `--replan` is used by this job; framework changes require a new job
 revision. The lower-level cache assembler still offers explicit replanning.
 
-Native verification, fixed-camera review and selection are **not** job stages
-yet. `candidate_ready` is not visual approval, reconstruction completeness or
-permission to replace the selected map. Nothing runs inside gameplay.
+Native verification is available through the explicit
+[`verify --job` gate](MAP_NATIVE_VALIDATION.md), not a mandatory generation stage.
+Fixed-camera review and selection remain separate. `candidate_ready` is not
+visual approval, reconstruction completeness or permission to replace the
+selected map. Nothing runs inside gameplay.
 
 For a mocked-provider end-to-end fixture (fresh output suffix required):
 

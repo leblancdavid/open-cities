@@ -1,6 +1,17 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "isolated_native_smoke_v1": {
+      "owner": "tools/map_native_validation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Explicit Godot executable; isolated project import, integration, bounded drive and captures.",
+        "Drive tests one clear straight 40m mapped span, both directions; no whole-map or seam coverage.",
+        "No suitable span requires review rather than a passing drive receipt.",
+        "Receipts bind package, parent, runtime, engine and artifacts; visual approval remains separate."
+      ]
+    },
     "parent_preservation_preflight_v1": {
       "owner": "tools/map_expansion.py",
       "status": "available_preflight_only",

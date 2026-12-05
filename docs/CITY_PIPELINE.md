@@ -26,6 +26,12 @@ parked-car visuals when mapped parking and safe stalls exist. Without it, that
 adapter reports the missing requirement. No runtime generation/network is added.
 The build never changes `city.local.json`.
 
+For a selected-map plan/build/verify/review/promote loop, see
+[MAP_ITERATION.md](MAP_ITERATION.md) and `tools.city_iterate`. It fingerprints
+framework changes, refreshes coverage and refuses stale candidate promotion.
+Imagery review, reconstruction evidence and texture rights stay separate gates;
+no imagery download or photo reconstruction is implied.
+
 Every new pipeline build also publishes `detail_coverage` in its manifest:
 a hashed JSON inventory and adjacent `map.svg` with a north-up, 50 m grid.
 `detailed` means a recorded visual override or prop exists, **not complete**;
@@ -57,6 +63,9 @@ Configuration:
 * `config/lowrise_profiles.json`: shared low-rise palettes; variants can select
   a palette without editing a city or adding a new generator.
 * `config/prop_kits.json`: shared prop owners and placement/runtime contracts.
+* `config/urban_surfaces.json`: optional urban-context mineral aprons around
+  large buildings, supported on ground triangles with greenery/prop exclusions.
+  The `urban_surfaces` stage is disabled by default; opt in explicitly.
 * `config/surface_material_policy.json`: inferred template finishes; the default
   `surface_materials` stage textures new shared templates only. A profile-local
   `surface_material_policy` object can select a different art direction.
@@ -219,6 +228,13 @@ shared furniture kit on supported flat sidewalks. Its envelopes include bicycle
 space; authored door approaches, walking strips and inherited props are reserved.
 Enable it explicitly for an inferred scenery candidate, not as evidence of a
 mapped cycling facility. Custom profiles must include the explicit stage switch.
+
+Unlit street/wall fixtures also have an explicit additive adapter,
+`tools.city_lamp_props`, extending the shared furniture/building-life kits.
+It uses independent regular streetlight slots, actual graded sidewalk support
+and verified low-rise wall/opening catalogs; inherited fixtures remain untouched.
+Automatic pipeline application and other facade families remain review-required.
+See [LAMP_PROPS.md](LAMP_PROPS.md) for variants, clearances, limits and review tests.
 
 Existing source hashes, overrides and source visual layers are protected.
 Legacy attribution-appending adapters are isolated by archiving cumulative

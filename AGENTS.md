@@ -76,6 +76,13 @@ changes. Reno is a private test input, **not** the framework's architecture.
   verified against the selected package without rebuilding it.
 * Recheck the local selection before switching it. If another task has changed
   it, incorporate that newer package rather than overwriting its progress.
+* Use `tools.city_iterate` for the selected-map plan/build/verify/review/promote
+  loop where supported; see `docs/MAP_ITERATION.md`. Refresh `detail_coverage`
+  after new geometry/placements, record framework content changes, and keep
+  imagery review, reconstruction/texture permissions and native visual approval
+  separate. Shared-code changes do not authorize replacing reviewed assets.
+  New adapters must either join this offline loop or report their integration
+  limit explicitly. Never promote with a stale verification receipt.
 * If application is unsafe, unsupported or blocked, retain the current selection
   and explicitly explain what is not applied and why. Never imply that an
   unselected candidate is visible in the running map.

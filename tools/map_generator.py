@@ -346,7 +346,7 @@ def copy_package(manifest, output, receipt=None):
     if (output.exists() or output == manifest.parent or
             output.is_relative_to(manifest.parent) or manifest.parent.is_relative_to(output)):
         raise ValueError("Package destination must be new and separate from its source.")
-    allowed = {".json", ".geojson", ".gltf", ".md", ".png", ".svg"}
+    allowed = {".json", ".geojson", ".gltf", ".md", ".txt", ".png", ".svg"}
     for relative in city["files"]:
         path = asset_path(manifest, relative)
         if path.suffix.lower() not in allowed:
@@ -461,6 +461,18 @@ def main():
     handoff = commands.add_parser("export")
     handoff.add_argument("--job", type=Path, required=True)
     handoff.add_argument("--output", type=Path, required=True)
+    native = commands.add_parser("verify")
+    target = native.add_mutually_exclusive_group(required=True)
+    target.add_argument("--job", type=Path)
+    target.add_argument("--package", type=Path)
+    native.add_argument("--parent", type=Path)
+    native.add_argument("--godot", type=Path, required=True)
+    native.add_argument("--output", type=Path, required=True)
+    freshness = commands.add_parser("check-verification")
+    freshness.add_argument("--package", type=Path, required=True)
+    freshness.add_argument("--parent", type=Path)
+    freshness.add_argument("--godot", type=Path, required=True)
+    freshness.add_argument("--receipt", type=Path, required=True)
     transfer = commands.add_parser("install")
     transfer.add_argument("--package", type=Path, required=True)
     transfer.add_argument("--output", type=Path, required=True)
@@ -513,6 +525,24 @@ def main():
             print("Installed without changing selection:", install(args.package, args.output, args.game_root))
         elif args.command == "export":
             print("Exported without rebuilding or changing selection:", export(args.job, args.output))
+        elif args.command == "verify":
+            from tools.map_native_validation import verify, job_candidate
+            if args.job:
+                if args.parent:
+                    raise ValueError("Job verification resolves its own frozen parent; omit --parent.")
+                if (args.output.resolve().is_relative_to(args.job.resolve()) or
+                        args.job.resolve().is_relative_to(args.output.resolve())):
+                    raise ValueError("Native verification output must stay separate from the immutable job.")
+                with exclusive(args.job):
+                    package, parent = job_candidate(args.job)
+                    verify(package, args.godot, args.output, parent)
+            else:
+                verify(args.package, args.godot, args.output, args.parent)
+            print("Native smoke gates passed; inspect captures. No visual approval or selection:", args.output)
+        elif args.command == "check-verification":
+            from tools.map_native_validation import check
+            check(args.package, args.godot, args.receipt, args.parent)
+            print("Native receipt is current; visual review and selection remain separate.")
         elif args.command == "status":
             with exclusive(args.job):
                 if (args.job / "expansion-job.json").exists():

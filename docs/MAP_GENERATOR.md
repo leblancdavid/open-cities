@@ -29,10 +29,14 @@ desktop application**. The game does not invoke it.
 * Resumable `expand` jobs coordinate capture, cache export and limited assembly;
   `resume`, `status` and `export` support the same job directory.
 * `export --job ... --output ...` performs handoff only, without stage execution.
+* Explicit [isolated native smoke verification](MAP_NATIVE_VALIDATION.md) for
+  completed jobs/exported packages: import, integration, bounded drive, captures
+  and stale-receipt detection. No automatic selection or visual approval.
 
 **Not implemented:** location picker, AI/imagery,
-terrain-aware detailing, props/density generation, finished-map expansion migration, automatic native
-quality gates or promotion. No paid inference or rights approvals occur here.
+terrain-aware detailing, props/density generation, finished-map expansion migration,
+mandatory native gates during generation/export, or promotion.
+No paid inference or rights approvals occur here.
 
 ## Try the network-free synthetic handoff
 

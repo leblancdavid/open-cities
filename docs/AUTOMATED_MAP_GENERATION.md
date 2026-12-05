@@ -355,8 +355,11 @@ defines the initial contract; parent-aware acquisition now captures a source cac
 using a frozen parent and inherited terrain. A limited additive at-grade
 blockout assembler now publishes a larger candidate while retaining inherited
 assets, collision and support. Finished-map migration remains unsupported.
-The expansion stages also have a resumable job coordinator. Next, integrate
-generic native gates. Inventory each
+The expansion stages also have a resumable job coordinator. Explicit
+[isolated native smoke gates](MAP_NATIVE_VALIDATION.md) now connect import,
+integration, bounded straight-road driving and frozen captures to job/package
+verification. Mandatory gate policy and broader route/seam coverage remain next.
+Inventory each
 DEM-deferred adapter's support requirements; phase 2 remains the main blocker
 to the requested detailed unattended experience.
 
@@ -364,6 +367,6 @@ Implementation tracking: `tools.map_generator` now wraps cached-source blockout
 generation and opt-in bounded OSM/DEM acquisition, source locks, resume, Python
 validation and export/install. Its synthetic fixtures exercise the handoff
 without selecting it. Expansion preflight and parent-aware source capture are
-available; generic native gates,
+available; mandatory native gate policy, full-map driving,
 finished-map expansion migration and detailed generation
 remain future work; phase 1 is not complete.

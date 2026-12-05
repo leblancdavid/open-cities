@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "version": 1,
+  "context": "urban",
+  "minimum_building_area_m2": 400,
+  "minimum_building_height_m": 8,
+  "apron_width_m": 8,
+  "building_gap_m": 0.08,
+  "maximum_slope": 0.25,
+  "surface_offset_m": 0.018,
+  "maximum_buildings": 128,
+  "triangle_budget": 60000,
+  "basis": "Explicit urban art-direction inference. Not a mapped walkway, public access, driveway or engineering claim."
+}

@@ -7,6 +7,8 @@
   "version": 1,
   "description": "Shared semantic material-role contracts. No color/name-of-place guessing. Unrecognized roles produce review records. Text is deliberately clean.",
   "roles": {
+    "Urban_concrete": "concrete_cast",
+    "Fixture_metal": "metal_painted", "Fixture_lamp": "lamp_prismatic",
     "Riverfront_bark": "bark_ridged",
     "Foundation_concrete": "concrete_cast", "elevation_ground": "soil_dry",
     "Furniture_metal": "metal_painted", "Furniture_wood": "wood_weathered", "Furniture_soil": "soil_dry", "Furniture_lamp_glass": "lamp_prismatic", "Furniture_stone": "concrete_cast", "Furniture_foliage": "foliage_leaf",

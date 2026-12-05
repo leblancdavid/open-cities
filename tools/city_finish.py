@@ -93,7 +93,8 @@ def existing_prop_footprints(manifest_path, manifest):
               (manifest.get("riverfront"), "clusters"), (manifest.get("riverfront"), "benches"),
               (manifest.get("occupancy"), "vehicles"), (manifest.get("occupancy"), "trees"),
               (manifest.get("street_life"), "details"), (manifest.get("street_life"), "displays"),
-              (manifest.get("furniture_extension"), "instances_data")]
+              (manifest.get("furniture_extension"), "instances_data"),
+              (manifest.get("lamp_props"), "placements")]
     shapes = []
     for relative, key in paths:
         if relative and relative in manifest["files"]:

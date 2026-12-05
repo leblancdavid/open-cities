@@ -10,6 +10,7 @@
     "surface_materials": true,
     "scenery_materials": true,
     "ground_finish": true,
+    "urban_surfaces": false,
     "vegetation": true,
     "mapped_scenery": true,
     "occupancy": true,

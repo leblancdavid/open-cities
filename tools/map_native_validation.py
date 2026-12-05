@@ -1,0 +1,224 @@
+"""Isolated native gates for generator packages; never approve or select a map."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+from tools.city_package import asset_path, digest, validate
+from tools.map_generator import atomic_json, copy_package, signature
+from tools.reconstruct import ROOT, read_json
+
+SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
+           "godot_city_elevation_capture.gd", "godot_generator_drive.gd")
+VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_generator.py",
+                  "tools/city_package.py", "config/map_generator.json")
+
+
+def verifier_state(root):
+    return signature({p: digest(root / p) for p in VERIFIER_FILES})
+
+
+def runtime_files(root):
+    paths = [root / "project.godot"]
+    paths += [root / "config" / name for name in ("surface_materials.json", "scenery_materials.json")]
+    paths += [root / "tests" / name for name in SCRIPTS]
+    paths += [p for folder in ("game", "assets") for p in (root / folder).rglob("*")
+              if p.is_file() and p.suffix not in (".import", ".uid")]
+    if any(p.is_symlink() for p in paths):
+        raise ValueError("Native runtime snapshot cannot contain symlinks.")
+    if len(paths) > 10000 or sum(p.stat().st_size for p in paths) > 512*1024*1024:
+        raise ValueError("Native runtime snapshot exceeds its file/byte budget.")
+    return {p.relative_to(root).as_posix(): digest(p) for p in sorted(paths)}
+
+
+def preservation(parent, candidate):
+    old, city = validate(parent), validate(candidate)
+    if any(city["files"].get(key) != value for key, value in old["files"].items()):
+        raise ValueError("Expansion candidate changed inherited assets.")
+    report = read_json(asset_path(candidate, city["expansion"]))
+    if report.get("parent_manifest_sha256") != digest(parent):
+        raise ValueError("Expansion parent lineage does not match.")
+    before, after = [read_json(asset_path(path, data["map"])) for path, data in ((parent, old), (candidate, city))]
+    for key in ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces"):
+        if after.get(key, [])[:len(before.get(key, []))] != before.get(key, []):
+            raise ValueError("Inherited map/collision prefix changed: "+key)
+    for key in ("spawn", "spawn_yaw", "georeference", "config"):
+        if before[key] != after[key]:
+            raise ValueError("Inherited map frame changed: "+key)
+    a, b = [read_json(asset_path(path, data["scene"])) for path, data in ((parent, old), (candidate, city))]
+    for key in ("nodes", "meshes", "materials", "accessors", "bufferViews", "buffers"):
+        if b.get(key, [])[:len(a.get(key, []))] != a.get(key, []):
+            raise ValueError("Inherited glTF prefix changed: "+key)
+
+
+def camera_plan(data):
+    center, size = data["ground"]["center"], data["ground"]["size"]
+    extent = max(size[0], size[2], 40)
+    return [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
+                 target=center, fov=65),
+            dict(name="spawn", position=[data["spawn"][0]+15, data["spawn"][1]+12, data["spawn"][2]+18],
+                 target=data["spawn"], fov=65)]
+
+
+def verify(candidate, godot, output, parent=None, root=ROOT):
+    candidate, godot, output, root = map(lambda p: Path(p).resolve(), (candidate, godot, output, root))
+    parent = Path(parent).resolve() if parent else None
+    city = validate(candidate)
+    policy = read_json(root / "config/map_generator.json")["capabilities"]["isolated_native_smoke_v1"]
+    if policy["status"] != "available_with_review_limits" or policy["automatic_selection"] is not False:
+        raise ValueError("Native validation requires its review-limited capability.")
+    if city.get("expansion") and parent is None:
+        raise ValueError("Expansion verification requires its exact --parent package.")
+    if parent:
+        preservation(parent, candidate)
+    if (output.exists() or any(output.is_relative_to(p.parent) or p.parent.is_relative_to(output)
+                               for p in (candidate, parent) if p)):
+        raise ValueError("Native verification output must be new and separate from its packages.")
+    if output.is_relative_to(root) and not output.is_relative_to(root / "work"):
+        raise ValueError("In-project native verification belongs under ignored work/.")
+    for manifest in (candidate, parent):
+        if manifest:
+            package = validate(manifest)
+            if (len(package["files"]) > 8192 or manifest.stat().st_size + sum(
+                    asset_path(manifest, p).stat().st_size for p in package["files"]) > 2*1024**3):
+                raise ValueError("Native package snapshot exceeds its file/byte budget.")
+    if not godot.is_file():
+        raise ValueError("Pass an explicit native Godot executable.")
+    runtime = runtime_files(root)
+    identity = dict(candidate_sha256=digest(candidate), candidate_files_sha256=signature(city["files"]),
+                    parent_sha256=digest(parent) if parent else None,
+                    runtime_sha256=signature(runtime), godot_sha256=digest(godot),
+                    verifier_sha256=verifier_state(root))
+    output.mkdir(parents=True)
+    checks = []
+    receipt = dict(schema_version=1, kind="MAP_GENERATOR_NATIVE_VERIFICATION", **identity,
+                   passed=False, status="running", checks=checks, visual_review="pending",
+                   selection_changed=False, runtime_files=runtime,
+                   limitation="Bounded smoke gates, not whole-map driving, reconstruction or rights approval.")
+    project = output / "project"
+    project.mkdir()
+
+    def run(label, args):
+        log = output / (label+".log")
+        try:
+            with log.open("w", encoding="utf-8") as stream:
+                result = subprocess.run([str(godot), "--path", str(project), *args], cwd=project,
+                                        stdout=stream, stderr=subprocess.STDOUT, timeout=240)
+            text = log.read_text(encoding="utf-8", errors="replace")
+            passed = result.returncode == 0 and not any(token in text for token in ("SCRIPT ERROR", "ERROR:", "FAIL "))
+            checks.append(dict(check=label, passed=passed, log=log.name, exit_code=result.returncode))
+            if not passed:
+                raise ValueError("Native gate failed: "+label+"; inspect "+str(log))
+            return text
+        except subprocess.TimeoutExpired:
+            checks.append(dict(check=label, passed=False, log=log.name, reason="timeout"))
+            raise ValueError("Native gate timed out: "+label) from None
+
+    try:
+        for relative in runtime:
+            target = project / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(root / relative, target)
+        if any(digest(project / p) != expected for p, expected in runtime.items()):
+            raise ValueError("Runtime changed during native snapshot.")
+        copy_package(candidate, project / "cities/candidate")
+        if parent:
+            copy_package(parent, project / "cities/parent")
+        uri = "res://cities/candidate/city.json"
+        # A cold project resolves its custom theme before font imports exist.
+        # Bootstrap only that setting, then restore and test the exact project.
+        project_config = (project / "project.godot").read_bytes()
+        bootstrap = project_config.decode("utf-8")
+        (project / "project.godot").write_text(
+            "\n".join(line for line in bootstrap.splitlines() if not line.startswith("theme/custom="))+"\n",
+            encoding="utf-8")
+        try:
+            run("bootstrap_import", ["--headless", "--editor", "--import", "--quit"])
+        finally:
+            (project / "project.godot").write_bytes(project_config)
+        run("import", ["--headless", "--editor", "--import", "--quit"])
+        text = run("integration", ["--headless", "--fixed-fps", "60", "--script",
+                    "res://tests/godot_building_integration_smoke.gd", "--", "--city="+uri])
+        reports = [json.loads(line) for line in text.splitlines() if line.startswith('{"') and
+                   '"kind":"CITY_PACKAGE_INTEGRATION"' in line.replace(" ", "")]
+        if len(reports) != 1 or reports[0].get("passed") is not True:
+            raise ValueError("Missing or failed native integration report.")
+        receipt["integration"] = reports[0]
+        run("drive", ["--headless", "--fixed-fps", "60", "--script", "res://tests/godot_generator_drive.gd",
+                      "--", uri, str(output / "drive.json")])
+        drive = read_json(output / "drive.json")
+        receipt["drive"] = drive
+        if drive.get("kind") != "MAP_GENERATOR_NATIVE_DRIVE" or drive.get("passed") is not True:
+            receipt["status"] = "review_required" if drive.get("status") == "review_required" else "failed"
+            raise ValueError("Native drive needs review or failed; inspect drive.json.")
+        views = camera_plan(read_json(asset_path(candidate, city["map"])))
+        atomic_json(output / "views.json", views)
+        for label, package in ([("baseline", "parent")] if parent else []) + [("candidate", "candidate")]:
+            run(label, ["--rendering-method", "gl_compatibility", "--resolution", "1000x750", "--script",
+                        "res://tests/godot_city_elevation_capture.gd", "--", "res://cities/"+package+"/city.json",
+                        str(output / "views.json"), str(output / label)])
+            for view in views:
+                from PIL import Image
+                with Image.open(output / label / (view["name"]+".png")) as image:
+                    if image.format != "PNG" or min(image.size) < 64:
+                        raise ValueError("Missing/invalid native capture.")
+                    image.verify()
+        if (digest(candidate) != identity["candidate_sha256"] or validate(candidate) != city or
+                runtime_files(root) != runtime or digest(godot) != identity["godot_sha256"] or
+                verifier_state(root) != identity["verifier_sha256"] or
+                (parent and digest(parent) != identity["parent_sha256"])):
+            raise ValueError("Package/runtime/engine changed during verification.")
+        if parent:
+            preservation(parent, candidate)
+        receipt.update(passed=True, status="passed")
+    except (Exception, KeyboardInterrupt) as error:
+        receipt["error"] = type(error).__name__+": "+str(error)
+        if receipt["status"] == "running":
+            receipt["status"] = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
+        raise
+    finally:
+        receipt["artifacts"] = {p.relative_to(output).as_posix(): digest(p) for p in sorted(output.rglob("*"))
+                                if p.is_file() and p.name != "verification.json" and
+                                not p.is_relative_to(project)}
+        atomic_json(output / "verification.json", receipt)
+    return receipt
+
+
+def check(candidate, godot, receipt_path, parent=None, root=ROOT):
+    """Unsigned freshness check, not visual approval or permission to promote."""
+    candidate, godot, receipt_path, root = map(Path, (candidate, godot, receipt_path, root))
+    city = validate(candidate)
+    receipt = read_json(receipt_path)
+    required = {"bootstrap_import", "import", "integration", "drive", "candidate"} | ({"baseline"} if parent else set())
+    if (receipt.get("kind") != "MAP_GENERATOR_NATIVE_VERIFICATION" or receipt.get("passed") is not True or
+            receipt.get("candidate_sha256") != digest(candidate) or
+            receipt.get("candidate_files_sha256") != signature(city["files"]) or
+            receipt.get("parent_sha256") != (digest(parent) if parent else None) or
+            receipt.get("runtime_sha256") != signature(runtime_files(root)) or
+            receipt.get("godot_sha256") != digest(godot) or not receipt.get("artifacts") or
+            receipt.get("verifier_sha256") != verifier_state(root) or
+            not required <= {c["check"] for c in receipt.get("checks", []) if c.get("passed") is True} or
+            any(c.get("passed") is not True for c in receipt.get("checks", []))):
+        raise ValueError("Missing, stale or failed native verification.")
+    if city.get("expansion") and parent is None:
+        raise ValueError("Expansion verification requires its exact parent.")
+    if parent:
+        preservation(Path(parent), candidate)
+    for relative, expected in receipt["artifacts"].items():
+        if digest(asset_path(receipt_path, relative)) != expected:
+            raise ValueError("Native verification artifact changed: "+relative)
+    return receipt
+
+
+def job_candidate(job):
+    from tools import map_generator as generator
+    job = Path(job).resolve()
+    if (job / "expansion-job.json").exists():
+        from tools.map_expansion_job import load, checkpoint
+        state = load(job)
+        if state["status"] != "candidate_ready":
+            raise ValueError("Expansion candidate is not ready.")
+        return checkpoint(job, state["stages"]["assemble"]) / "city.json", job / "capture/parent/city.json"
+    state, _ = generator.load_job(job)
+    generator.stage_folder(job, state, "validate")
+    return generator.stage_folder(job, state, "package") / "city.json", None

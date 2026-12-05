@@ -126,6 +126,8 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
             row["reason"] = "Previous reviewed override is absent; reattach it through the package adapter before generation."
         elif any(name.startswith(re.sub(r"[^A-Za-z0-9_]", "_", b["id"])+"_inferred_") for name in claimed):
             row.update(status="preserved", reason="Source render nodes are already claimed.")
+        elif catalog["archetypes"][archetype]["status"] == "preserve":
+            row.update(status="preserved", reason="Source-only/open-roof geometry intentionally retained, not a missing enclosed template.")
         elif data.get("terrain", {}).get("status") == "applied":
             row["reason"] = "Elevation-aware foundation/template adapter requires review; source grounded blockout retained."
         else:
@@ -393,6 +395,9 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         if cfg["stages"]["bicycle_racks"] and not validate(current).get("furniture_extension"):
             from tools.city_finish import extend_furniture
             stage("bicycle_racks", extend_furniture)
+        if cfg["stages"]["urban_surfaces"]:
+            from tools.city_urban_surfaces import build as urban_surfaces
+            stage("urban_surfaces", urban_surfaces)
         if cfg["stages"]["water"] and data.get("water") and validate(current).get("presentation"):
             presentation = read_json(asset_path(current, validate(current)["presentation"]))
             if not presentation.get("landscape"):
@@ -519,6 +524,9 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         city["name"] = original["name"].split(" / ")[0]+" / automatic template finish"
         city["credits"] = city.get("credits", "")+"\nOriginal generic inferred templates; see pipeline choices and review queue."
         write_json(current, city)
+        from tools.city_coverage import publish as publish_coverage
+        coverage_folder = f"pipeline/{run_id}/detail_coverage"
+        publish_coverage(current, coverage_folder)
         protect_original(city_path, current, "final")
         validate(current)
         # Copy only a validated final package; optional failed stages are never published.

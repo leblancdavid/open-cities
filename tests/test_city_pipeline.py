@@ -251,6 +251,10 @@ class CityPipelineTests(unittest.TestCase):
             self.assertIn("scenery", city)
             self.assertIn("vegetation", city)
             self.assertIn("street_life", city)
+            coverage = read_json(output / city["detail_coverage"])
+            self.assertEqual(coverage["kind"], "CITY_SPATIAL_DETAIL_COVERAGE")
+            self.assertFalse(coverage["collision_changed"])
+            self.assertTrue((output / city["detail_coverage"]).with_name("map.svg").is_file())
             stages = {s["stage"]: s for s in report["stages"]}
             self.assertEqual(stages["mapped_controls_and_entrance_connections"]["status"], "review_required")
             self.assertEqual(stages["occupancy"]["status"], "review_required")

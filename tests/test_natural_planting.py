@@ -202,8 +202,11 @@ class NaturalPlantingTests(unittest.TestCase):
             self.assertTrue(before_scenes & after_scenes)
             with self.assertRaises(ValueError):
                 bulk_build(folder/"canopy/city.json", folder/"canopy_repeat", canopy=True)
-            double_folder = folder/"double"
-            bulk_build(folder/"canopy/city.json", double_folder, scale_trees=True)
+            from tools.city_iterate import build as iterate_build, reviewed_tree_layer_migration
+            from tools.city_package import select
+            select(folder/"canopy/city.json", folder)
+            iterate_build(folder/"cities/double", root=folder, tree_scale=True)
+            double_folder = folder/"cities/double"
             double_city = validate(double_folder/"city.json")
             scaled = read_json(double_folder/double_city["natural_tree_scale"])
             double_planting = read_json(double_folder/double_city["natural_planting"])
@@ -223,6 +226,15 @@ class NaturalPlantingTests(unittest.TestCase):
             for item in scaled["objects"]:
                 if item.get("canopy_doubled"):
                     self.assertTrue(min(item["measured_width_factors"]) >= 2)
+            self.assertIn("detail_coverage", double_city)
+            coverage = read_json(double_folder/double_city["detail_coverage"])
+            self.assertEqual(coverage["report_sources"][double_city["natural_planting"]],
+                             digest(double_folder/double_city["natural_planting"]))
+            run = read_json(double_folder/double_city["iteration"])
+            self.assertTrue(reviewed_tree_layer_migration(double_folder/"city.json", double_city, canopy_city, run))
+            tampered = copy.deepcopy(double_city)
+            tampered["visual_layers"][0]["translation"] = [999, 0, 0]
+            self.assertFalse(reviewed_tree_layer_migration(double_folder/"city.json", tampered, canopy_city, run))
             with self.assertRaises(ValueError):
                 bulk_build(double_folder/"city.json", folder/"double_repeat", scale_trees=True)
             refined = bulk_build(double_folder/"city.json", folder/"structure", structure_trees=True)

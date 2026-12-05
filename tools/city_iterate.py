@@ -1,0 +1,324 @@
+"""Selected-map iteration: offline build, native verification, explicit reviewed promotion."""
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+import tempfile
+
+from tools.city_package import asset_path, digest, select, selected_manifest, validate
+from tools.reconstruct import ROOT, read_json, write_json
+
+
+def framework_state(root=ROOT):
+    """Content signatures, not mtimes. No local paths, credentials or city identities."""
+    files = {}
+    for folder in ("tools", "config", "game"):
+        for path in sorted((root / folder).rglob("*")):
+            if path.is_file() and path.suffix in (".py", ".gd", ".gdshader", ".gdshaderinc", ".json", ".tscn"):
+                files[path.relative_to(root).as_posix()] = digest(path)
+    return hashlib.sha256(str(sorted(files.items())).encode()).hexdigest(), files
+
+
+def runtime_state(root=ROOT):
+    """Offline generator edits cannot alter a built package; live render inputs can."""
+    paths = [p for folder in ("game", "assets/materials")
+             for p in (root / folder).rglob("*") if p.is_file()]
+    paths += [root / "config" / name for name in ("surface_materials.json", "scenery_materials.json")
+              if (root / "config" / name).is_file()]
+    if (root / "project.godot").is_file():
+        paths.append(root / "project.godot")
+    files = sorted((p.relative_to(root).as_posix(), digest(p)) for p in paths if p.suffix != ".uid")
+    return hashlib.sha256(str(files).encode()).hexdigest()
+
+
+def plan(city_path, root=ROOT):
+    from tools.city_coverage import inventory, spatial_report
+    city = validate(city_path)
+    data = read_json(asset_path(city_path, city["map"]))
+    records, _ = inventory(city_path, city, data)
+    coverage = spatial_report(data, records)
+    signature, files = framework_state(root)
+    previous = read_json(asset_path(city_path, city["iteration"])) if city.get("iteration") else {}
+    old = previous.get("framework_files", {})
+    changed = sorted(k for k in set(files) | set(old) if files.get(k) != old.get(k)) if old else []
+    queue = [dict(feature_id=r["id"], status="geometry_review_required", reason=r["reason"],
+                  imagery="not_visually_reviewed", texture="not_approved_from_imagery")
+             for r in records if r["status"] == "blockout"]
+    result = dict(schema_version=1, kind="CITY_ITERATION_PLAN", source_city_sha256=digest(city_path),
+        source_map_sha256=digest(asset_path(city_path, city["map"])), framework_sha256=signature,
+        framework_files=files, changed_framework_files=changed, initial_framework_inventory=not bool(old),
+        coverage=coverage["counts"], review_queue=queue, network_used=False,
+        policy="Framework changes trigger review, not replacement of reviewed assets. "
+               "No imagery download, rights approval or reconstruction inference occurs here.")
+    # Query planning is offline; metadata coverage and actual facade review remain separate.
+    ids = [r["feature_id"] for r in queue]
+    if ids and data.get("georeference"):
+        from tools.mapillary_discover import make_plan
+        targets = dict(georeference=data["georeference"], buildings=[
+            dict(building_id=b["id"], source_feature_id=b.get("source_feature_id", b["id"]))
+            for b in data["buildings"] if b["id"] in ids])
+        try:
+            result["imagery_query_plan"] = make_plan(targets, data, read_json(root / "config/mapillary.json"), ids)
+        except ValueError as error:
+            result["imagery_query_review"] = str(error)
+    return result
+
+
+def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
+          tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False):
+    from tools.city_pipeline import build as pipeline, profile
+    source = selected_manifest(root)
+    source_hash = digest(source)
+    original = validate(source)
+    recipe = plan(source, root)
+    output = Path(output)
+    if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
+        raise ValueError("Iteration output must be a new package under cities/.")
+    tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
+    if sum(map(bool, (tree_scale, tree_structure, tip_foliage, resize_crowns, tree_anatomy, street_height))) > 1:
+        raise ValueError("Choose one explicit tree migration")
+    if tree_migration and (urban or street_props):
+        raise ValueError("Run the explicit tree migration separately from unrelated surface/fixture additions.")
+    if tree_migration:
+        from tools.natural_bulk import build as migrate_trees
+        from tools.city_coverage import publish
+        tree_report = migrate_trees(source, output, scale_trees=tree_scale, structure_trees=tree_structure,
+                                    tip_foliage=tip_foliage, resize_crowns=resize_crowns, anatomy_trees=tree_anatomy,
+                                    street_height=street_height)
+        publish(output/"city.json", "coverage/tree_"+source_hash[:16])
+        inherited = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
+        report = dict(review_required=bool(tree_report["review"] or inherited.get("review_required")))
+    else:
+        report = None
+    with tempfile.TemporaryDirectory(prefix="open_corners_iteration_") as temp:
+        temporary = Path(temp)
+        current = source
+        if street_props and not original.get("lamp_props"):
+            from tools.city_lamp_props import build as fixtures
+            fixtures(source, temporary / "fixtures")
+            current = temporary / "fixtures/city.json"
+        cfg = profile()
+        cfg["stages"]["urban_surfaces"] = urban
+        cfg_path = temporary / "profile.json"
+        write_json(cfg_path, cfg)
+        prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
+        state = asset_path(source, prior["choices"]) if prior.get("choices") else None
+        if not tree_migration:
+            report = pipeline(current, output, cfg_path, state_path=state)
+        if urban and any(s["stage"] == "urban_surfaces" and s["status"] == "review_required"
+                         for s in report["stages"]):
+            raise ValueError("Requested urban surface stage failed; inspect candidate pipeline report. Selection unchanged.")
+    city_path = output / "city.json"
+    city = validate(city_path)
+    folder = "iteration/"+source_hash[:16]
+    (output / folder).mkdir(parents=True)
+    recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
+                   enabled=dict(urban_surfaces=urban, street_props=street_props, tree_scale=tree_scale,
+                                  tree_structure=tree_structure, tip_foliage=tip_foliage, resize_crowns=resize_crowns,
+                                   tree_anatomy=tree_anatomy, street_height=street_height),
+                  build_review_required=report["review_required"],
+                  selection_changed_during_build=selected_manifest(root) != source or digest(source) != source_hash,
+                  verification="pending", visual_review="pending")
+    write_json(output / folder / "report.json", recipe)
+    city["files"][folder+"/report.json"] = digest(output / folder / "report.json")
+    city["iteration"] = folder+"/report.json"
+    write_json(city_path, city)
+    validate(city_path)
+    return recipe
+
+
+def reviewed_tree_layer_migration(city_path, city, original, run):
+    """Narrow opt-in migration proof; never blanket permission to replace layers."""
+    structure = run.get("enabled", {}).get("tree_structure", False)
+    tips = run.get("enabled", {}).get("tip_foliage", False)
+    resize = run.get("enabled", {}).get("resize_crowns", False)
+    anatomy = run.get("enabled", {}).get("tree_anatomy", False)
+    height = run.get("enabled", {}).get("street_height", False)
+    key = "natural_street_height" if height else "natural_tree_anatomy" if anatomy else "natural_crown_resize" if resize else "natural_tip_foliage" if tips else "natural_tree_structure" if structure else "natural_tree_scale"
+    if not (height or anatomy or resize or tips or structure or run.get("enabled", {}).get("tree_scale")) or not city.get(key):
+        return False
+    report = read_json(asset_path(city_path, city[key]))
+    if (report.get("kind") != ("NATURAL_STREET_HEIGHT_CAP" if height else "NATURAL_TAPERED_TREE_ANATOMY" if anatomy else "NATURAL_CROWN_DIMENSIONS" if resize else "NATURAL_BRANCH_TIP_FOLIAGE" if tips else "NATURAL_BRANCHING_ROOTS_AND_LEADERS" if structure else "NATURAL_DOUBLE_CROWNS")
+            or report.get("revision") != (12 if height else 11 if anatomy else 10 if resize else 9 if tips else 8 if structure else 7)
+            or report.get("source_manifest_sha256") != run["source_city_sha256"]
+            or any(report.get(key) is not False for key in ("anchors_changed", "collision_changed", "terrain_changed"))
+            or not original.get("natural_planting")):
+        return False
+    old_path = asset_path(Path(city_path), original["natural_planting"])
+    old = read_json(old_path) # Inherited report bytes are already preservation checked.
+    current = read_json(asset_path(city_path, city["natural_planting"]))
+    if old.get("visual_revision") != (11 if height else 10 if anatomy else 9 if resize else 8 if tips else 7 if structure else 6):
+        return False
+    if ({r["identity"]: r["position"] for r in old["trees"]} !=
+            {r["identity"]: r["position"] for r in current["trees"]} or old["clusters"] != current["clusters"]):
+        return False
+    allowed = {old["scenes"][r["source_scene"]] for r in old["trees"]}
+    mapping = report.get("scenes", {})
+    if not mapping or not set(mapping).issubset(allowed):
+        return False
+    before, after = original.get("visual_layers", []), city.get("visual_layers", [])
+    if len(before) != len(after):
+        return False
+    for a, b in zip(before, after):
+        expected = dict(a, scene=mapping.get(a["scene"], a["scene"]))
+        if b != expected:
+            return False
+    return True
+
+
+def verification(city_path, godot, output, root=ROOT):
+    city_path, output, godot = Path(city_path).resolve(), Path(output).resolve(), Path(godot).resolve()
+    city = validate(city_path)
+    run = read_json(asset_path(city_path, city["iteration"]))
+    source = (root / run["source_selection"].removeprefix("res://")).resolve()
+    if not source.is_relative_to(root) or digest(source) != run["source_city_sha256"]:
+        raise ValueError("Iteration source changed or escaped project.")
+    if output.exists() or not output.is_relative_to((root / "work").resolve()):
+        raise ValueError("Use a new verification folder under work/.")
+    if not city_path.is_relative_to(root):
+        raise ValueError("Candidate must be inside project.")
+    output.mkdir(parents=True)
+    data = read_json(asset_path(city_path, city["map"]))
+    # Preservation includes every inherited hashed file, map, override, layer, and controller.
+    old = validate(source)
+    if any(city["files"].get(k) != v for k, v in old["files"].items()) or any(
+            city.get(k) != old.get(k) for k in ("map", "scene", "visual_overrides")):
+        raise ValueError("Candidate would replace protected inherited content.")
+    if old.get("presentation") and read_json(asset_path(source, old["presentation"])) != read_json(
+            asset_path(city_path, city["presentation"])):
+        raise ValueError("Candidate would change reviewed presentation settings.")
+    if (city.get("visual_layers", [])[:len(old.get("visual_layers", []))] != old.get("visual_layers", [])
+            and not reviewed_tree_layer_migration(city_path, city, old, run)):
+        raise ValueError("Candidate would replace inherited visual layers.")
+    checks = []
+
+    def run_godot(label, args):
+        with (output / (label+".log")).open("w", encoding="utf-8") as log:
+            result = subprocess.run([str(godot), "--path", str(root), *args], cwd=root,
+                                    stdout=log, stderr=subprocess.STDOUT, timeout=240)
+        text = (output / (label+".log")).read_text(encoding="utf-8")
+        passed = result.returncode == 0 and "SCRIPT ERROR" not in text and "ERROR:" not in text
+        checks.append(dict(check=label, passed=passed))
+        if not passed:
+            raise ValueError("Native verification failed: "+label+"; inspect its log.")
+
+    receipt = dict(schema_version=1, kind="CITY_ITERATION_VERIFICATION", candidate_sha256=digest(city_path),
+                   source_city_sha256=run["source_city_sha256"], framework_sha256=framework_state(root)[0],
+                   runtime_sha256=runtime_state(root),
+                   inherited_assets_preserved=True, checks=checks, passed=False, visual_review="pending")
+    try:
+        run_godot("import", ["--headless", "--editor", "--import", "--quit"])
+        uri = "res://"+city_path.relative_to(root).as_posix()
+        if data.get("terrain", {}).get("status") == "applied":
+            run_godot("drive", ["--headless", "--script", "tests/godot_city_elevation_smoke.gd", "--", uri])
+        else:
+            run_godot("drive", ["--headless", "--script", "tests/godot_city_drive_smoke.gd", "--", "--city="+uri])
+        if city.get("urban_surfaces") and read_json(asset_path(city_path, city["urban_surfaces"])).get("placements"):
+            run_godot("urban_surfaces", ["--headless", "--script", "tests/godot_urban_surfaces_smoke.gd", "--", uri])
+        if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")):
+            run_godot("tree_scale", ["--headless", "--script", "tests/godot_natural_props_smoke.gd", "--",
+                                   uri, "res://unused_headless_views.json", "res://work/unused_headless_captures"])
+        center, size = data["ground"]["center"], data["ground"]["size"]
+        extent = max(size[0], size[2])
+        views = [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
+                      target=[center[0], center[1], center[2]], fov=65)]
+        views += [dict(camera, name=f"street_{i}") for i, camera in enumerate(city.get("design_views", [])[:2])]
+        # Include actual generated areas, rather than only the spawn neighborhood.
+        if city.get("urban_surfaces"):
+            added = read_json(asset_path(city_path, city["urban_surfaces"])).get("placements", [])
+            buildings = {b["id"]: b for b in data["buildings"]}
+            for i, item in enumerate(sorted(added, key=lambda p: -p["area_m2"])[:2]):
+                low, high = item["bounds_min"], item["bounds_max"]
+                target = [(a+b)/2 for a, b in zip(low, high)]
+                building = buildings[item["building_id"]]
+                roof = max(p[1] for p in building["footprint"])+building["height_m"]
+                views.append(dict(name=f"urban_{i}", target=target,
+                                  position=[high[0]+30, max(roof+20, target[1]+40), high[2]+35], fov=65))
+        write_json(output / "views.json", views)
+        for label, path in (("baseline", source), ("candidate", city_path)):
+            run_godot(label, ["--rendering-method", "gl_compatibility", "--resolution", "1000x750",
+                "--script", "tests/godot_city_elevation_capture.gd", "--",
+                "res://"+path.relative_to(root).as_posix(), str(output / "views.json"), str(output / label)])
+        if receipt["runtime_sha256"] != runtime_state(root):
+            raise ValueError("Shared runtime/material inputs changed during verification; verify again.")
+        receipt["passed"] = True
+    finally:
+        write_json(output / "verification.json", receipt)
+    return receipt
+
+
+def promote(city_path, receipt_path, reviewed=False, root=ROOT):
+    if not reviewed:
+        raise ValueError("Inspect identical-camera baseline/candidate captures, then pass --reviewed.")
+    city_path = Path(city_path).resolve()
+    city = validate(city_path)
+    run = read_json(asset_path(city_path, city["iteration"]))
+    receipt = read_json(receipt_path)
+    if (receipt.get("kind") != "CITY_ITERATION_VERIFICATION" or not receipt.get("passed") or
+            receipt.get("candidate_sha256") != digest(city_path) or not receipt.get("checks") or
+            not {"import", "drive", "baseline", "candidate"}.issubset({c.get("check") for c in receipt["checks"]}) or
+            not all(c["passed"] for c in receipt["checks"]) or
+            receipt.get("runtime_sha256") != runtime_state(root)):
+        raise ValueError("Missing, stale or failed native verification; verify this candidate again.")
+    if city.get("urban_surfaces") and read_json(asset_path(city_path, city["urban_surfaces"])).get("placements"):
+        if not any(c.get("check") == "urban_surfaces" and c["passed"] for c in receipt["checks"]):
+            raise ValueError("Native urban surface verification is missing.")
+    if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")) and not any(
+            c.get("check") == "tree_scale" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native double-width tree verification is missing.")
+    source = selected_manifest(root)
+    if ("res://"+source.relative_to(root).as_posix() != run["source_selection"] or
+            digest(source) != run["source_city_sha256"] or
+            receipt.get("source_city_sha256") != run["source_city_sha256"]):
+        raise ValueError("Selection changed; rebuild from the newer selected package before promotion.")
+    # Recheck directly before switching. Concurrent generation never chooses a stale candidate.
+    if selected_manifest(root) != source or digest(source) != run["source_city_sha256"]:
+        raise ValueError("Selection changed during promotion.")
+    select(city_path, root)
+    receipt.update(visual_review="explicitly_reviewed", promoted_selection="res://"+city_path.relative_to(root).as_posix())
+    write_json(receipt_path, receipt)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("plan", "build", "verify", "promote"))
+    parser.add_argument("--city", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--godot", type=Path)
+    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--urban-surfaces", action="store_true")
+    parser.add_argument("--street-props", action="store_true")
+    parser.add_argument("--tree-scale", action="store_true", help="Explicit reviewed revision-six tree migration, with fresh coverage.")
+    parser.add_argument("--tree-structure", action="store_true", help="Refine revision-seven roots/leaders without changing foliage.")
+    parser.add_argument("--tip-foliage", action="store_true", help="Add bounded leaf sprays around reviewed branch tips.")
+    parser.add_argument("--resize-crowns", action="store_true", help="Double crown width and height with explicit clearance review.")
+    parser.add_argument("--tree-anatomy", action="store_true", help="Rebuild tapering wood under reviewed crowns without stretching stems.")
+    parser.add_argument("--street-height", action="store_true", help="Reduce the maximum street-tree height; preserve shorter and park trees.")
+    parser.add_argument("--reviewed", action="store_true")
+    args = parser.parse_args()
+    if args.command == "plan":
+        if not args.output or args.output.exists():
+            parser.error("plan requires a new --output JSON file")
+        write_json(args.output, plan(args.city or selected_manifest()))
+    elif args.command == "build":
+        if not args.output:
+            parser.error("build requires --output")
+        result = build(args.output, args.urban_surfaces, args.street_props, tree_scale=args.tree_scale,
+                       tree_structure=args.tree_structure, tip_foliage=args.tip_foliage,
+                       resize_crowns=args.resize_crowns, tree_anatomy=args.tree_anatomy,
+                       street_height=args.street_height)
+        print("Candidate built; review required:", result["build_review_required"])
+    elif args.command == "verify":
+        if not args.city or not args.godot or not args.output:
+            parser.error("verify requires --city, --godot and --output")
+        verification(args.city, args.godot, args.output)
+        print("Native checks passed. Inspect baseline/candidate captures before promotion.")
+    else:
+        if not args.city or not args.receipt:
+            parser.error("promote requires --city and --receipt")
+        promote(args.city, args.receipt, args.reviewed)
+        print("Selected reviewed candidate. Reload/restart the game.")
+
+
+if __name__ == "__main__":
+    main()

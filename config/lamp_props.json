@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "version": 1,
+  "description": "Inferred visual props only; no regional, survey or illumination claim.",
+  "street_variants": ["post_cap", "short_arm", "lantern"],
+  "wall_variants": ["bulkhead", "downlight", "wall_lantern"],
+  "spacing_m": 24,
+  "end_clearance_m": 10,
+  "minimum_existing_lamp_distance_m": 12,
+  "maximum_street_instances": 80,
+  "maximum_wall_instances": 80,
+  "triangle_budget": 20000
+}

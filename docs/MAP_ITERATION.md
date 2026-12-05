@@ -1,0 +1,174 @@
+# Incremental selected-map workflow
+
+Use this loop for each framework feature, not a series of city-specific scripts.
+Generation and imagery processing stay offline; gameplay only loads data.
+
+## Repeatable commands
+
+```powershell
+# Read city.local.json, inventory coverage, fingerprint shared code/config,
+# queue unfinished features and prepare a metadata-only street-imagery query.
+.\.venv\Scripts\python.exe -m tools.city_iterate plan --output work\iteration_plan.json
+
+# New package from the CURRENT selection, preserving inherited files and choices.
+# Urban surfaces and inferred street fixtures are explicit art-direction opt-ins.
+.\.venv\Scripts\python.exe -m tools.city_iterate build `
+  --output cities\iteration_candidate --urban-surfaces --street-props
+
+# Preservation checks, native import/drive test and identical-camera captures.
+.\.venv\Scripts\python.exe -m tools.city_iterate verify `
+  --city cities\iteration_candidate\city.json --godot $Godot `
+  --output work\iteration_review
+
+# Inspect baseline/ and candidate/ screenshots, material audit and review queue.
+# Only then promote. Stale receipts or changed selections block promotion.
+.\.venv\Scripts\python.exe -m tools.city_iterate promote `
+  --city cities\iteration_candidate\city.json `
+  --receipt work\iteration_review\verification.json --reviewed
+```
+
+Use new output folders each run. Plan/build never change selection. Verification
+logs and screenshots stay in ignored `work/`. Promotion checks candidate, source
+and live runtime/material content signatures, records review in the receipt and selects the
+candidate. Restart/reload the game afterward. No timer, watcher, imagery request
+or unattended selection is installed.
+
+Every build refreshes spatial coverage after geometry/material stages. The
+manifest's `detail_coverage` references JSON and an adjacent north-up SVG. The
+iteration report records shared file signatures and changed files since the
+previous iteration. Changes indicate what to review, **not authorization to
+regenerate protected assets**. Existing procedural geometry remains pinned:
+a new generator version needs an explicit tested migration adapter, not a blind
+rerun. If another task promotes a map, rebuild from that newer selection.
+Offline generator changes are tracked for the next build, but cannot invalidate
+native verification of immutable already-built data. Changes to game scripts,
+material recipes/textures or project render settings do invalidate that receipt.
+
+`--street-props` runs the shared lamp adapter only if no inherited fixture report
+exists. It does not duplicate fixtures or place props on inferred new aprons.
+Other prop families, changed fixture recipes, new source associations and
+unsupported terrain adapters remain follow-up work. Not every missing cell can
+be automatically filled.
+
+### Explicit double-width tree migration
+
+For a reviewed revision-six leaf-spray package, use:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_iterate build `
+  --output cities\double_crowns --tree-scale
+```
+
+This invokes the registered shared `tools.natural_tree_scale` migration directly,
+without rerunning unrelated surface/fixture generation. It retains source files,
+root anchors, map/collision and non-tree layers, publishes new ground/overhead
+envelopes, refreshes `detail_coverage`, and records framework content signatures.
+Its exact old/new tree-scene mapping and unchanged anchor/cluster identities are
+checked during verification. This narrow opt-in is not a general permission to
+replace inherited visual layers. Combine it with neither `--urban-surfaces` nor
+`--street-props`; iterate those separately from the resulting selection.
+
+Verification adds the native `tree_scale` check; promotion requires it in addition
+to import, drive and baseline/candidate captures. Inspect the dedicated tree
+captures and any blocked-growth records before `--reviewed`. A changed framework,
+candidate or source selection still invalidates the receipt.
+
+For the subsequent revision-seven root/leader refinement, use
+`build --tree-structure` instead. This separate opt-in preserves foliage exactly
+while replacing wedge-like roots and flat trunk caps. Verification checks the
+revision-eight layer migration and active native root paths; it must not be
+combined with `--tree-scale`, surface additions or fixture additions.
+
+An approved revision-eight structure package can receive small additive upper-tip
+leaf sprays with `build --tip-foliage`. It uses the same narrow migration proof,
+coverage refresh and native verification gates, preserves wood and old foliage,
+and keeps the existing crown bounds. It is mutually exclusive with the other
+tree migration modes and unrelated surface/fixture generation.
+
+Use `build --resize-crowns` on an approved revision-nine package to request measured
+2× crown width and height on both park and street trees. Verification checks its
+revision-ten layer migration and native dimension/root checks. Blocked full-size
+growth remains a review record with the original tree retained. The larger stage
+has an explicit higher geometry budget; inspect both street and park captures
+before promotion. It cannot be combined with another migration or unrelated
+surface/fixture additions.
+
+Use `build --street-height` on a reviewed revision-eleven anatomy package to lower
+only above-cap street trees. The cap is 67% of the source maximum above local
+support anchors; parks and shorter tree scenes remain active unchanged. The
+revision-twelve adapter refreshes coverage, proves its narrow tree-layer mapping,
+and requires native cap/taper/root checks, drive checks and visual review.
+It is mutually exclusive with other migrations and surface/fixture additions.
+
+For revision-ten crown packages with distorted supporting wood, use
+`build --tree-anatomy`. This explicit revision-eleven migration rebuilds
+monotonically tapering, attached leader/scaffold/twig geometry rather than
+stretching the old tubes. It preserves crown dimensions and inherited roots,
+refreshes coverage, and uses the same native import/drive/visual/root gates.
+Street crown lowering is bounded and must retain full wind-aware pedestrian/road
+clearance. This mode is mutually exclusive with other migrations and unrelated
+surface/fixture additions.
+
+## Street imagery → polygons → textures → street props
+
+Keep these separate evidence/approval steps per stable source feature:
+
+1. **Load/inventory:** start from the selected package, preserving its origin,
+   elevation support and reviewed layers. `plan` queues unfinished buildings and
+   includes an offline `imagery_query_plan` where a bounded query is supported.
+   `PLANNED_NOT_QUERIED` is not imagery coverage.
+2. **Discover metadata:** use `tools.mapillary_discover --map <selected map>
+   --targets <matching package targets> --output <new work folder> --plan`,
+   cached `--input`, or explicitly authorized `--allow-network`. Pass
+   `--building-id` for the iteration plan's feature IDs to narrow discovery.
+   Credentials stay outside packages; proximity does not prove facade visibility.
+3. **Inspect actual views:** download a bounded selection only with authorization
+   through `tools.mapillary_capture`. Review each facade's capture age, roofline,
+   occluders, distortion, camera model and license/processing/derivative rights.
+   Panoramas require rectification; perspective does not guarantee undistortion.
+4. **Prepare reconstruction evidence:** validate calibration/undistortion, masks,
+   independent metric scale and alignment to source footprint/elevation.
+   See `UNDISTORTION.md`, `FEATURE_POSE.md`, `FACADE_DEPTH.md` and
+   `BUILDING_CANDIDATE.md`. Model depth or a template alone is not reconstruction.
+   Insufficient evidence leaves the feature review-required.
+5. **Generate isolated geometry:** implement reusable types in shared templates;
+   use reviewed bespoke data/assets for exceptional landmarks. Preserve source
+   envelopes/collision unless explicitly changing them. Check polygon budgets,
+   silhouette, openings and actual ground support in native Godot.
+6. **Texture separately:** prefer shared semantic materials for inferred surfaces.
+   Photo-derived textures need explicit processing/derivative permission, masking
+   and attribution. Do not automatically bake cars, trees, people, shadows or an
+   occluded facade into textures. Audit all new scenery roles.
+7. **Place props separately:** evidence or labeled inference, stable source
+   anchors, whole envelopes, actual support and clearance reservations.
+   Names/empty space do not establish access, pumps, driveways or site membership.
+   Refresh coverage after publishing placements.
+8. **Verify/promote:** compare identical cameras with frozen animation clocks;
+   run native import/drive/integration tests and retain review-required gaps.
+   Candidate approval is not blanket rights for future imagery processing.
+
+This describes supported tools plus remaining review, **not a one-click
+photo-to-city pipeline**. The iteration command does not download imagery, run
+depth inference or mark buildings visually reviewed. Per-feature survey/texture
+approvals and automated reconstruction integration remain future work.
+
+## Urban grass versus mineral surfaces
+
+`config/urban_surfaces.json` is an explicit **urban-context** policy, disabled in
+the generic pipeline by default. It adds bounded concrete aprons around large
+buildings (default: ≥400 m², ≥8 m tall, up to 8 m outward). This is inferred visual
+surfacing, not a mapped walkway, public plaza, driveway, navmesh or access claim.
+
+The adapter clips to actual exported shared bare-ground triangles and retains
+their affine height field. Source/approved greenery, riverbank meadow, water,
+existing paving, roads/bridge approaches, buildings and recorded planted/prop
+envelopes are excluded. Unsupported slopes/custom ground require review. Finite
+budgets skip whole features, not half-built geometry. Meshes are localized per
+source building. No lights, collision, terrain edits or plants are added/removed.
+Mapped parks/gardens remain green even beside a large building.
+
+Inherited apron anchors remain pinned. Changed recipes require explicit review.
+This is not cadastral surface classification, driveway generation or complete
+land-use reconstruction. Gaps outside supported aprons remain unassessed, not
+arbitrary paved lots. Landscaped regions can leave the stage off or use an
+explicit narrower profile with the standalone adapter.
