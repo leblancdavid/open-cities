@@ -5,6 +5,9 @@
 offline CLI entry point sharing the framework repository, **not yet a packaged
 desktop application**. The game does not invoke it.
 
+For the current engineering handoff, completed work and prioritized next tasks,
+see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
+
 ## Supported now
 
 * Cached normalized GeoJSON + licensed source manifest -> generated blockout ->
@@ -222,9 +225,10 @@ without rebuilding or replacing existing geometry.
 Expansion preflight and parent-aware source acquisition are now available.
 Limited at-grade blockout assembly and its resumable coordinator are available.
 Next, broaden tested migration and add terrain-aware detail adapters.
-Add generic native quality gates before unattended promotion. Do not add AI or
-a location-picker UI until the job, portable handoff and preservation behavior
-are established.
+Explicit native smoke gates are available; broaden resource/route coverage and
+connect required-verification handoff policy before unattended promotion.
+See the [continuation guide](GENERATOR_CONTINUATION.md) for the next bounded slices.
+Do not add AI or a location-picker UI ahead of reliable preservation and review.
 
 ## Initial verification (2026-12-04)
 

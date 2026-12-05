@@ -1,0 +1,239 @@
+# Map generator: status and continuation guide
+
+Updated **2026-12-05**, after commit `40c1979`. This is the engineering handoff,
+not a claim that unattended worldwide reconstruction is complete. Update this
+file as capabilities and blockers change.
+
+## What we are building
+
+A **separate offline tool** that takes a location and exports a playable,
+data-only map package for the game. It should eventually run mostly unattended,
+be reproducible from frozen inputs, and enlarge an existing map without losing
+reviewed work. Generation, inference and network requests never run in gameplay.
+
+The user accepts randomness in decorative trees/props if contextual density stays
+fairly consistent. Exact decorative positions need not match reality. That does
+not authorize invented parks, access, entrances or site associations. Existing
+reviewed placements and choices must survive expansion.
+
+The implementation is currently a CLI in this repository, not a packaged desktop
+generator or location-picker UI. Mapped geometry, inferred procedural blockouts
+and photographic reconstruction must remain distinct. No automatic imagery/AI
+reconstruction has been implemented.
+
+Read `AGENTS.md`, [framework architecture](FRAMEWORK_ARCHITECTURE.md) and
+[pipeline contracts](CITY_PIPELINE.md) before changing generation behavior.
+The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERATION.md).
+
+## Completed
+
+| Area | What works | Important boundary |
+|---|---|---|
+| Standalone coordinator | Cached sources → blockout → Python validation → export/install; atomic journals, single-writer locking, checkpoint/resume | No in-game generation or automatic selection |
+| Reproducibility | Frozen sources/configuration/toolchain, canonical stable-ID ordering, fixed-input repeatable exports and checked completed artifacts | Toolchain changes intentionally invalidate jobs; do not silently update their fingerprints |
+| Acquisition | Explicitly authorized, bounded OSM/DEM capture; separate OSM/elevation/source checkpoints | No live provider calls without permission; real-area jobs require elevation |
+| Expansion preflight | Parent preservation inventory, source-overlap/terrain checks, stale-plan detection | A preflight is not a build or approval |
+| Parent capture | Frozen parent assets, inherited origin/settings/terrain, portable integrity-checked source caches | Finished-map sources can be captured without implying their layers can be migrated |
+| Blockout expansion | New candidate with appended ground, mapped road continuations and eligible buildings; repeated expansion supported | Strict generator-owned, at-grade DEM blockouts only |
+| Preservation | Inherited asset bytes, glTF array prefixes, feature/collision prefixes, spawn, overlapping support and existing finishes retained | Unsupported changes block publication instead of dropping/moving inherited content |
+| Expansion jobs | `expand` connects capture, cache export and assembly; separate attempts and reusable completed stages | Interrupted assembly restarts as a whole, not triangle-by-triangle |
+| Native gates | Explicit `verify` for a job/package: isolated imports, integration, bounded drive, frozen captures; `check-verification` rejects stale evidence | Opt-in, not yet mandatory generation/export stages; no visual approval |
+| Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
+
+Related shared work is also committed: selected-map iteration
+(`tools.city_iterate`), explicit additive lamp fixtures, opt-in urban mineral
+surfaces, and reviewed tree-anatomy/street-clearance adapters. These are **not**
+proof that the standalone generator can automatically detail arbitrary terrain
+or migrate every finished map.
+
+### Preserved implementation decisions
+
+* Implement small CLI end-to-end slices before a polished UI or AI enrichment.
+* Keep acquisition, assembly, verification, visual review and selection distinct.
+* Build new packages; never edit the parent or automatically select test output.
+* Expanded geography belongs in the base scene, not optional decorative layers:
+  F6/F9 must not hide ground while its collision remains active.
+* Active expanded sources live behind `generation_sources`; historical source
+  assets remain untouched. Do not read an older source bbox as the current extent.
+* Keep contextual rules in shared registries/tools, not a particular city's
+  script. Existing reviewed assets win over new procedural templates.
+
+## Current engineering focus
+
+The first explicit native gate is implemented. The next work is **strengthening
+and integrating those gates, then preservation-aware finished-map expansion**.
+Do not restart the coordinator or build a location-picker UI as the next slice.
+
+### Recommended next slices
+
+1. **Broaden the isolated native snapshot safely.**
+   The current adapter reuses the narrow generator-transfer profile. It accepts
+   embedded glTF/data/images and plain-text licences, but rejects GLB assets used
+   by finished packages. Add a bounded, tested GLB/resource-dependency adapter;
+   do not remove reviewed assets, convert them in place, copy arbitrary project
+   folders, or enable package-supplied scripts to make a check pass.
+   Acceptance: a synthetic GLB-bearing package verifies unchanged; escaping,
+   missing, oversized and executable dependencies are rejected; a supported
+   selected package can be checked without changing its selection.
+2. **Add generic expansion-seam/route checks.**
+   The present drive chooses one clear straight 40 m mapped span and drives
+   25 m each way. It is not full-map coverage, a junction test or proof of crossing
+   the old/new terrain boundary. Generate stable, evidence-backed seam routes,
+   then broaden curved/short-road coverage. Missing suitable coverage must remain
+   review-required, not turn into a skipped passing gate.
+3. **Connect verification to an explicit handoff policy.**
+   `verify` and freshness checking exist, but ordinary export/install can still
+   transfer an unreviewed candidate. Add an opt-in required-verification workflow
+   using the **final exported package identity**, retaining resumable immutable
+   artifacts and failed receipts. Keep visual approval and selection separate;
+   do not introduce unattended promotion merely because native smoke passes.
+4. **Implement a narrow finished-map migration adapter.**
+   Start with synthetic reviewed overrides/layers, then one supported real
+   package. Preserve asset hashes, associations, material choices, collisions,
+   terrain, placements and stable anchors. Handle overlapping source changes
+   explicitly. A larger procedural blockout is not an acceptable replacement
+   for reviewed content.
+5. **Connect terrain-aware detailing.**
+   Inventory support requirements for buildings, sidewalks, vegetation and
+   props; add shared adapters with whole-object clearances, contextual budgets
+   and persistent placement state. Reuse existing kits rather than adding
+   competing generators.
+
+### Larger remaining milestones
+
+* Water, bridges, tunnels, open roofs/carports, complex sites and other unsupported
+  structures need dedicated evidence/geometry adapters.
+* Regional climate, vegetation, architecture and road-convention profiles;
+  consistent contextual density without copying one test city's palette.
+* Complete per-anchor choice/placement state across all prop families.
+* Source-delta acquisition, immutable asset reuse, bounded dependency rebuilds,
+  storage efficiency, chunking and streaming. Current expansion copies packages.
+* Broader reconstruction quality checks, imagery rights/evidence handling and
+  optional AI enrichment. Do not conflate procedural finish with reconstruction.
+* Location-picker UI and separate-tool distribution after the core workflow
+  and preservation contracts are reliable.
+
+## Known limits and traps
+
+* The blockout assembler rejects reviewed overrides/layers, unsupported
+  presentation/finish contracts, water/bridges/tunnels, open roofs/carports and
+  constrained-support terrain. It does not migrate the current finished map.
+* Existing untextured parent surfaces can meet newly finished geometry at a
+  visible material boundary. Preservation takes precedence over silent retrofit.
+* `--replan` belongs to the lower-level cache assembler. It rechecks the same
+  frozen parent/source evidence; it never waives source conflicts or terrain
+  blockers. The resumable expansion job does not automatically replan.
+* Godot imports must not mutate immutable checkpoints. The native verifier uses
+  a private project and restores exact project settings after cold font import.
+* Job fingerprints conservatively include offline tools/configuration. Concurrent
+  unrelated tool edits can make a job stale. Do not weaken this check to reuse a
+  development job; use an isolated snapshot or verify its exported package.
+* Native receipts are external, unsigned integrity records bound to package,
+  parent, runtime, verifier, engine and evidence hashes. They are not visual,
+  source-rights or reconstruction approvals.
+* Ordinary initial-job export adds a Python-validation record and changes the
+  package manifest. A receipt for its internal stage is not automatically a
+  receipt for the exported manifest.
+* A job/package report may still say `native_validation=not_run` after external
+  verification. Do not rewrite immutable content to hide that distinction;
+  consult the separately bound receipt.
+
+## Verification already performed
+
+These are historical results, **not a substitute for checking a changed HEAD**:
+
+* Latest native-gate focused suite: **15 tests passed**, including isolation,
+  errors/timeouts/nonzero exits, structured evidence, preservation and freshness.
+* Isolated native-gate development snapshot: **606-test run passed, 3 skipped**
+  because optional private/local source fixtures were absent. This was not a
+  combined full-suite run of every later lamp/iteration/tree change.
+* Earlier expansion work passed a 600-test full suite, followed by 104 focused
+  isolated coordinator tests and real CLI status/resume/export checks.
+* Native flat and terrain-expansion gates passed with over 25 m driven in each
+  direction, zero airborne frames, and inspected frozen captures. A genuinely
+  shortened-road fixture returned review-required rather than success.
+* The separate expansion fixture preserved nine inherited imported meshes and
+  collision/data prefixes, verified new building collision/grounding and F6
+  geography visibility, and drove 37.07 m across the seam without airborne
+  frames, contacts or resets.
+* A finished selected-map baseline passed direct integration and bounded driving,
+  but the new full sandbox gate stopped at unsupported GLB resources. No assets
+  were stripped and no candidate was selected.
+
+Recent implementation checks used invented/mocked provider fixtures; they do
+not establish live geographic coverage or redistribution rights. Existing source
+warnings/skipped unsupported features are not resolved by passing smoke tests.
+
+Useful local evidence prefixes: `work/generator_assembly_*`,
+`work/generator_expansion_workflow_*`, `work/generator_native_gate_*`.
+These are ignored and may not exist in another checkout. Older receipts can
+correctly become stale after code/runtime changes.
+
+## How to resume safely
+
+1. Read this guide and the contracts above. Run `git status --short` and inspect
+   recent commits; preserve unrelated or concurrent work.
+2. Read **`city.local.json` again** before application. Other tasks have advanced
+   the selected package during this work. No package name in a chat or old log
+   is authoritative. Local cities, selection, imagery and caches stay out of Git.
+3. Choose one bounded next slice with synthetic acceptance tests. If working on
+   generation, review [MAP_EXPANSION.md](MAP_EXPANSION.md) and
+   [TERRAIN_ELEVATION.md](TERRAIN_ELEVATION.md); for native changes read
+   [MAP_NATIVE_VALIDATION.md](MAP_NATIVE_VALIDATION.md).
+4. Test the current combined tree, then run relevant native import/integration,
+   drive and identical frozen-camera comparisons. Record skips and review limits.
+   Do not make live acquisitions or paid calls just to reproduce fixtures.
+5. For selected-map application use [MAP_ITERATION.md](MAP_ITERATION.md) where
+   supported. New generated content needs a fresh candidate and current receipt;
+   recheck selection before any explicit reviewed promotion. If unsupported,
+   retain selection and state the blocker. Documentation-only changes need no
+   map rebuild or reload.
+6. Update this guide with what changed, actual verification scope and the next
+   unresolved capability. Commit/push when requested.
+
+### Useful commands (PowerShell)
+
+Use new output directories and log names; do not overwrite prior candidates.
+See [MAP_GENERATOR.md](MAP_GENERATOR.md) for request/acquisition examples.
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator --help
+.\.venv\Scripts\python.exe -m tools.map_generator status --job work\YOUR_JOB
+
+.\.venv\Scripts\python.exe -m unittest tests.test_map_native_validation -v
+.\.venv\Scripts\python.exe -m unittest tests.test_map_expansion_job tests.test_map_expansion_build -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+
+$Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe").Path
+.\.venv\Scripts\python.exe -m tools.map_generator verify `
+  --job work\YOUR_JOB --godot $Godot --output work\NEW_NATIVE_CHECK
+
+# Expansion package verification requires its exact frozen parent:
+.\.venv\Scripts\python.exe -m tools.map_generator verify `
+  --package cities\YOUR_CANDIDATE\city.json `
+  --parent work\YOUR_EXPANSION_JOB\capture\parent\city.json `
+  --godot $Godot --output work\NEW_PACKAGE_CHECK
+```
+
+### Relevant files
+
+| Responsibility | Files |
+|---|---|
+| CLI, journals, transfer | `tools/map_generator.py`, `tools/map_acquisition.py` |
+| Expansion planning/capture | `tools/map_expansion.py`, `tools/map_expansion_acquisition.py` |
+| Expansion assembly/coordinator | `tools/map_expansion_build.py`, `tools/map_expansion_job.py` |
+| Native gates | `tools/map_native_validation.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py` |
+| Capability limits | `config/map_generator.json` |
+| Synthetic expansion fixtures | `tests/export_expansion_build_fixture.py`, `tests/export_expansion_job_fixture.py`, `tests/godot_expansion_build_smoke.gd` |
+| Selected-map iteration | `tools/city_iterate.py`, `docs/MAP_ITERATION.md` |
+| Shared templates/props/materials | `config/building_templates.json`, `config/prop_kits.json`, `config/scenery_materials.json` |
+
+### Commit landmarks
+
+* `80f73c7`: standalone resumable generator and automation roadmap.
+* `b503aa0`: bounded resumable OSM/elevation acquisition.
+* `cb2d26b`: preservation-safe expansion capture and limited assembly.
+* `3a498d4`: resumable expansion coordinator and offline export.
+* `0aa5fc9`, `07b64fc`: related tree anatomy and street-height/clearance work.
+* `40c1979`: native gates, selected-map iteration, lamps and urban surfaces;
+  all then-outstanding tracked/untracked work committed and pushed.
