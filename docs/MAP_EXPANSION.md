@@ -12,8 +12,12 @@ for review. `additive_at_grade_blockout_v1` can now assemble a **limited,
 generator-owned DEM blockout** into a larger candidate. An explicit
 `--preserve-reviewed` extension now preserves bounded static building overrides
 and scenery layers on an otherwise supported blockout. General finished-map
-migration (presentation, pipeline/placement contracts, dynamic controllers and
-other terrain/resource types) remains unsupported.
+migration (broader presentation/placement contracts, dynamic controllers and other
+terrain/resource types) remains unsupported.
+
+The same explicit preservation mode now also accepts a bounded generic-pipeline
+choice-state and static opaque-material/lighting presentation contract. This is
+state continuation, not automatic detailing of the added area; see below.
 
 ## Plan against a parent
 
@@ -412,6 +416,56 @@ These are invented, mocked-provider inputs, not real reconstruction or geographi
 coverage. This checkout has no local selection or private finished-map assets, so
 no selected-map migration is claimed. `tools.city_iterate` is still the selected
 finish workflow; this is a separate offline expansion adapter, not its replacement.
+
+### Pipeline choices and static finish continuation
+
+`static_finish_state_expansion_v1` is owned by `tools/map_finish_preservation.py`
+and joins the same explicit `--preserve-reviewed` loop. It accepts:
+
+* Hashed `CITY_PIPELINE_BUILD` reports and `CITY_PIPELINE_PLAN` choices covering
+  exactly the inherited building IDs, with the current map/geographic/DEM support
+  frame and a matching frozen profile/choice seed.
+* Existing applied/protected choices backed by retained building assets. Decisions
+  are not substitutes for missing geometry. Explicit material selections and
+  definition/texture signatures must agree with the inherited asset.
+* Static presentation lighting and world-coordinate opaque material selectors on
+  existing replacement meshes. Landscape/water/backdrops, architectural glazing,
+  road-UV adaptation, new controllers and unknown runtime fields remain blocked.
+  Furniture profile data can be retained as metadata; placement is never rerun.
+* At most 4,096 choice rows and 16 MiB per state/report/profile JSON. Budget
+  exhaustion blocks the operation rather than dropping old decisions.
+
+All old files stay byte-identical. A new package-local active pipeline report and
+choices file retain each inherited row verbatim, including variants, template
+fingerprints, reservations, front edges and material selections. Frozen profile,
+registry and prop-kit catalog snapshots remain unchanged. Metadata is rebased to
+the expanded map/support frame so a subsequent pipeline plan or repeated
+expansion can continue safely; the old files remain archived as provenance.
+
+Every added building receives an **unassessed, review-required row**, no selected
+variant and `applied: false`. Previous stages are scoped to inherited geography,
+not reported as newly applied; baseline reviews remain, and a new-area review is
+added. This does not run templates, propagate per-anchor state for every prop
+family, or finish the new region. The assembler's separately audited inferred
+source-surface microfinish remains distinct from pipeline choices.
+
+The inherited presentation reference/bytes stay fixed. Native preservation
+compares effective materials and sun/ambient settings as well as geometry.
+Fitted shadow coverage may grow for the larger map but cannot shrink.
+
+```powershell
+# Actual generic-pipeline state plus static material/lighting fixture:
+.\.venv\Scripts\python.exe -m tests.export_reviewed_expansion_fixture `
+  --suffix finish_state --finished
+
+# Equivalent durable expansion job, usable with verified handoff:
+.\.venv\Scripts\python.exe -m tests.export_expansion_job_fixture `
+  --suffix finish_state_job --finished
+```
+
+Default expansion still rejects these finish contracts without the explicit
+preservation flag. General finished-map, street-replacement, dynamic-controller,
+GLB and external-resource migration remain separate work.
 
 ### Native fixture
 

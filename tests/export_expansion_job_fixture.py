@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--no-road-continuation", action="store_true",
                         help="Retain a playable blockout with missing seam-drive coverage for handoff failure tests.")
     parser.add_argument("--reviewed", action="store_true", help="Preserve static synthetic reviewed building/furniture assets.")
+    parser.add_argument("--finished", action="store_true", help="Preserve synthetic generic-pipeline state and static presentation.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -26,14 +27,14 @@ def main():
         raise ValueError("Fixture outputs must be new; existing previews are preserved.")
     owner = unittest.TestCase()
     try:
-        from tests.export_reviewed_expansion_fixture import add_reviewed_assets
+        from tests.export_reviewed_expansion_fixture import add_finished_assets, add_reviewed_assets
         case, _ = fixture(owner, extend_roads=not args.no_road_continuation,
-                          decorate_parent=add_reviewed_assets if args.reviewed else None)
+                          decorate_parent=add_finished_assets if args.finished else add_reviewed_assets if args.reviewed else None)
         shutil.copytree(case.parent.parent, parent)
         with patch.object(acquisition, "download_bbox", side_effect=case.download), \
                 patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):
             state = generator.expand(parent / "city.json", BOUNDS, job, allow_download=True,
-                                     preserve_reviewed=args.reviewed)
+                                     preserve_reviewed=args.reviewed or args.finished)
         generator.export(job, expanded)
         print(state["status"], expanded / "city.json")
         print("Mocked providers only. Native/visual review pending; selection unchanged.")

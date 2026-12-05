@@ -68,6 +68,11 @@ func meshes(model: Node3D, prefix: String, result: Dictionary) -> void:
 func inspect_world(world: Node3D) -> Dictionary:
 	texture_cache.clear()
 	var result := {"render": {}, "buildings": {}, "reviewed_instances": 0}
+	var sun: DirectionalLight3D = world.find_children("*", "DirectionalLight3D", true, false)[0]
+	var environment: WorldEnvironment = world.find_children("*", "WorldEnvironment", true, false)[0]
+	result.lighting = [sun.light_energy, sun.light_color, sun.shadow_enabled,
+		environment.environment.ambient_light_energy, environment.environment.ambient_light_color]
+	result.shadow_distance = sun.directional_shadow_max_distance
 	meshes(world.imported, "base", result.render)
 	for index in range(world.replacements.size()):
 		meshes(world.replacements[index], "override/"+str(index), result.render)
@@ -120,10 +125,14 @@ func run() -> void:
 				failures.append("Inherited "+group+" changed: "+key)
 	if snapshots[0].reviewed_instances != snapshots[1].reviewed_instances:
 		failures.append("Reviewed instance count changed.")
+	var lighting_preserved: bool = (snapshots[0].lighting == snapshots[1].lighting and
+		float(snapshots[1].shadow_distance)+.001 >= float(snapshots[0].shadow_distance))
+	if not lighting_preserved:
+		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	var report := {"kind": "MAP_GENERATOR_INHERITED_VISUALS", "passed": failures.is_empty(),
 		"failures": failures, "inherited_meshes": snapshots[0].render.size(),
 		"inherited_building_colliders": snapshots[0].buildings.size(),
-		"reviewed_instances": snapshots[0].reviewed_instances}
+		"reviewed_instances": snapshots[0].reviewed_instances, "lighting_preserved": lighting_preserved}
 	var output := FileAccess.open(args[2], FileAccess.WRITE)
 	if output == null:
 		quit(1)

@@ -16,6 +16,8 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/terrain_elevation.py", "tools/map_generator.py", "tools/city_package.py",
                   "tools/map_reviewed_preservation.py", "tools/city_elevation.py",
+                  "tools/map_finish_preservation.py", "tools/city_pipeline.py", "tools/surface_policy.py",
+                  "tools/city_finish.py",
                   "config/map_generator.json", "config/terrain.json")
 
 
@@ -53,10 +55,16 @@ def preservation(parent, candidate):
     for key in ("visual_overrides", "visual_layers"):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
-    if old.get("visual_overrides") or old.get("visual_layers"):
+    if old.get("presentation") != city.get("presentation") or bool(old.get("pipeline")) != bool(city.get("pipeline")):
+        raise ValueError("Inherited finish contract reference changed.")
+    if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
         from tools.map_reviewed_preservation import inventory
         if report.get("reviewed_preservation") != inventory(parent, old, before):
             raise ValueError("Reviewed preservation inventory is missing or changed.")
+        contracts = report["reviewed_preservation"].get("finish_contracts")
+        if contracts:
+            from tools.map_finish_preservation import check_preserved
+            check_preserved(parent, candidate, old, city, before, after, contracts)
     if old.get("scenery_finish"):
         prior = read_json(asset_path(parent, old["scenery_finish"]))["assignments"]
         current = read_json(asset_path(candidate, city["scenery_finish"]))["assignments"]
@@ -169,7 +177,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         receipt["integration"] = reports[0]
         if parent:
             old_city = validate(parent)
-            if old_city["visual_overrides"] or old_city.get("visual_layers"):
+            if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
                                          "res://cities/parent/city.json", uri, str(output / "inherited_visuals.json")])
@@ -177,7 +185,8 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 receipt["inherited_visuals"] = visuals
                 count = len(old_city["visual_overrides"])+len(old_city.get("visual_layers", []))
                 if (visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or visuals.get("passed") is not True or
-                        visuals.get("reviewed_instances") != count or not visuals.get("inherited_meshes")):
+                        visuals.get("reviewed_instances") != count or not visuals.get("inherited_meshes") or
+                        visuals.get("lighting_preserved") is not True):
                     raise ValueError("Missing/failed native inherited visual preservation evidence.")
         run("drive", ["--headless", "--fixed-fps", "60", "--script", "res://tests/godot_generator_drive.gd",
                       "--", uri, str(output / "drive.json")])
@@ -255,7 +264,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         {"baseline", "seam_drive"} if parent else set())
     if parent:
         old = validate(parent)
-        if old["visual_overrides"] or old.get("visual_layers"):
+        if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
             required.add("inherited_visuals")
     if (receipt.get("kind") != "MAP_GENERATOR_NATIVE_VERIFICATION" or receipt.get("passed") is not True or
             receipt.get("candidate_sha256") != digest(candidate) or

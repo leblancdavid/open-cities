@@ -14,7 +14,7 @@ from tools.reconstruct import ROOT, read_json
 CAPABILITY = "static_reviewed_blockout_expansion_v1"
 COMMON_KEYS = {"id", "scene", "translation", "attribution", "kind", "note", "reviewed",
                "anchor_id", "kit", "kit_version", "profile"}
-OVERRIDE_KEYS = COMMON_KEYS | {"building_id", "original_visual_names", "surface_materials", "inspection_camera"}
+OVERRIDE_KEYS = COMMON_KEYS | {"building_id", "original_visual_names", "surface_materials", "inspection_camera", "inferred"}
 
 
 def policy():
@@ -116,10 +116,15 @@ def inventory(parent, city, data):
                             material_annotations_sha256=signature(entry.get("surface_materials", {})),
                             support="unchanged inherited support; no relocation or ground inference",
                             collision="source map collision retained; visual asset adds none"))
-    return dict(capability=CAPABILITY, instances=sorted(records, key=lambda r: r["id"]),
-                vertices=vertices, reviewed_descriptors_sha256=signature(
-                    dict(visual_overrides=city["visual_overrides"], visual_layers=city.get("visual_layers", []))),
-                collision_changed=False, placements_changed=False)
+    result = dict(capability=CAPABILITY, instances=sorted(records, key=lambda r: r["id"]),
+                  vertices=vertices, reviewed_descriptors_sha256=signature(
+                      dict(visual_overrides=city["visual_overrides"], visual_layers=city.get("visual_layers", []))),
+                  collision_changed=False, placements_changed=False)
+    from tools.map_finish_preservation import inventory as finish_inventory
+    contracts = finish_inventory(parent, city, data)
+    if contracts:
+        result["finish_contracts"] = contracts
+    return result
 
 
 def check_additions(record, road_faces, buildings, clearance):

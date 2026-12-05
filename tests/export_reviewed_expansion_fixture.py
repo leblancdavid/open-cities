@@ -12,7 +12,7 @@ from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.terrain_elevation import SupportGrid
 
 
-def add_reviewed_assets(parent):
+def add_reviewed_assets(parent, with_presentation=False):
     """Decorate only a newly created test-owned parent, before source capture."""
     city = validate(parent)
     if city["visual_overrides"] or city.get("visual_layers"):
@@ -30,6 +30,10 @@ def add_reviewed_assets(parent):
         if "_inferred_wall_" in node["name"]:
             for primitive in reviewed["meshes"][node["mesh"]]["primitives"]:
                 reviewed["materials"][primitive["material"]]["pbrMetallicRoughness"]["baseColorFactor"] = [.12, .29, .46, 1]
+    wall = next(node for node in nodes if "_inferred_wall_" in node["name"])
+    if with_presentation:
+        for primitive in reviewed["meshes"][wall["mesh"]]["primitives"]:
+            reviewed["materials"][primitive["material"]]["name"] = "Urban_concrete"
     folder = parent.parent / "reviewed_fixture"
     folder.mkdir()
     write_json(folder / "building.gltf", reviewed)
@@ -47,6 +51,19 @@ def add_reviewed_assets(parent):
         id="fixture/reviewed-building", building_id=building["id"], scene="reviewed_fixture/building.gltf",
         attribution=attribution, translation=[0, 0, 0], original_visual_names=[n["name"] for n in nodes],
         reviewed=True, note="Synthetic authored override; preserve exact geometry and colour.")]
+    if with_presentation:
+        roof = next(node for node in nodes if "_inferred_roof_" in node["name"])
+        primitive = reviewed["meshes"][roof["mesh"]]["primitives"][0]
+        roof_material = reviewed["materials"][primitive["material"]]["name"]
+        city["visual_overrides"][0]["surface_materials"] = {
+            roof_material: dict(material="roof_membrane", strength=.35)}
+        presentation = dict(schema_version=1, description="Synthetic static finish, not measured lighting.",
+                            lighting=dict(sun_energy=.85, ambient_energy=.32, shadow_distance_m=100,
+                                          sun_color=[1, .96, .9], ambient_color=[.67, .73, .8]),
+                            materials={wall["name"]: dict(kind="concrete", color=[.42, .45, .48],
+                                                          variation=.035, coordinates="world")})
+        write_json(folder / "presentation.json", presentation)
+        city["presentation"] = "reviewed_fixture/presentation.json"
     field = SupportGrid(data["terrain"]["support_grid"])
     city["visual_layers"] = [dict(
         id="fixture/reviewed-bench", anchor_id="fixture/bench-anchor", kit="street_furniture", kit_version=2,
@@ -68,9 +85,36 @@ def add_reviewed_assets(parent):
     validate(parent)
 
 
+def add_finished_assets(parent):
+    """A real generic-pipeline output with explicit legacy fixture choice provenance."""
+    add_reviewed_assets(parent, with_presentation=True)
+    from tools import city_pipeline
+    from tools.map_generator import signature
+    config = read_json(ROOT / "config/city_pipeline.json")
+    config["seed"] = "fixture-preserved-finish-seed"
+    config["stages"] = {key: False for key in config["stages"]}
+    profile = parent.parent.parent / "finished_fixture_profile.json"
+    write_json(profile, config)
+    previous = city_pipeline.plan(parent, profile_path=profile)
+    for row in previous["buildings"]:
+        if row.get("protected_override"):
+            template = dict(id="fixture_legacy_variant", generator="fixture_frozen_asset",
+                            note="Metadata-only legacy provenance; the reviewed asset is never regenerated.")
+            row.update(variant=template["id"], template=template, template_sha256=signature(template),
+                       front_edge=1, applied=True, choice_basis="fixture_reviewed_choice",
+                       archetype="office", classification_basis="manual_override")
+    state = parent.parent.parent / "finished_fixture_previous_choices.json"
+    write_json(state, previous)
+    output = parent.parent.parent / "finished_fixture_parent"
+    city_pipeline.build(parent, output, profile_path=profile, state_path=state)
+    return output / "city.json"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suffix", required=True)
+    parser.add_argument("--finished", action="store_true",
+                        help="Include actual pipeline choice-state plus a static opaque/lighting presentation.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -82,7 +126,7 @@ def main():
     from tests.test_map_expansion_build import fixture
     owner = unittest.TestCase()
     try:
-        case, cache = fixture(owner, decorate_parent=add_reviewed_assets)
+        case, cache = fixture(owner, decorate_parent=add_finished_assets if args.finished else add_reviewed_assets)
         shutil.copytree(case.parent.parent, parent)
         shutil.copytree(cache.parent, sources)
         report = build(parent / "city.json", sources / "expansion_cache.json", expanded, preserve_reviewed=True)

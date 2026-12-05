@@ -1,0 +1,210 @@
+"""Preserve bounded pipeline decision state and static presentation, without finishing new geography."""
+import copy
+
+from tools.city_package import asset_path, digest, validate_presentation
+from tools.map_generator import atomic_json, signature
+from tools.reconstruct import ROOT, read_json
+from tools.terrain_elevation import load_city_state, state_record
+
+CAPABILITY = "static_finish_state_expansion_v1"
+FIELDS = {"pipeline", "presentation"}
+NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
+
+
+def policy():
+    value = read_json(ROOT / "config/map_generator.json")["capabilities"][CAPABILITY]
+    if value["status"] != "available_with_review_limits" or value["automatic_selection"] is not False:
+        raise ValueError("Finish-state preservation requires its review-limited capability.")
+    return value
+
+
+def document(parent, city, relative, limits):
+    if relative not in city["files"]:
+        raise ValueError("Finish-state dependency must be hashed: "+str(relative))
+    path = asset_path(parent, relative)
+    if path.stat().st_size > limits["maximum_json_bytes"]:
+        raise ValueError("Finish-state JSON exceeds its byte budget.")
+    value = read_json(path)
+    if not isinstance(value, dict):
+        raise ValueError("Finish-state dependency must be an object: "+relative)
+    return value
+
+
+def inventory(parent, city, data):
+    if not any(city.get(field) for field in FIELDS):
+        return None
+    limits = policy()
+    result = dict(capability=CAPABILITY)
+    if city.get("presentation"):
+        relative = city["presentation"]
+        profile = document(parent, city, relative, limits)
+        validate_presentation(profile)
+        allowed = {"schema_version", "description", "policy", "lighting", "materials", "paving_axis", "furniture"}
+        lighting_keys = {"sun_energy", "sun_color", "ambient_energy", "ambient_color", "shadow_distance_m"}
+        material_keys = {"kind", "color", "variation", "joint_spacing_m", "joint_width_m", "coordinates"}
+        if (set(profile)-allowed or set(profile.get("lighting", {}))-lighting_keys or
+                not {"sun_energy", "ambient_energy", "shadow_distance_m"} <= profile.get("lighting", {}).keys()):
+            raise ValueError("Only bounded static lighting/opaque presentation is supported; landscape/glazing need review.")
+        selectors = set()
+        for entry in city["visual_overrides"]:
+            scene = read_json(asset_path(parent, entry["scene"]))
+            selectors.update(node.get("name") for node in scene["nodes"] if "mesh" in node)
+        for name, spec in profile.get("materials", {}).items():
+            if name not in selectors or set(spec)-material_keys or spec.get("coordinates", "world") != "world":
+                raise ValueError("Presentation needs an existing replacement mesh and world-coordinate static material: "+name)
+        if "furniture" in profile:
+            from tools.city_finish import validate_furniture
+            validate_furniture(profile["furniture"])  # Metadata only; never rerun placement.
+        result["presentation"] = dict(path=relative, sha256=city["files"][relative],
+                                      material_selectors=sorted(profile.get("materials", {})))
+    if city.get("pipeline"):
+        relative = city["pipeline"]
+        report = document(parent, city, relative, limits)
+        if report.get("schema_version") != 1 or report.get("kind") != "CITY_PIPELINE_BUILD":
+            raise ValueError("Unsupported pipeline report contract.")
+        choices_path = report.get("choices")
+        choices = document(parent, city, choices_path, limits)
+        from tools.city_pipeline import load_choices
+        seed = choices.get("seed")
+        if not isinstance(seed, str) or not seed:
+            raise ValueError("Pipeline choices require a frozen seed.")
+        rows = load_choices(asset_path(parent, choices_path), seed)
+        if len(rows) > limits["maximum_choice_rows"]:
+            raise ValueError("Pipeline choice budget exceeded; inherited rows cannot be dropped.")
+        ids = {row["id"] for row in data["buildings"]}
+        if any(not isinstance(key, str) or not key for key in rows) or set(rows) != ids:
+            raise ValueError("Pipeline choices must cover the inherited building IDs exactly; ID migration needs review.")
+        elevation, support = load_city_state(parent)
+        expected_terrain = state_record(elevation, support)
+        if (choices.get("terrain_state") != expected_terrain or
+                choices.get("source_georeference") != data["georeference"] or
+                choices.get("source_map_sha256") != city["files"][city["map"]]):
+            raise ValueError("Pipeline choice map/terrain frame is stale; migrate its state explicitly.")
+        if not isinstance(choices.get("profile"), dict) or choices["profile"].get("seed") != seed:
+            raise ValueError("Pipeline profile and choice seed differ.")
+        if report.get("profile") and document(parent, city, report["profile"], limits) != choices["profile"]:
+            raise ValueError("Pipeline continuation profile differs from its frozen choices.")
+        overrides = {entry.get("building_id"): entry for entry in city["visual_overrides"]}
+        for key, row in rows.items():
+            if type(row.get("applied", False)) is not bool:
+                raise ValueError("Pipeline applied choice must be a boolean: "+key)
+            if row.get("status") == "ready" and row.get("applied") is not True:
+                raise ValueError("Incomplete ready pipeline choice needs its applied asset: "+key)
+            if (row.get("applied") or row.get("protected_override")) and key not in overrides:
+                raise ValueError("Applied/protected pipeline choice has no inherited asset: "+key)
+            if row.get("surface_materials") or overrides.get(key, {}).get("surface_materials"):
+                from tools.surface_policy import signatures
+                selections = row.get("surface_materials", {})
+                if (overrides.get(key, {}).get("surface_materials") != selections or
+                        signatures(selections) != row.get("surface_material_signatures")):
+                    raise ValueError("Pinned pipeline material selection/definition differs from the inherited asset: "+key)
+        if (not isinstance(report.get("stages"), list) or not isinstance(report.get("review_queue"), list) or
+                any(not isinstance(row, dict) or not isinstance(row.get("stage"), str) or
+                    not isinstance(row.get("status"), str) for row in report["stages"]) or
+                any(not isinstance(row, dict) for row in report["review_queue"])):
+            raise ValueError("Pipeline report needs explicit stage and review inventories.")
+        result["pipeline"] = dict(
+            report=relative, report_sha256=city["files"][relative],
+            choices=choices_path, choices_sha256=city["files"][choices_path], seed=seed,
+            inherited_feature_ids=sorted(rows), rows_sha256=signature([rows[key] for key in sorted(rows)]))
+    return result
+
+
+def continue_pipeline(root, parent, original, result, data, prefix, contracts):
+    """Archive old bytes; rebase state metadata and defer every new feature."""
+    if not contracts or "pipeline" not in contracts:
+        return
+    record = contracts["pipeline"]
+    choices = copy.deepcopy(read_json(asset_path(parent, record["choices"])))
+    inherited = set(record["inherited_feature_ids"])
+    added = sorted({row["id"] for row in data["buildings"]}-inherited)
+    reason = NEW_AREA_REASON
+    choices["buildings"] += [dict(id=key, status="review_required", reason=reason, applied=False) for key in added]
+    if len(choices["buildings"]) > policy()["maximum_choice_rows"]:
+        raise ValueError("Expanded pipeline choice budget exceeded; inherited rows cannot be dropped.")
+    elevation = read_json(root / data["terrain"]["source"])
+    choices.update(source_city_sha256=digest(parent), source_map_sha256=result["files"][result["map"]],
+                   source_georeference=copy.deepcopy(data["georeference"]),
+                   terrain_state=state_record(elevation, data["terrain"]["support_grid"]),
+                   source_import_skips=copy.deepcopy(data.get("skipped", [])),
+                   source_import_warnings=copy.deepcopy(data.get("source_warnings", [])),
+                   inherited_choices=dict(path=record["choices"], sha256=record["choices_sha256"]),
+                   continuation="Preserved inherited decisions; new geography is unassessed, not automatically finished.")
+    folder = root / prefix / "pipeline"
+    folder.mkdir()
+    choices_path = prefix+"/pipeline/choices.json"
+    atomic_json(folder / "choices.json", choices)
+    atomic_json(folder / "profile.json", choices["profile"])
+    report = copy.deepcopy(read_json(asset_path(parent, record["report"])))
+    stages = []
+    for stage in report["stages"]:
+        row = copy.deepcopy(stage)
+        row["scope"] = "inherited_area"
+        row["source_status"] = row["status"]
+        if row["status"] in ("applied", "validated"):
+            row["status"] = "preserved"
+        stages.append(row)
+    stages.append(dict(stage="expansion_state_continuation", status="review_required",
+                       scope="new_area", reason=reason))
+    report.update(choices=choices_path, profile=prefix+"/pipeline/profile.json",
+                  stages=stages, review_required=True,
+                  source_city_sha256=digest(parent), network_used=False, collision_changed=False,
+                  continuation=dict(capability=CAPABILITY, **record, added_feature_ids=added),
+                  policy="State continuation only. No template, prop, material or rights approval for new geography.")
+    report["review_queue"] += [dict(kind="building", feature_id=key, status="review_required", reason=reason)
+                               for key in added]
+    report["review_queue"].append(dict(kind="stage", stage="expansion_state_continuation",
+                                      status="review_required", reason=reason))
+    atomic_json(folder / "report.json", report)
+    for path in folder.iterdir():
+        result["files"][path.relative_to(root).as_posix()] = digest(path)
+    result["pipeline"] = prefix+"/pipeline/report.json"
+
+
+def check_preserved(parent, candidate, old, city, before, after, contracts):
+    if not contracts:
+        return
+    if contracts != inventory(parent, old, before):
+        raise ValueError("Inherited finish-state inventory changed.")
+    if old.get("presentation") != city.get("presentation"):
+        raise ValueError("Inherited presentation reference changed.")
+    if "pipeline" not in contracts:
+        return
+    source = contracts["pipeline"]
+    report = read_json(asset_path(candidate, city["pipeline"]))
+    choices = read_json(asset_path(candidate, report["choices"]))
+    prior = read_json(asset_path(parent, source["choices"]))
+    rows = {row["id"]: row for row in choices["buildings"]}
+    expected_added = sorted({row["id"] for row in after["buildings"]}-set(source["inherited_feature_ids"]))
+    if (len(rows) != len(choices["buildings"]) or any(rows.get(row["id"]) != row for row in prior["buildings"]) or
+            set(rows) != {row["id"] for row in after["buildings"]} or
+            any(rows[key].get("status") != "review_required" or rows[key].get("applied") is not False
+                or set(rows[key])-{"id", "status", "reason", "applied"} or rows[key].get("reason") != NEW_AREA_REASON
+                for key in expected_added)):
+        raise ValueError("Inherited pipeline rows changed or new features were silently assigned choices.")
+    current = inventory(candidate, city, after)["pipeline"]
+    if (current["seed"] != source["seed"] or
+            report.get("continuation") != dict(capability=CAPABILITY, **source, added_feature_ids=expected_added) or
+            report.get("review_required") is not True):
+        raise ValueError("Pipeline continuation lineage/review contract changed.")
+    for key in ("profile", "registry", "prop_kits"):
+        if choices.get(key) != prior.get(key):
+            raise ValueError("Frozen pipeline configuration changed: "+key)
+    if document(candidate, city, report.get("profile"), policy()) != prior["profile"]:
+        raise ValueError("Portable pipeline profile changed.")
+    source_report = read_json(asset_path(parent, source["report"]))
+    expected_queue = copy.deepcopy(source_report["review_queue"])
+    expected_queue += [dict(kind="building", feature_id=key, status="review_required", reason=NEW_AREA_REASON)
+                       for key in expected_added]
+    expected_queue.append(dict(kind="stage", stage="expansion_state_continuation",
+                               status="review_required", reason=NEW_AREA_REASON))
+    expected_stages = copy.deepcopy(source_report["stages"])
+    for row in expected_stages:
+        row["scope"] = "inherited_area"
+        row["source_status"] = row["status"]
+        if row["status"] in ("applied", "validated"):
+            row["status"] = "preserved"
+    expected_stages.append(dict(stage="expansion_state_continuation", status="review_required",
+                                scope="new_area", reason=NEW_AREA_REASON))
+    if report.get("review_queue") != expected_queue or report.get("stages") != expected_stages:
+        raise ValueError("Pipeline continuation lost reviews or claimed new finishing.")

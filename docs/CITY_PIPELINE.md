@@ -204,6 +204,17 @@ choices. State is not an asset database: reviewed reconstructions still need to
 be reattached to that source package. Supplying an already finished package
 protects all of its existing overrides rather than retemplating them.
 
+The offline expansion adapter can now carry a bounded pipeline state through
+explicit `--preserve-reviewed` expansion of an otherwise eligible DEM package.
+It archives the old report/choices, retains old decision rows exactly, rebases
+map/support metadata and marks all added features unassessed/review-required.
+It does not rerun this finish pipeline or choose new templates/props. Static
+opaque presentation/lighting may be retained; other finish/controller contracts
+still require review. See [MAP_EXPANSION.md](MAP_EXPANSION.md#pipeline-choices-and-static-finish-continuation).
+When a subsequent pipeline plan sees a protected asset, its prior inferred
+archetype/variant/template provenance and material pins remain distinct from
+current mapped observations; retaining that metadata is not regeneration approval.
+
 ## Finish adapters and safety
 
 The pipeline can generate flat street paving, furniture/material finish,

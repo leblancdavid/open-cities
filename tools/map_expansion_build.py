@@ -37,12 +37,13 @@ def policy():
 
 
 def eligible(parent, city, data, preserve_reviewed=False):
-    reviewed = bool(city["visual_overrides"] or city.get("visual_layers"))
+    reviewed = bool(city["visual_overrides"] or city.get("visual_layers") or city.get("pipeline") or city.get("presentation"))
     if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
-    if set(city) - ALLOWED:
+    allowed = ALLOWED | ({"pipeline", "presentation"} if preserve_reviewed else set())
+    if set(city) - allowed:
         raise ValueError("Unsupported parent finish/runtime contracts require migration: " +
-                         ", ".join(sorted(set(city) - ALLOWED)))
+                         ", ".join(sorted(set(city) - allowed)))
     if ("generator.json" not in city["files"] or
             read_json(asset_path(parent, "generator.json")).get("kind") != "MAP_GENERATOR_BUILD"):
         raise ValueError("Assembly currently requires a generator-owned blockout parent.")
@@ -175,6 +176,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
                          ", ".join(sorted({row["code"] for row in blocking})))
     if reviewed:
         report["reviewed_preservation"] = reviewed
+        report["accepted_preflight_blockers"] = sorted(
+            {row["code"] for row in report["blockers"]} & accepted)
     source = read_json(root / "layout.geojson")
     manifest = read_json(root / "manifest.json")
     for feature in source["features"]:
@@ -328,7 +331,7 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
                       review_required=True, limitations=policy()["limits"])
         if report.get("reviewed_preservation"):
             record["reviewed_preservation"] = report["reviewed_preservation"]
-            record["accepted_preflight_blockers"] = ["reviewed_layer_migration_required"]
+            record["accepted_preflight_blockers"] = report["accepted_preflight_blockers"]
         atomic_json(folder / "report.json", record)
         result = copy.deepcopy(city)
         result["redistribution_approved"] = False  # Parent approval cannot approve newly added geography.
@@ -338,6 +341,10 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         for path in folder.rglob("*"):
             if path.is_file():
                 result["files"][path.relative_to(temporary).as_posix()] = digest(path)
+        contracts = report.get("reviewed_preservation", {}).get("finish_contracts")
+        if contracts:
+            from tools.map_finish_preservation import continue_pipeline
+            continue_pipeline(temporary, parent, city, result, data, prefix, contracts)
         from tools.scenery_materials import rebase_scene_paths
         rebase_scene_paths(temporary, city, result, prefix+"/inherited_materials.json")
         atomic_json(temporary / "city.json", result)
@@ -354,6 +361,9 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         from tools.city_coverage import publish
         publish(temporary / "city.json", prefix+"/coverage")
         final = validate(temporary / "city.json")
+        if contracts:
+            from tools.map_finish_preservation import inventory as finish_inventory
+            finish_inventory(temporary / "city.json", final, data)
         if any(final["files"].get(path) != value or digest(temporary/path) != value for path, value in city["files"].items()):
             raise ValueError("Expanded package would change inherited asset bytes.")
         if (digest(parent) != parent_hash or digest(cache) != cache_hash or validate(parent) != city):

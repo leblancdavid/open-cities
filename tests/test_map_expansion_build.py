@@ -16,7 +16,9 @@ def fixture(test, extend_roads=True, decorate_parent=None):
     case.setUp()
     test.addCleanup(case.doCleanups)
     if decorate_parent:
-        decorate_parent(case.parent)
+        decorated = decorate_parent(case.parent)
+        if decorated is not None:
+            case.parent = decorated
     if extend_roads:
         case.raw["elements"][0]["geometry"][0]["lon"] = BOUNDS[0]
         case.raw["elements"][0]["geometry"][-1]["lon"] = BOUNDS[2]

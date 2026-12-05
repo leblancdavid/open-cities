@@ -42,6 +42,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Expansion seam gate | Stable same-source road-join/terrain-boundary routes with native whole-car support/clearance probes and bidirectional crossing evidence | One eligible straight route only; absent/unsafe/short/curved coverage requires review |
 | Verified handoff | Opt-in final-byte native-verified export/install, retained candidate/parent snapshots, failed attempts and resumable receipt reuse | Defaults remain unreviewed; no visual/rights approval or automatic selection |
 | Static reviewed expansion | Explicit `--preserve-reviewed` for bounded static embedded-glTF building overrides/scenery on otherwise supported DEM blockouts; pinned jobs, envelopes, native render preservation | Not general finished-map migration; controllers, GLB, other finish contracts and outside-support objects still block |
+| Pipeline/static finish continuation | Same explicit mode can retain validated generic-pipeline rows/seed/catalogs/material signatures and static opaque presentation/lighting; new features stay review-required | Does not finish new geography or preserve/regenerate every prop family's state; broader render/controller contracts still block |
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
 
 Related shared work is also committed: selected-map iteration
@@ -98,8 +99,10 @@ Do not restart the coordinator or build a location-picker UI as the next slice.
    It reserves whole envelopes, retains exact assets/descriptors/material choices,
    source collision and terrain, and requires actual native render-preservation
    evidence. Next exercise one supported real package when available and broaden
-   explicitly tested finish/choice/controller contracts. GLB migration, custom
-   presentation and out-of-support objects remain blockers. A larger procedural
+    explicitly tested finish/controller contracts. Bounded pipeline-choice and
+    static opaque-presentation/lighting continuation now exist; added rows are
+    explicitly unassessed, never newly templated. GLB migration, broader
+    presentation, controllers and out-of-support objects remain blockers. A larger procedural
    blockout is not a replacement for reviewed content.
 5. **Connect terrain-aware detailing.**
    Inventory support requirements for buildings, sidewalks, vegetation and
@@ -297,6 +300,7 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 | Native gates/resources/routes | `tools/map_native_validation.py`, `tools/map_native_resources.py`, `tools/map_drive_routes.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py`, `tests/test_map_drive_routes.py`, `tests/export_native_glb_fixture.py` |
 | Required-verification handoff | `tools/map_handoff.py`, `tools/map_generator.py`, `tests/test_map_handoff.py` |
 | Static reviewed preservation | `tools/map_reviewed_preservation.py`, `tests/test_map_reviewed_preservation.py`, `tests/export_reviewed_expansion_fixture.py`, `tests/godot_generator_preservation.gd` |
+| Pipeline/static finish state | `tools/map_finish_preservation.py`, `tests/test_map_finish_preservation.py`, `tools/city_pipeline.py` |
 | Capability limits | `config/map_generator.json` |
 | Synthetic expansion fixtures | `tests/export_expansion_build_fixture.py`, `tests/export_expansion_job_fixture.py`, `tests/godot_expansion_build_smoke.gd` |
 | Selected-map iteration | `tools/city_iterate.py`, `docs/MAP_ITERATION.md` |

@@ -115,6 +115,13 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
         if override.get("action", "generate") not in ("preserve", "generate"):
             raise ValueError("Unknown feature action.")
         if b["id"] in protected:
+            if previous:
+                # Preserve provenance of an existing asset, not permission to
+                # regenerate it from today's template/material definitions.
+                for key in ("archetype", "variant", "template", "template_sha256", "front_edge", "applied",
+                            "choice_basis", "classification_basis", "design_note"):
+                    if key in previous:
+                        row[key] = copy.deepcopy(previous[key])
             row.update(status="preserved", protected_override=True,
                        reason="Existing reviewed/generated visual override takes precedence.")
         elif override.get("action") == "preserve":

@@ -58,6 +58,11 @@ visibility, material/texture signatures and source building colliders across par
 and candidate, not just file hashes. Missing/failed evidence cannot be replaced by
 an ordinary integration/drive pass. Up to four deterministic reviewed-object
 close-up cameras supplement the identical parent/candidate frozen views.
+Supported pipeline/presentation parents require this gate even with no visual
+overrides. It also checks unchanged sun/ambient settings and non-shrinking fitted
+shadow coverage. Python preservation checks require exact inherited choice rows,
+frozen recipe/catalog snapshots, valid continuation lineage and explicit new-area
+reviews; a copied archive with a silently changed active state is insufficient.
 
 Each native process has a 240-second timeout. Runtime snapshots are bounded to
 10,000 files/512 MiB; each package is bounded to 8,192 assets/2 GiB. Drive search

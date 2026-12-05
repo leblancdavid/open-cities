@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "static_finish_state_expansion_v1": {
+      "owner": "tools/map_finish_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_choice_rows": 4096,
+      "maximum_json_bytes": 16777216,
+      "limits": [
+        "Explicit reviewed-preservation mode only; otherwise eligible generator-owned DEM maps.",
+        "Retains pipeline seeds, existing rows, registries/profiles and material signatures without regeneration.",
+        "New feature rows remain unassessed/review-required; metadata adopts the inherited expanded terrain frame.",
+        "Static world-coordinate opaque presentation and lighting only; no landscape, glazing or controllers.",
+        "Old report/state/profile bytes remain archived; new active continuation never approves new-area finishing."
+      ]
+    },
     "static_reviewed_blockout_expansion_v1": {
       "owner": "tools/map_reviewed_preservation.py",
       "status": "available_with_review_limits",

@@ -47,6 +47,7 @@ class NativeValidationTests(unittest.TestCase):
             parent = read_json(Path(cwd) / "cities/parent/city.json")
             write_json(Path(command[-1]), dict(
                 kind="MAP_GENERATOR_INHERITED_VISUALS", passed=True, inherited_meshes=1,
+                lighting_preserved=True,
                 reviewed_instances=len(parent["visual_overrides"])+len(parent.get("visual_layers", []))))
         elif "res://tests/godot_city_elevation_capture.gd" in command:
             output = Path(command[-1])
