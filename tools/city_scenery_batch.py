@@ -11,7 +11,7 @@ def build(source, output, lane_profile=None):
     from tools.city_graded_furniture import build as furniture
     from tools.city_graded_wayfinding import build as wayfinding
     from tools.city_lamp_props import build as lamps, sidewalk_faces
-    from tools.city_lane_markings import build as lanes
+    from tools.city_lane_markings import LaneReviewRequired, build as lanes
     from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
     from tools.city_mapped_paving import build as ground
     from tools.city_mapped_woodland import build as woodland
@@ -41,9 +41,12 @@ def build(source, output, lane_profile=None):
             target = temporary/key
             try:
                 report = adapter(current, target)
-            except CrossingReviewRequired as error:
-                stages.append(dict(stage=key, status="review_required", reason=str(error),
-                                   skipped=error.skipped, **error.counts))
+            except (CrossingReviewRequired, LaneReviewRequired) as error:
+                if not error.counts["candidate_count"] and city.get(key):
+                    stages.append(dict(stage=key, status="retained", report=city[key], **error.counts))
+                else:
+                    stages.append(dict(stage=key, status="review_required", reason=str(error),
+                                       skipped=error.skipped, **error.counts))
                 return
             except ValueError as error:
                 if not str(error).startswith(expected):
@@ -61,13 +64,15 @@ def build(source, output, lane_profile=None):
             if key == "mapped_crossings":
                 row.update({name: report[name] for name in ("candidate_count", "scanned_count", "unscanned_count",
                                                             "retained_crossings", "added_crossings")})
+            elif key == "lane_markings":
+                row.update({name: report[name] for name in ("candidate_count", "retained_roads", "added_roads")})
             stages.append(row)
             applied.add(key)
 
         run("mapped_crossings", lambda src, dst: crossings(src, None, dst),
             ("Existing crossing work", "Crossing paint requires", "Crossing evidence requires"), continuation=True)
         run("lane_markings", lambda src, dst: lanes(src, dst, lane_profile),
-            ("No supported mapped lane dividers", "Lane paint needs", "Existing road visuals"),
+            ("Lane paint needs", "Existing road visuals", "Existing lane paint"), continuation=bool(lane_profile),
             unavailable=None if lane_profile else "Select a regional lane paint profile explicitly.")
         run("terrain_sidewalks", sidewalks, ("Mapped terrain sidewalks require inherited applied DEM support.",
             "Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter.",

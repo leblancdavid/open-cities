@@ -345,6 +345,11 @@ road triangles. It does not change traffic behavior or collision.
 For the generic bulk build, put `"lane_markings": "us_urban_oneway"` in the
 city pipeline profile or the generator's scenery request. The batch paints
 lane dividers after crossings so it can preserve their clearance.
+Rerun the same profile to continue on eligible roads without paint. The pass
+keeps existing meshes and placements, reserves their footprints, and adds up
+to eight roads within the cumulative 6,000-triangle limit. A changed profile
+or reviewed road replacement needs separate review. Reports distinguish
+retained roads, new paint, and remaining roads blocked by support or budget.
 
 `city_iterate build --bridge-finish` fits thin inset metal coping to the
 existing exported bridge rail tops. It qualifies the actual rendered support

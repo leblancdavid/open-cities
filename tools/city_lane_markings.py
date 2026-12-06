@@ -15,6 +15,16 @@ from tools.placement_surfaces import TriangleSurface
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.scenery_materials import audit
 
+MAX_NEW_ROADS = 8
+MAX_TRIANGLES = 6000
+
+
+class LaneReviewRequired(ValueError):
+    def __init__(self, reason, counts, skipped):
+        super().__init__(reason)
+        self.counts = counts
+        self.skipped = skipped
+
 
 def load_profile(name):
     profiles = read_json(ROOT / "config/lane_markings.json")
@@ -25,8 +35,8 @@ def load_profile(name):
 
 
 def review_views(report):
-    return [dict(row["review_camera"], name=f"lane_{index:02}") for index, row in
-            enumerate(report["placements"])]
+    added = report["placements"][report.get("retained_roads", 0):]
+    return [dict(row["review_camera"], name=f"lane_{index:02}") for index, row in enumerate(added)]
 
 
 def elevated(road):
@@ -78,10 +88,26 @@ def build(city_path, output, profile):
     if output.exists() or output.is_relative_to(city_path.parent) or city_path.parent.is_relative_to(output):
         raise ValueError("Choose a new separate lane paint output.")
     cfg = load_profile(profile)
-    if any(city.get(key) for key in ("lane_markings", "intersections")) or any(
+    if city.get("intersections") or any(
             name == "mapped_roads" or name.startswith("road_")
             for entry in city["visual_overrides"] for name in entry["original_visual_names"]):
         raise ValueError("Existing road visuals need separate review.")
+    previous = city.get("lane_markings")
+    retained = []
+    used = 0
+    if previous:
+        report = read_json(asset_path(city_path, previous))
+        if (report.get("schema_version") != 1 or report.get("kind") != "INFERRED_LANE_DIVIDERS"
+                or report.get("profile") != profile or report.get("dimensions") != cfg
+                or type(report.get("triangles")) is not int or not 0 <= report["triangles"] <= MAX_TRIANGLES):
+            raise ValueError("Existing lane paint requires the same regional profile and a supported triangle budget.")
+        retained = report["placements"]
+        layers = {layer["scene"] for layer in city.get("visual_layers", [])}
+        if len({row["road_id"] for row in retained}) != len(retained) or any(
+                row.get("scene") not in layers for row in retained):
+            raise ValueError("Existing lane paint report does not match inherited layers.")
+        used = report["triangles"]
+    retained_roads = {row["road_id"] for row in retained}
     data = read_json(asset_path(city_path, city["map"]))
     if not data.get("road_collision_faces"):
         raise ValueError("Lane paint needs an exported road deck.")
@@ -91,6 +117,8 @@ def build(city_path, output, profile):
     obstacles = [footprint(b) for b in data["buildings"]]
     obstacles.extend(Polygon([p[::2] for p in face]) for face in data.get("water", {}).get("triangles", []))
     obstacles.extend(Polygon([p[::2] for p in face]).buffer(3) for face in data.get("bridge_collision_faces", []))
+    obstacles.extend(Polygon(row["footprint"]) for row in data.get("building_passages", []))
+    obstacles.extend(shape(row["geometry"]).buffer(.15) for row in retained)
     if city.get("mapped_crossings"):
         report = read_json(asset_path(city_path, city["mapped_crossings"]))
         obstacles.extend(Polygon(row["footprint"]).buffer(2.5) for row in report["placements"])
@@ -103,10 +131,12 @@ def build(city_path, output, profile):
                 obstacles.append(transform(project, shape(feature["geometry"])).buffer(2.5))
     reserved = unary_union(obstacles)
     records, geometry, skipped = [], [], []
-    used = 0
-    for key, road in sorted(roads.items()):
-        lanes = lane_count(road)
-        if not lanes:
+    eligible = [(key, count) for key, road in sorted(roads.items())
+                if key not in retained_roads and (count := lane_count(road))]
+    for key, lanes in eligible:
+        road = roads[key]
+        if len(records) >= MAX_NEW_ROADS or used >= MAX_TRIANGLES:
+            skipped.append(dict(road_id=key, reason="Lane paint addition or triangle budget reached."))
             continue
         forbidden = reserved.union(unary_union([
             axis.buffer(roads[k]["width_m"]/2+(5 if elevated(roads[k]) else 1.5))
@@ -118,8 +148,8 @@ def build(city_path, output, profile):
             continue
         parts = [face for stroke, _ in placed for face in
                  supported_paving_faces(surface, stroke, cfg["surface_offset_m"], "white", [.72, .71, .66])]
-        if len(records) >= 8 or used+len(parts) > 6000:
-            skipped.append(dict(road_id=key, reason="Review or triangle budget reached."))
+        if used+len(parts) > MAX_TRIANGLES:
+            skipped.append(dict(road_id=key, reason="Cumulative lane paint triangle budget reached."))
             continue
         area = unary_union([stroke for stroke, _ in placed])
         vertices = np.asarray([point for _, face, _, _ in parts for point in face])
@@ -136,8 +166,10 @@ def build(city_path, output, profile):
         geometry.append(parts)
         reserved = reserved.union(area.buffer(.15))
         used += len(parts)
+    counts = dict(candidate_count=len(eligible), retained_roads=len(retained), added_roads=len(records))
     if not records:
-        raise ValueError("No supported mapped lane dividers: "+str(skipped))
+        raise LaneReviewRequired("No supported mapped lane dividers." if eligible else "No remaining eligible roads.",
+                                 counts, skipped)
     source_hash = digest(city_path)
     prefix = "lane_markings/"+source_hash[:16]
     inherited = set(city["files"])
@@ -162,8 +194,8 @@ def build(city_path, output, profile):
             city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit, translation=origin.tolist()))
         summary = dict(schema_version=1, kind="INFERRED_LANE_DIVIDERS", source_city_sha256=source_hash,
                        source_layout_sha256=city["files"].get(layout), profile=profile,
-                       dimensions=cfg, placements=records, skipped=skipped,
-                       triangles=used, collision_changed=False, traffic_changed=False)
+                       dimensions=cfg, placements=retained+records, skipped=skipped, previous_report=previous,
+                       triangles=used, collision_changed=False, traffic_changed=False, **counts)
         write_json(folder / "report.json", summary)
         for path in folder.iterdir():
             city["files"][path.relative_to(staged).as_posix()] = digest(path)
