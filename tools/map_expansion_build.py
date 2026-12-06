@@ -37,6 +37,8 @@ def policy():
 
 
 def eligible(parent, city, data, preserve_reviewed=False):
+    if data.get("building_passages"):
+        raise ValueError("Expansion of resolved building passages needs a dedicated preservation adapter.")
     reviewed = any(city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration"))
     if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")

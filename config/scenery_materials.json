@@ -8,6 +8,7 @@
   "description": "Shared semantic material-role contracts. No color/name-of-place guessing. Unrecognized roles produce review records. Text is deliberately clean.",
   "roles": {
     "Urban_concrete": "concrete_cast", "Bridge_coping": "metal_brushed",
+    "Passage_asphalt": "asphalt_fine", "Passage_wall": "concrete_cast", "Passage_roof": "roof_membrane", "Passage_frame": "metal_painted", "Passage_glazing": "glass_clean",
     "Fixture_metal": "metal_painted", "Fixture_lamp": "lamp_prismatic",
     "Riverfront_bark": "bark_ridged",
     "Foundation_concrete": "concrete_cast", "elevation_ground": "soil_dry",

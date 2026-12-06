@@ -70,7 +70,8 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
           terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
           river_finish=False, frontage_plan=None, mapped_crossings=False, mapped_paving=False, mapped_woodland=False,
-          lane_markings=None, bridge_finish=False, mapped_grass=False, auto_frontage=False, scenery_batch=False):
+          lane_markings=None, bridge_finish=False, mapped_grass=False, auto_frontage=False, scenery_batch=False,
+          passage_plan=None):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -81,7 +82,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
     planned_scenery = (frontage_plan, auto_frontage, mapped_crossings, mapped_paving, mapped_woodland,
-                       lane_markings if not scenery_batch else None, bridge_finish, mapped_grass)
+                       lane_markings if not scenery_batch else None, bridge_finish, mapped_grass, passage_plan)
     batch_stages, applied = [], set()
     if scenery_batch:
         if any((*planned_scenery, urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
@@ -96,7 +97,10 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)) or (
                 sum(map(bool, planned_scenery)) > 1):
             raise ValueError("Run planned scenery separately from other iteration modes.")
-        if frontage_plan or auto_frontage:
+        if passage_plan:
+            from tools.city_building_passages import build as resolve_passages
+            resolve_passages(source, passage_plan, output)
+        elif frontage_plan or auto_frontage:
             from tools.city_blockout_frontage import build as finish_frontage
             finish_frontage(source, frontage_plan, output, automatic=auto_frontage)
         elif mapped_crossings:
@@ -204,7 +208,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
                                   mapped_crossings=mapped_crossings,
                                   mapped_paving=mapped_paving, mapped_woodland=mapped_woodland,
                                   lane_markings=lane_markings, bridge_finish=bridge_finish, mapped_grass=mapped_grass,
-                                  terrain_sidewalks=terrain_sidewalks,
+                                   terrain_sidewalks=terrain_sidewalks, building_passages=bool(passage_plan),
                                   publish_expansion_sidewalks=publish_expansion_sidewalks,
                                  extend_street_props=extend_street_props, tree_scale=tree_scale,
                                   tree_structure=tree_structure, tip_foliage=tip_foliage, resize_crowns=resize_crowns,
@@ -289,8 +293,13 @@ def verification(city_path, godot, output, root=ROOT):
     data = read_json(asset_path(city_path, city["map"]))
     # Preservation includes every inherited hashed file, map, override, layer, and controller.
     old = validate(source)
+    passages = run.get("enabled", {}).get("building_passages")
+    if passages:
+        from tools.city_building_passages import verify_preservation
+        verify_preservation(source, city_path, old, city)
+    protected = ("visual_overrides",) if passages else ("map", "scene", "visual_overrides")
     if any(city["files"].get(k) != v for k, v in old["files"].items()) or any(
-            city.get(k) != old.get(k) for k in ("map", "scene", "visual_overrides")):
+            city.get(k) != old.get(k) for k in protected):
         raise ValueError("Candidate would replace protected inherited content.")
     if old.get("presentation") and read_json(asset_path(source, old["presentation"])) != read_json(
             asset_path(city_path, city["presentation"])):
@@ -328,7 +337,7 @@ def verification(city_path, godot, output, root=ROOT):
         mapped_grass = run.get("enabled", {}).get("mapped_grass")
         scenery_batch = run.get("enabled", {}).get("scenery_batch")
         if any((river_finish, frontage, mapped_crossings, mapped_paving, mapped_woodland, lane_markings, bridge_finish,
-                mapped_grass, scenery_batch)):
+                 mapped_grass, scenery_batch, passages)):
             drive_path = output / "drive.json"
             run_godot("drive", ["--headless", "--fixed-fps", "60", "--script", "tests/godot_generator_drive.gd",
                                 "--", uri, str(drive_path)])
@@ -339,6 +348,9 @@ def verification(city_path, godot, output, root=ROOT):
             run_godot("drive", ["--headless", "--script", "tests/godot_city_elevation_smoke.gd", "--", uri])
         else:
             run_godot("drive", ["--headless", "--script", "tests/godot_city_drive_smoke.gd", "--", "--city="+uri])
+        if passages:
+            run_godot("building_passages", ["--headless", "--fixed-fps", "60", "--script",
+                                          "tests/godot_building_passages_smoke.gd", "--", uri])
         if city.get("urban_surfaces") and read_json(asset_path(city_path, city["urban_surfaces"])).get("placements"):
             run_godot("urban_surfaces", ["--headless", "--script", "tests/godot_urban_surfaces_smoke.gd", "--", uri])
         if city.get("terrain_sidewalks"):
@@ -387,6 +399,9 @@ def verification(city_path, godot, output, root=ROOT):
         views = [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
                       target=[center[0], center[1], center[2]], fov=65)]
         views += [dict(camera, name=f"street_{i}") for i, camera in enumerate(city.get("design_views", [])[:2])]
+        if passages:
+            from tools.building_passages import camera_views
+            views.extend(camera_views(data["building_passages"]))
         if frontage:
             from tools.city_design import street_camera
             report = read_json(asset_path(city_path, city["frontage"]))
@@ -603,6 +618,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("bridge_finish") and not any(
             c.get("check") == "bridge_finish_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native bridge finish verification is missing.")
+    if run.get("enabled", {}).get("building_passages") and not any(
+            c.get("check") == "building_passages" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native building passage drive and clearance verification is missing.")
     if run.get("enabled", {}).get("mapped_grass") and not any(
             c.get("check") == "grass_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped grass verification is missing.")
@@ -661,6 +679,7 @@ def main():
     parser.add_argument("--mapped-woodland", action="store_true", help="Place inferred trees within mapped woodland.")
     parser.add_argument("--lane-markings", metavar="PROFILE", help="Use an explicit regional one-way lane paint profile.")
     parser.add_argument("--bridge-finish", action="store_true", help="Fit decorative coping to existing bridge rails.")
+    parser.add_argument("--passage-plan", type=Path, help="Resolve building passages from a source-pinned local plan.")
     parser.add_argument("--mapped-grass", action="store_true", help="Finish explicitly mapped grass on existing terrain.")
     parser.add_argument("--keep-selection", action="store_true",
                         help="Promote supported scenery at the existing path; requires --godot.")
@@ -698,7 +717,8 @@ def main():
                            mapped_crossings=args.mapped_crossings, mapped_paving=args.mapped_paving,
                            mapped_woodland=args.mapped_woodland, lane_markings=args.lane_markings,
                            bridge_finish=args.bridge_finish, mapped_grass=args.mapped_grass,
-                           auto_frontage=args.auto_frontage, scenery_batch=args.scenery_batch)
+                           auto_frontage=args.auto_frontage, scenery_batch=args.scenery_batch,
+                           passage_plan=args.passage_plan)
         for stage in result.get("scenery_stages", []):
             reason = stage.get("reason", "").split(": [", 1)[0]
             print(f"{stage['stage']}: {stage['status']}" + (f" — {reason}" if reason else ""))

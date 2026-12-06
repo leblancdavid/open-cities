@@ -143,6 +143,21 @@ Use `--bridge-finish` to add material detail to existing bridge rails. The
 candidate captures each eligible bridge, preserves the existing barriers and
 uses the same native verification and stable-path publishing.
 
+### Covered-road retrofit
+
+Use `build --passage-plan <plan.json>` to apply a local plan to a new candidate.
+The plan has `schema_version: 1`, `source_city_sha256`, and a `passages` object
+keyed by covered-road source ID. Each entry has `building_id`, `mode` (`mapped_span`
+or `split_blockout`), `clearance_m`, `span_height_m`, and `basis`. A combined
+blockout also requires `side_margin_m` on each side of the mapped/inferred
+carriageway width. Record the evidence and any inferred dimensions in `basis`.
+
+Verification replays the scoped replacement, compares the inherited files and
+layers, drives through the span, checks vehicle clearance across the road and
+captures both approaches with fixed animation clocks. Use `promote --reviewed`
+after inspecting the matched views. The change needs a new selected package
+because it changes the active collision map and base scene.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:

@@ -8,6 +8,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from shapely.geometry import box, mapping, shape
+from tools.building_passages import is_connector
 
 from tools.reconstruct import read_json, write_json
 from tools.road_metadata import is_control
@@ -79,7 +80,7 @@ def normalize(raw, bbox=None):
                 memberships.setdefault(node_id, []).append(f"osm/way/{way['id']}")
     # Relation member ways must not also become filled standalone buildings.
     member_ways = {member["ref"] for element in elements if element["type"] == "relation"
-                   and (element.get("tags", {}).get("building")
+                    and (element.get("tags", {}).get("building") or is_connector(element.get("tags", {}))
                          or element.get("tags", {}).get("natural") == "water"
                          or element.get("tags", {}).get("waterway") == "riverbank"
                          or scenery_kind(element.get("tags", {})))
@@ -101,7 +102,7 @@ def normalize(raw, bbox=None):
                 continue
             geometry = dict(type="Point", coordinates=[lon, lat])
             properties["source_way_ids"] = sorted(set(memberships.get(element["id"], [])))
-        elif kind == "relation" and (tags.get("building") or water or scenery):
+        elif kind == "relation" and (tags.get("building") or is_connector(tags) or water or scenery):
             members = element.get("members", [])
             if any(m["type"] == "way" and not m.get("geometry") for m in members):
                 warnings.append(dict(id=ident, reason="Incomplete multipolygon member geometry; not filled"))
@@ -126,7 +127,7 @@ def normalize(raw, bbox=None):
                 continue
         elif kind == "way" and element.get("geometry"):
             line = coords(element["geometry"])
-            if (tags.get("building") or water or scenery) and element["id"] not in member_ways:
+            if (tags.get("building") or is_connector(tags) or water or scenery) and element["id"] not in member_ways:
                 if line[0] != line[-1]:
                     warnings.append(dict(id=ident, reason="Unclosed polygon way"))
                     continue
@@ -174,6 +175,8 @@ def bbox_query(bbox):
     return (f'[out:json][timeout:45];('
             f'way["building"]({bounds});'
             f'relation["building"]["type"="multipolygon"]({bounds});'
+            f'way["building:part"]["bridge"]({bounds});'
+            f'relation["building:part"]["bridge"]["type"="multipolygon"]({bounds});'
             f'way["highway"]({bounds});'
             f'node["highway"~"^(traffic_signals|stop|give_way|crossing)$"]({bounds});'
             f'node["crossing"]({bounds});node["traffic_sign"]({bounds});'

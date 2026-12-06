@@ -190,7 +190,7 @@ def build(city_path, plan_path, output, *, automatic=False):
         building, road = buildings[identity], roads[row["road_id"]]
         node = re.sub(r"[^A-Za-z0-9_]", "_", identity)+f"_inferred_wall_{edge}"
         if ((identity, edge) in seen or node not in nodes or node in claimed or
-                identity in protected
+                identity in protected or "passage_ground_triangles" in building
                 or classify(building["properties"])[0] == "roof_only"
                 or road.get("is_bridge") or road.get("is_tunnel")
                 or edge not in street_edges(building, [road], None)):

@@ -153,20 +153,28 @@ def coordinates(geometry):
 
 
 def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
+    from tools.building_passages import apply
+    surfaces, report = _build_layout(data, manifest, cfg, elevation, terrain_state)
+    report, replaced, additions = apply(report, data)
+    prefixes = tuple(prefix for group in replaced.values() for prefix in group)
+    return [face for face in surfaces if not face[0].startswith(prefixes)]+additions, report
+
+
+def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
     if elevation is not None:
         from tools.terrain_elevation import apply
         if (terrain_state and terrain_state.get("processing", {}).get("conformance")) or any(f.get("properties", {}).get("natural") == "water"
                                 or f.get("properties", {}).get("waterway") == "riverbank" for f in data["features"]):
             from tools.terrain_conform import conform_faces, conform_map, support_field
             from tools.terrain_elevation import SupportGrid
-            surfaces, report = build_layout(data, manifest, cfg)
+            surfaces, report = _build_layout(data, manifest, cfg)
             if "ground_collision_faces" not in report:
                 # Reuse the existing land-only drape to establish explicit
                 # triangle collision before applying an inherited support field.
                 flat = dict(elevation)
                 flat["heights_m"] = [[elevation["vertical_origin_m"]]*len(row) for row in elevation["heights_m"]]
                 _, explicit = apply(surfaces, report, flat)
-                surfaces, report = build_layout(data, manifest, cfg)
+                surfaces, report = _build_layout(data, manifest, cfg)
                 report["ground_collision_faces"] = explicit["ground_collision_faces"]
                 report["road_collision_faces"] = explicit["road_collision_faces"]
                 report["bridge_collision_faces"] = []
@@ -184,7 +192,7 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
                                      processing=constrained["processing"], provenance=elevation["provenance"],
                                      review_required=["Water/bridge profiles and support pads remain inferred"])
             return output, report
-        surfaces, report = build_layout(data, manifest, cfg)
+        surfaces, report = _build_layout(data, manifest, cfg)
         return apply(surfaces, report, elevation, previous_support=terrain_state)
     if data.get("type") != "FeatureCollection" or data.get("crs"):
         raise ValueError("Use RFC 7946 WGS84 GeoJSON FeatureCollection, without a custom CRS")
@@ -225,11 +233,15 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
     if type(join_limit) not in (int, float) or not 0 <= join_limit <= 45:
         raise ValueError("road_join_max_turn_deg must be between 0 and 45.")
     surfaces, buildings, roads, skipped = [], [], [], []
+    from tools.building_passages import is_connector
     for feature in features:
         ident = str(feature["id"])
         tags = feature.get("properties", {})
         geometry = feature["geometry"]
         kind = geometry["type"]
+        if is_connector(tags) and kind in ("Polygon", "MultiPolygon"):
+            skipped.append(dict(id=ident, reason="Elevated connector needs a qualified building passage; not grounded"))
+            continue
         if tags.get("building") and tags["building"] != "no":
             polygons = ([geometry["coordinates"]] if kind == "Polygon"
                         else geometry["coordinates"] if kind == "MultiPolygon" else [])
@@ -412,6 +424,9 @@ def run(input_path, manifest_path, output, cfg):
     if report.get("terrain", {}).get("status") == "applied":
         batches = {**(batches or {}), "elevation_ground_": "elevation_ground",
                    "road_": "mapped_roads", "foundation_": "Foundation_concrete"}
+    if report.get("building_passages"):
+        from tools.building_passages import BATCHES
+        batches = {**(batches or {}), **BATCHES}
     constrained = report.get("terrain", {}).get("capability") == "inherited_constrained_dem_v1"
     export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches,
                 deduplicate_vertices=constrained and terrain_state is None)

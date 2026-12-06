@@ -100,6 +100,30 @@ For expansion, acquire with `--terrain-state <previous city.json>` and continue
 with terrain-aware pipeline `--state` choices. Planning rejects missing terrain,
 changed references or omitted inherited support instead of flattening the map.
 
+### Covered streets and elevated building connectors
+
+Source import resolves supported `tunnel=building_passage` roads **after** terrain
+and ordinary roads are built. The road follows the exported ground, joins
+compatible roads at both portals and keeps its source ID and traffic direction.
+A unique mapped `building` or `building:part` bridge polygon with explicit metric
+`min_height` and `height` supplies the span. An OSM layer number gives relative
+ordering only. The importer checks full-width paved support and modeled headroom;
+the span has its own overhead collision and an inferred exterior shell.
+
+Missing dimensions, intersecting ground buildings, genuine tunnels, bridge
+deck conflicts and ambiguous approaches remain review cases. The finish pipeline
+preserves affected blockouts instead of templating across the opening. No
+sidewalk alignments, signed clearances, interiors or pedestrian access are
+inferred. The dedicated native gate checks overhead collision and drives through
+each resolved passage. Inherited expansion/regrading of resolved spans requires
+a preservation adapter.
+
+For a selected package, `city_iterate build --passage-plan` can supply modeled
+dimensions for a mapped span or split a combined, level source blockout into two
+wings and an overhead connector. Shared batched foundations and reviewed
+buildings/frontages are outside the retrofit's scope. See
+[selected-map iteration](MAP_ITERATION.md#covered-road-retrofit).
+
 ## Classification and templates
 
 Mapped tags are recorded as evidence, separately from inferred template choices.

@@ -168,6 +168,13 @@ func build_collision() -> void:
 	else:
 		build_flat_ground(ground)
 	build_building_collision()
+	for entry: Dictionary in map_data.get("building_passages", []):
+		var span := StaticBody3D.new()
+		span.name = str(entry.anchor_id).replace("/", "_")
+		span.add_to_group("overhead_structures")
+		span.set_meta("source_feature_id", entry.source_feature_id)
+		add_surface_collision(span, entry.collision_faces)
+		add_child(span)
 
 
 func add_surface_collision(body: StaticBody3D, faces: Array) -> void:
@@ -227,12 +234,16 @@ func build_building_collision() -> void:
 			building.name = str(entry.id).replace("/", "_")
 			building.add_to_group("buildings")
 			building.set_meta("source_feature_id", entry.source_feature_id)
-			for triangle: Array in entry.collision_triangles:
-				var corners: Array = []
-				for index: int in triangle:
-					corners.append(entry.footprint[index])
-				var foundation_bottom: float = float(entry.get("foundation", {}).get("collision_bottom_y", NAN))
-				add_building_shape(building, corners, float(entry.height_m), foundation_bottom)
+			if entry.has("passage_ground_triangles"):
+				for corners: Array in entry.passage_ground_triangles:
+					add_building_shape(building, corners, float(entry.height_m))
+			else:
+				for triangle: Array in entry.collision_triangles:
+					var corners: Array = []
+					for index: int in triangle:
+						corners.append(entry.footprint[index])
+					var foundation_bottom: float = float(entry.get("foundation", {}).get("collision_bottom_y", NAN))
+					add_building_shape(building, corners, float(entry.height_m), foundation_bottom)
 			add_child(building)
 	else:
 		var building := StaticBody3D.new()

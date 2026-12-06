@@ -1,0 +1,135 @@
+"""Source-pinned retrofit of covered roads and overhead spans in an inherited city."""
+from pathlib import Path
+import tempfile
+
+from tools.building_passages import BATCHES, MIN_HEADROOM_M, apply
+from tools.city_coverage import publish
+from tools.city_elevation import load_scene
+from tools.city_package import asset_path, digest, validate
+from tools.city_pipeline import copy_package
+from tools.reconstruct import export_gltf, read_json, write_json
+from tools.scenery_materials import audit, rebase_scene_paths
+
+
+def entries(plan, source_hash):
+    if (plan.get("schema_version") != 1 or plan.get("source_city_sha256") != source_hash
+            or not isinstance(plan.get("passages"), dict) or not 1 <= len(plan["passages"]) <= 8):
+        raise ValueError("Expected a fresh source-pinned plan for one to eight building passages.")
+    for row in plan["passages"].values():
+        if (not isinstance(row, dict) or row.get("mode") not in ("split_blockout", "mapped_span")
+                or not isinstance(row.get("building_id"), str)
+                or not isinstance(row.get("basis"), str) or not row["basis"].strip()):
+            raise ValueError("Passage entries need a building ID, mode and evidence basis.")
+        ranges = {"clearance_m": (MIN_HEADROOM_M, 12), "span_height_m": (2, 8)}
+        if row["mode"] == "split_blockout":
+            ranges["side_margin_m"] = (.35, 5)
+        for key, (low, high) in ranges.items():
+            value = row.get(key)
+            if type(value) not in (int, float) or not low <= value <= high:
+                raise ValueError("Invalid building passage dimension: "+key)
+    return plan["passages"]
+
+
+def revision(source, city, plan):
+    selection = entries(plan, digest(source))
+    source_layout = "sources/source_layout.geojson"
+    if source_layout not in city["files"]:
+        raise ValueError("Building passages require the hashed normalized source layout.")
+    data = read_json(asset_path(source, city["map"]))
+    scene_path = asset_path(source, city["scene"])
+    if scene_path.suffix != ".gltf":
+        raise ValueError("Building passage migration needs the original generated blockout glTF.")
+    scene, _ = load_scene(scene_path)
+    if not scene.get("asset", {}).get("generator", "").startswith("Open Corners"):
+        raise ValueError("Unknown scene owner; cannot replace inherited building blockouts.")
+    locked = {r.get("building_id") for r in city["visual_overrides"]}
+    if city.get("frontage"):
+        frontage = read_json(asset_path(source, city["frontage"]))
+        locked.update(r["building_id"] for r in frontage["placements"])
+    if city.get("pipeline"):
+        pipeline = read_json(asset_path(source, city["pipeline"]))
+        if pipeline.get("choices"):
+            choices = read_json(asset_path(source, pipeline["choices"]))
+            locked.update(row["id"] for row in choices.get("buildings", []) if row.get("reservation"))
+    result, replacements, geometry = apply(data, read_json(asset_path(source, source_layout)), selection, locked)
+    if not geometry:
+        raise ValueError("All requested building passages are already applied.")
+    names = set()
+    claimed = {name for row in city["visual_overrides"] for name in row["original_visual_names"]}
+    for prefixes in replacements.values():
+        matches = [node for node in scene["nodes"] if "mesh" in node and node["name"].startswith(prefixes)]
+        if (not any(n["name"].startswith(prefixes[0]) for n in matches)
+                or not any(n["name"].startswith(prefixes[1]) for n in matches)
+                or any(n["name"] in claimed or n["name"].startswith(prefixes[2]) for n in matches)):
+            raise ValueError("Legacy building meshes or foundations are protected or incomplete.")
+        for node in matches:
+            names.add(node["name"])
+            del node["mesh"]
+    return result, scene, geometry, sorted(names)
+
+
+def build(source, plan_path, output):
+    source, output = Path(source).resolve(), Path(output).resolve()
+    original = validate(source)
+    if output.exists() or output.is_relative_to(source.parent) or source.parent.is_relative_to(output):
+        raise ValueError("Choose a new separate building passage output.")
+    plan = read_json(plan_path)
+    data, scene, geometry, removed = revision(source, original, plan)
+    source_hash = digest(source)
+    prefix = "building_passages/"+source_hash[:16]
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".passages-", dir=output.parent) as temp:
+        staged = Path(temp)/"city"
+        manifest = copy_package(source, staged)
+        city = read_json(manifest)
+        folder = staged/prefix
+        folder.mkdir(parents=True)
+        credit = prefix+"/ATTRIBUTION.md"
+        (staged/credit).write_text("Building passages based on attributed source map features. "
+            "Connector dimensions, shell and finish are inferred; no survey, imagery textures, "
+            "public access or interiors are represented.\n", encoding="utf-8")
+        result = dict(city, map=prefix+"/map.json", scene=prefix+"/blockout.gltf",
+                      building_passages=prefix+"/report.json", redistribution_approved=False)
+        write_json(staged/result["map"], data)
+        write_json(staged/result["scene"], scene)
+        write_json(folder/"plan.json", plan)
+        placements = [r for r in data["building_passages"] if r["source_feature_id"] in plan["passages"]]
+        report = dict(schema_version=1, kind="BUILDING_PASSAGE_RETROFIT", source_city_sha256=source_hash,
+                      plan=prefix+"/plan.json", placements=placements, replaced_meshes=removed)
+        write_json(staged/result["building_passages"], report)
+        layer = prefix+"/connectors.gltf"
+        export_gltf(geometry, staged/layer, batch_prefixes=BATCHES)
+        rebase_scene_paths(staged, city, result, prefix+"/inherited_materials.json")
+        result["visual_layers"] = [*city.get("visual_layers", []),
+                                   dict(scene=layer, attribution=credit, translation=[0, 0, 0])]
+        for path in folder.iterdir():
+            result["files"][path.relative_to(staged).as_posix()] = digest(path)
+        write_json(manifest, result)
+        finish = prefix+"/scenery_finish.json"
+        inherited_scenes = set(original["files"]) | {result["scene"]}
+        write_json(staged/finish, audit(manifest, inherited_scenes=inherited_scenes, preserve_inherited=True))
+        result["files"][finish] = digest(staged/finish)
+        result["scenery_finish"] = finish
+        write_json(manifest, result)
+        publish(manifest, prefix+"/coverage")
+        staged.rename(output)
+    return report
+
+
+def verify_preservation(source, candidate, original, city):
+    """Replay the bounded source change and compare the active scene and data."""
+    report = read_json(asset_path(candidate, city["building_passages"]))
+    plan = read_json(asset_path(candidate, report["plan"]))
+    data, scene, geometry, removed = revision(source, original, plan)
+    if (report["source_city_sha256"] != digest(source) or removed != report["replaced_meshes"]
+            or read_json(asset_path(candidate, city["map"])) != data
+            or read_json(asset_path(candidate, city["scene"])) != scene):
+        raise ValueError("Candidate changes exceed the planned road and overhead geometry.")
+    layers = city.get("visual_layers", [])[len(original.get("visual_layers", [])):]
+    if len(layers) != 1 or layers[0].get("translation") != [0, 0, 0]:
+        raise ValueError("Expected exactly one new passage visual layer.")
+    with tempfile.TemporaryDirectory(prefix="passage_replay_") as temp:
+        expected = Path(temp)/"connectors.gltf"
+        export_gltf(geometry, expected, batch_prefixes=BATCHES)
+        if digest(expected) != digest(asset_path(candidate, layers[0]["scene"])):
+            raise ValueError("Passage visuals differ from the source-pinned geometry.")

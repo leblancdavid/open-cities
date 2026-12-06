@@ -128,7 +128,7 @@ def smooth_loop(points, cfg):
 
 
 def build_river_layout(data, manifest, cfg):
-    from tools.map_layout import EARTH_RADIUS, build_layout, coordinates, road_width
+    from tools.map_layout import EARTH_RADIUS, _build_layout, coordinates, road_width
 
     all_coords = [p for f in data["features"] for p in coordinates(f["geometry"])]
     lon0, lat0 = manifest.get("origin_lon_lat", np.mean(all_coords, axis=0))
@@ -151,7 +151,7 @@ def build_river_layout(data, manifest, cfg):
         raise ValueError("Invalid source water polygon")
     # Reuse the original building validation, provenance and local frame.
     base_data = {**data, "features": [f for f in data["features"] if not is_water(f)]}
-    surfaces, report = build_layout(base_data, manifest, cfg)
+    surfaces, report = _build_layout(base_data, manifest, cfg)
     surfaces = [s for s in surfaces if not s[0].startswith("road_") and s[0] != "inferred_flat_ground"]
     ground = report["ground"]
     cx, _, cz = ground["center"]

@@ -98,6 +98,8 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
     claimed = {n for e in city["visual_overrides"] for n in e["original_visual_names"]}
     scene_path = asset_path(city_path, city["scene"])
     nodes = [n.get("name") for n in read_json(scene_path)["nodes"]] if scene_path.suffix == ".gltf" else []
+    passage_review = {identity: row["reason"] for row in data.get("skipped", [])
+                      for identity in row.get("affected_buildings", [])}
     decisions = []
     for b in sorted(data["buildings"], key=lambda b: b["id"]):
         archetype, evidence = classify(b.get("properties", {}))
@@ -137,6 +139,10 @@ def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_pa
             row["reason"] = "Previous reviewed override is absent; reattach it through the package adapter before generation."
         elif any(name.startswith(re.sub(r"[^A-Za-z0-9_]", "_", b["id"])+"_inferred_") for name in claimed):
             row.update(status="preserved", reason="Source render nodes are already claimed.")
+        elif "passage_ground_triangles" in b:
+            row.update(status="preserved", reason="Blockout wings and overhead passage are resolved by the source structure adapter.")
+        elif b["id"] in passage_review:
+            row["reason"] = passage_review[b["id"]]
         elif catalog["archetypes"][archetype]["status"] == "preserve":
             row.update(status="preserved", reason="Source-only/open-roof geometry intentionally retained, not a missing enclosed template.")
         elif data.get("terrain", {}).get("status") == "applied":

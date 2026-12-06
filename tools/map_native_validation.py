@@ -12,6 +12,7 @@ from tools.map_drive_routes import seam_routes
 from tools.reconstruct import ROOT, read_json
 
 SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
+           "godot_building_passages_smoke.gd",
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
@@ -28,7 +29,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/sidewalk_publication_iteration.py", "tools/city_iterate.py",
                   "tools/map_iteration_preservation.py",
                   "config/placement_support.json",
-                  "config/map_generator.json", "config/terrain.json")
+                  "config/map_generator.json", "config/terrain.json", "tools/building_passages.py")
 
 
 def verifier_state(root):
@@ -111,6 +112,9 @@ def camera_plan(data, reviewed=()):
         span = max(3, *(b-a for a, b in zip(low, high)))
         views.append(dict(name="reviewed_"+item["id"].replace("/", "_"), target=target, fov=60,
                           position=[target[0]+span*1.3, target[1]+span*.7, target[2]+span*1.2]))
+    if data.get("building_passages"):
+        from tools.building_passages import camera_views
+        views.extend(camera_views(data["building_passages"][:4]))
     return views
 
 
@@ -262,6 +266,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if len(reports) != 1 or reports[0].get("passed") is not True:
             raise ValueError("Missing or failed native integration report.")
         receipt["integration"] = reports[0]
+        if read_json(asset_path(candidate, city["map"])).get("building_passages"):
+            run("building_passages", ["--headless", "--fixed-fps", "60", "--script",
+                                      "res://tests/godot_building_passages_smoke.gd", "--", uri])
         if city.get("terrain_sidewalks"):
             from tools.city_terrain_sidewalks import check_native
             receipt["terrain_sidewalks"] = check_native(run("terrain_sidewalks", [
@@ -373,6 +380,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         required.add("graded_wayfinding_support")
     if city.get("terrain_sidewalks"):
         required.add("terrain_sidewalks")
+    if read_json(asset_path(candidate, city["map"])).get("building_passages"):
+        required.add("building_passages")
     if parent:
         old = validate(parent)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):

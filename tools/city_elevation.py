@@ -170,6 +170,8 @@ def _build(city_path, output, elevation_path=None, allow_download=False, state_p
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Terrain output must be a new, separate package")
     data = read_json(asset_path(city_path, city["map"]))
+    if data.get("building_passages"):
+        raise ValueError("Apply elevation at source import before generating building passages; migration of resolved spans requires review.")
     if data.get("terrain", {}).get("status") == "applied":
         raise ValueError("City already has elevation; use its support state when expanding, not a second deformation")
     if "ground_collision_faces" not in data:

@@ -81,6 +81,12 @@ def inventory(city_path, city, data):
     collect(city.get("mapped_woodland"), [("trees", "tree")])
     collect(city.get("lane_markings"), [("placements", "lane_paint")])
     collect(city.get("bridge_finish"), [("placements", "bridge_finish")])
+    for passage in data.get("building_passages", []):
+        records.append(dict(id=passage["anchor_id"], category="building_passage", status="detail",
+                            basis=passage["basis"], footprint=passage["footprint"]))
+    if city.get("building_passages"):
+        relative = city["building_passages"]
+        sources[relative] = digest(asset_path(city_path, relative))
     collect(city.get("mapped_grass"), [("placements", "mapped_grass")])
     collect(city.get("street_life"), [("displays", "display"), ("details", "street_detail")])
     collect(city.get("occupancy"), [("vehicles", "parked_vehicle")])
