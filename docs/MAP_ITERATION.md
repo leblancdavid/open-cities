@@ -120,6 +120,10 @@ Use `--lane-markings us_urban_oneway` for inferred dashed dividers on eligible
 mapped one-way streets. Matched road-level views and native checks are required
 before stable-path promotion.
 
+Use `--bridge-finish` to add material detail to existing bridge rails. The
+candidate captures each eligible bridge, preserves the existing barriers and
+uses the same native verification and stable-path publishing.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:

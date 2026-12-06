@@ -1,6 +1,15 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "bridge_rail_finish_v1": {
+      "owner": "tools/city_bridge_finish.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Visual-only inset coping over existing triangulated bridge rail tops.",
+        "Inherited rail geometry and collision are preserved; irregular or reviewed rails require separate review."
+      ]
+    },
     "oneway_lane_paint_v1": {
       "owner": "tools/city_lane_markings.py",
       "status": "available_with_review_limits",

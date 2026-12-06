@@ -283,6 +283,11 @@ The profile is an explicit art-direction choice. The pass avoids junctions,
 crosswalks, bridges and incompatible tagged layouts, and uses the exported
 road triangles. It does not change traffic behavior or collision.
 
+`city_iterate build --bridge-finish` fits thin inset metal coping to the
+existing exported bridge rail tops. It qualifies the actual rendered support
+against each inherited rail record and keeps the original deck, barriers and
+collision. Bridges with unsupported rails or reviewed replacements require review.
+
 The final scenery-material stage adds metric-scale material detail to registered
 props, ground, foliage, signs, optics and structural surfaces without changing
 their geometry or behavior. `city.json` references its hashed `scenery_finish`
