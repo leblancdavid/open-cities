@@ -70,6 +70,7 @@ def inventory(city_path, city, data):
     if city.get("presentation") and "finish/report.json" in city["files"]:
         collect("finish/report.json", [("instances_data", "furniture")], omit=("planter",))
     collect(city.get("furniture_extension"), [("instances_data", "furniture")])
+    collect(city.get("graded_furniture"), [("placements", "furniture")])
     collect(city.get("lamp_props"), [("placements", "fixture")])
     collect(city.get("urban_surfaces"), [("placements", "urban_surface")])
     collect(city.get("frontage"), [("placements", "facade_detail")])

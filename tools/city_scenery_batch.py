@@ -2,13 +2,13 @@
 from pathlib import Path
 import tempfile
 
-from tools.city_package import asset_path, validate
-from tools.reconstruct import read_json
+from tools.city_package import validate
 
 
 def build(source, output, lane_profile=None):
     from tools.city_blockout_frontage import build as frontage
     from tools.city_bridge_finish import build as bridges
+    from tools.city_graded_furniture import build as furniture
     from tools.city_lamp_props import build as lamps, sidewalk_faces
     from tools.city_lane_markings import build as lanes
     from tools.city_mapped_crossings import build as crossings
@@ -81,17 +81,18 @@ def build(source, output, lane_profile=None):
             unavailable=("Street lights need exported sidewalk support; wall fittings need reviewed openings."
                          if not city.get("lamp_props") and not city.get("visual_overrides")
                          and not len(sidewalk_faces(current, city)) else None))
+        if city.get("furniture_extension") or "finish/report.json" in city["files"]:
+            stages.append(dict(stage="graded_furniture", status="retained",
+                               report=city.get("furniture_extension", "finish/report.json")))
+        else:
+            run("graded_furniture", furniture, ("Graded furniture needs", "No safe graded furniture sites"))
 
         for key, reason in (
             ("wayfinding", "Sign supports and street associations still require review."),
             ("street_life", "Storefront décor needs authored or template opening data."),
-            ("furniture_extension", "Benches, bins and planters need reviewed walking space and support."),
             ("presentation", "River and lighting presentation are handled in separate review passes."),
         ):
             entry = city.get(key)
-            if key == "furniture_extension" and not entry and "finish/report.json" in city["files"]:
-                if read_json(asset_path(current, "finish/report.json")).get("instances_data"):
-                    entry = "finish/report.json"
             stages.append(dict(stage=key, status="retained", report=entry) if entry else
                           dict(stage=key, status="review_required", reason=reason))
         if not applied:

@@ -95,6 +95,7 @@ def existing_prop_footprints(manifest_path, manifest):
               (manifest.get("occupancy"), "vehicles"), (manifest.get("occupancy"), "trees"),
               (manifest.get("street_life"), "details"), (manifest.get("street_life"), "displays"),
               (manifest.get("furniture_extension"), "instances_data"),
+              (manifest.get("graded_furniture"), "placements"),
               (manifest.get("lamp_props"), "placements")]
     shapes = []
     for relative, key in paths:
@@ -109,10 +110,11 @@ def existing_prop_footprints(manifest_path, manifest):
     return unary_union(shapes)
 
 
-def walking_corridors(map_data, road_ids, offset_m=3.0, width_m=1.8):
+def walking_corridors(map_data, road_ids, offset_m=3.0, width_m=1.8, *, include_graded=False):
     reserved = []
     for road in map_data["roads"]:
-        if road["id"] not in road_ids or road.get("is_bridge") or not np.allclose(np.asarray(road["centerline"])[:, 1], 0.025, atol=0.005):
+        if road["id"] not in road_ids or road.get("is_bridge") or (
+                not include_graded and not np.allclose(np.asarray(road["centerline"])[:, 1], 0.025, atol=0.005)):
             continue
         line = LineString(np.asarray(road["centerline"])[:, [0, 2]])
         for side in (-1, 1):

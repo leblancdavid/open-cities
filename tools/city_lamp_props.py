@@ -46,9 +46,9 @@ def variant_for(identity, variants):
     return variants[int.from_bytes(hashlib.sha256(identity.encode()).digest()[:4], "big") % len(variants)]
 
 
-def check_native_support(text, city_path, city):
+def check_native_support(text, city_path, city, report_key="lamp_props"):
     expected = sum(item.get("support", {}).get("method") == "whole_base_clipped_exported_triangles"
-                   for item in read_json(asset_path(city_path, city["lamp_props"]))["placements"])
+                   for item in read_json(asset_path(city_path, city[report_key]))["placements"])
     rows = [json.loads(line.split("FIXTURE_SUPPORT: ", 1)[1]) for line in text.splitlines()
             if line.startswith("FIXTURE_SUPPORT: ")]
     if (len(rows) != 1 or rows[0].get("kind") != "EXPORTED_FIXTURE_SUPPORT" or

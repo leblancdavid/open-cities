@@ -272,6 +272,12 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             receipt["fixture_support"] = check_native_support(run("fixture_support", [
                 "--headless", "--fixed-fps", "60", "--script",
                 "res://tests/godot_fixture_support_smoke.gd", "--", uri]), candidate, city)
+        if city.get("graded_furniture"):
+            from tools.city_lamp_props import check_native_support
+            receipt["graded_furniture_support"] = check_native_support(run("graded_furniture_support", [
+                "--headless", "--fixed-fps", "60", "--script",
+                "res://tests/godot_fixture_support_smoke.gd", "--", uri, "graded_furniture"]),
+                candidate, city, "graded_furniture")
         if parent:
             old_city = validate(parent)
             if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
@@ -358,6 +364,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         {"baseline", "seam_drive"} if parent else set())
     if city.get("lamp_props"):
         required.add("fixture_support")
+    if city.get("graded_furniture"):
+        required.add("graded_furniture_support")
     if city.get("terrain_sidewalks"):
         required.add("terrain_sidewalks")
     if parent:
