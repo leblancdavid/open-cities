@@ -69,3 +69,8 @@ without weakening the gate. The focused sidewalk, expansion-state, finish-state
 and native-verifier regression ran 57 tests: 56 passed and one platform skip
 (`sidewalk_expansion_regression_v2.log` in the approved local temporary folder).
 This does not replace a full integrated-suite run.
+
+The matched wide overview also shows speckled terrain/road rendering in the
+inherited area in both baseline and candidate. This existing visual warning is
+unresolved; the close-up preservation check and native smoke success are not
+whole-map visual approval. Neither synthetic package is promoted.
