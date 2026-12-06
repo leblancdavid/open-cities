@@ -68,16 +68,9 @@ func _ready() -> void:
 		add_child(model)
 		replacements.append(model)
 		if entry.has("inspection_camera"):
-			var view: Dictionary = entry.inspection_camera
-			var camera := Camera3D.new()
-			camera.fov = float(view.fov)
-			camera.far = 500
-			add_child(camera)
-			camera.position = vec(view.position)
-			camera.look_at(vec(view.target))
-			inspection_cameras.append(camera)
-			if inspection_camera == null:
-				inspection_camera = camera
+			add_inspection_camera(entry.inspection_camera)
+	for view: Dictionary in city_manifest.get("inspection_views", []):
+		add_inspection_camera(view)
 	for entry: Dictionary in city_manifest.get("visual_layers", []):
 		var packed: PackedScene = load(CityPackage.asset_path(city_manifest_path, entry.scene))
 		if packed == null:
@@ -135,6 +128,22 @@ func _ready() -> void:
 	integration_ready = true
 
 
+func add_inspection_camera(view: Dictionary) -> void:
+	var camera := Camera3D.new()
+	camera.fov = float(view.fov)
+	camera.far = 500
+	camera.set_meta("inspection_title", view.get("name", ""))
+	add_child(camera)
+	camera.position = vec(view.position)
+	var target: Vector3 = vec(view.target)
+	var direction := (target - camera.position).normalized()
+	var up := Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.999 else Vector3.UP
+	camera.look_at(target, up)
+	inspection_cameras.append(camera)
+	if inspection_camera == null:
+		inspection_camera = camera
+
+
 func set_replacement_enabled(enabled: bool) -> void:
 	replacement_enabled = enabled
 	for mesh: MeshInstance3D in original_building_meshes:
@@ -144,15 +153,21 @@ func set_replacement_enabled(enabled: bool) -> void:
 	for model: Node3D in detail_layers:
 		model.visible = enabled and finish_enabled
 	set_presentation_enabled(enabled and finish_enabled)
+	update_city_label()
+
+
+func update_city_label() -> void:
 	if city_label:
 		city_label.text = str(city_manifest.name)
 		if not replacements.is_empty() or not detail_layers.is_empty():
-			city_label.text += " / " + ("DETAILED" if enabled else "ORIGINAL")
+			city_label.text += " / " + ("DETAILED" if replacement_enabled else "ORIGINAL")
 			city_label.text += "\nF6 original / detailed"
 		if not inspection_cameras.is_empty():
 			city_label.text += "\nF7 street view  ·  N next view"
+			if inspection_camera.current and not str(inspection_camera.get_meta("inspection_title")).is_empty():
+				city_label.text += "  ·  " + str(inspection_camera.get_meta("inspection_title"))
 		if not presentation_data.is_empty():
-			city_label.text += "\nF9 finish " + ("ON" if enabled and finish_enabled else "OFF")
+			city_label.text += "\nF9 finish " + ("ON" if replacement_enabled and finish_enabled else "OFF")
 		city_label.text += "\n" + str(city_manifest.get("credits", ""))
 		city_label.text += "\nCredits / rights: " + CityPackage.asset_path(city_manifest_path, city_manifest.attribution)
 
@@ -174,10 +189,12 @@ func _process(delta: float) -> void:
 			chase_camera.make_current()
 		else:
 			inspection_camera.make_current()
+		update_city_label()
 	if Input.is_action_just_pressed("city_next_view") and not inspection_cameras.is_empty():
 		inspection_index = (inspection_index+1) % inspection_cameras.size()
 		inspection_camera = inspection_cameras[inspection_index]
 		inspection_camera.make_current()
+		update_city_label()
 	if Input.is_action_just_pressed("city_finish_compare") and not presentation_data.is_empty():
 		finish_enabled = not finish_enabled
 		set_replacement_enabled(replacement_enabled)

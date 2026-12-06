@@ -1,15 +1,43 @@
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.city_iterate import framework_state, plan, promote, publish_at_selected_path, runtime_state
+from tools.city_iterate import build, framework_state, plan, promote, publish_at_selected_path, runtime_state
 from tools.city_package import digest, select, selected_manifest, validate
 from tools.city_pipeline import copy_package
 from tools.reconstruct import ROOT, read_json, write_json
 
 
 class IterationTests(unittest.TestCase):
+    def test_inspection_plan_appends_named_cameras_without_changing_assets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/"config").mkdir()
+            shutil.copyfile(ROOT/"config/mapillary.json", root/"config/mapillary.json")
+            source = copy_package(ROOT/"examples/demo_city/city.json", root/"cities/source")
+            select(source, root)
+            before = validate(source)
+            view = dict(name="Example plaza", position=[10, 2, 5], target=[12, 0, 8], fov=55)
+            request = root/"inspection.json"
+            output = root/"cities/candidate"
+            write_json(request, dict(schema_version=1, source_city_sha256="stale", views=[view]))
+            with self.assertRaisesRegex(ValueError, "pinned"):
+                build(output, root=root, inspection_plan=request)
+            write_json(request, dict(schema_version=1, source_city_sha256=digest(source),
+                                     views=[dict(view, target=view["position"])]))
+            with self.assertRaisesRegex(ValueError, "inspection view"):
+                build(output, root=root, inspection_plan=request)
+            self.assertFalse(output.exists())
+            write_json(request, dict(schema_version=1, source_city_sha256=digest(source), views=[view]))
+            build(output, root=root, inspection_plan=request)
+            after = validate(output/"city.json")
+            self.assertEqual(after["inspection_views"], [view])
+            self.assertEqual(after["map"], before["map"])
+            self.assertTrue(before["files"].items() <= after["files"].items())
+            self.assertEqual(selected_manifest(root), source)
+
     def test_framework_fingerprints_use_content(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

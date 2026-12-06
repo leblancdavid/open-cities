@@ -127,6 +127,15 @@ func run() -> void:
 		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
 		check(not hit.is_empty() and hit.collider == world.get_node(str(entry.building_id).replace("/", "_")),
 			"inspection view reaches selected building, not an occluding neighbor")
+	for view: Dictionary in manifest.get("inspection_views", []):
+		check(expected_views < world.inspection_cameras.size(), "named inspection view loaded")
+		if expected_views < world.inspection_cameras.size():
+			var camera: Camera3D = world.inspection_cameras[expected_views]
+			var target: Vector3 = world.vec(view.target)
+			check(camera.position.is_equal_approx(world.vec(view.position)) and is_equal_approx(camera.fov, view.fov)
+				and (-camera.global_basis.z).dot((target-camera.global_position).normalized()) > 0.999
+				and camera.get_meta("inspection_title") == view.name, "inspection camera matches its authored view")
+		expected_views += 1
 	check(world.inspection_cameras.size() == expected_views, "all package inspection views loaded")
 	var next_view_key := InputEventKey.new()
 	next_view_key.physical_keycode = KEY_N
@@ -136,6 +145,13 @@ func run() -> void:
 	check(not InputMap.action_has_event("city_next_view", stop_key), "F8 is not bound to inspection cycling")
 	if expected_views > 0:
 		var original_camera: Camera3D = world.inspection_camera
+		for inspecting: bool in [true, false]:
+			Input.action_press("city_inspect")
+			await process_frame
+			await process_frame
+			Input.action_release("city_inspect")
+			check(original_camera.current == inspecting, "F7 toggles between inspection and driving")
+			await process_frame
 		Input.action_press("city_next_view")
 		await process_frame
 		await process_frame

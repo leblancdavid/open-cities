@@ -42,6 +42,21 @@ def bounded_number(value, low, high):
              math.isfinite(value) and low <= value <= high)
 
 
+def validate_inspection_views(views):
+    if not isinstance(views, list) or len(views) > 16:
+        raise ValueError("Expected at most 16 named inspection views.")
+    names = set()
+    for view in views:
+        if (not isinstance(view, dict) or not isinstance(view.get("name"), str)
+                or not 1 <= len(view["name"].strip()) <= 80 or not view["name"].isprintable()
+                or not vector(view.get("position")) or not vector(view.get("target"))
+                or not .1 <= math.dist(view["position"], view["target"]) <= 450
+                or not bounded_number(view.get("fov"), 1, 179)
+                or view["name"] in names):
+            raise ValueError("Invalid or duplicate named inspection view.")
+        names.add(view["name"])
+
+
 def valid_foliage_wind(value):
     return (isinstance(value, dict) and set(value) == {"amplitude_m", "speed", "phase"} and
             bounded_number(value["amplitude_m"], 0, .06) and bounded_number(value["speed"], .1, 1.2) and
@@ -168,6 +183,7 @@ def validate(manifest):
             if (not isinstance(view, dict) or not vector(view.get("position")) or not vector(view.get("target")) or
                     not isinstance(view.get("fov"), (int, float)) or not 1 <= view["fov"] <= 179):
                 raise ValueError("Invalid inspection camera.")
+    validate_inspection_views(data.get("inspection_views", []))
     layers = data.get("visual_layers", [])
     if not isinstance(layers, list):
         raise ValueError("visual_layers must be an array.")

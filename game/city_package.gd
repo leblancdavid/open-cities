@@ -178,6 +178,25 @@ static func read_package(path: String) -> Dictionary:
 				return {"error": "Invalid inspection-camera vectors."}
 			if not (view.get("fov") is int or view.get("fov") is float) or not 1 <= float(view.fov) or not float(view.fov) <= 179:
 				return {"error": "Invalid inspection-camera FOV."}
+	var inspection_views: Variant = data.get("inspection_views", [])
+	if not inspection_views is Array or inspection_views.size() > 16:
+		return {"error": "Expected at most 16 named inspection views."}
+	var view_names := {}
+	for view: Variant in inspection_views:
+		if not view is Dictionary or not view.get("name") is String or view.name.strip_edges().is_empty():
+			return {"error": "Invalid named inspection view."}
+		if view.name.strip_edges().length() > 80 or view_names.has(view.name):
+			return {"error": "Invalid or duplicate inspection view name."}
+		if not finite_vector(view.get("position")) or not finite_vector(view.get("target")):
+			return {"error": "Invalid named inspection view vectors."}
+		var eye := Vector3(view.position[0], view.position[1], view.position[2])
+		var target := Vector3(view.target[0], view.target[1], view.target[2])
+		var distance := eye.distance_to(target)
+		if not distance >= 0.1 or not distance <= 450:
+			return {"error": "Invalid named inspection view distance."}
+		if not (view.get("fov") is int or view.get("fov") is float) or not 1 <= float(view.fov) or not float(view.fov) <= 179:
+			return {"error": "Invalid named inspection view FOV."}
+		view_names[view.name] = true
 	if not data.get("visual_layers", []) is Array:
 		return {"error": "visual_layers must be an array."}
 	for layer: Variant in data.get("visual_layers", []):

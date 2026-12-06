@@ -103,6 +103,15 @@ separately from mapped road-side tags and separately mapped paths, including
 which paths lack width tags. The report is evidence for review, not an approval
 or a fixture-support inventory.
 
+### Named in-game inspection views
+
+Use `build --inspection-plan <plan.json>` to append cameras to the selected map
+without changing scenery, terrain, or collision. The plan uses `schema_version: 1`,
+`source_city_sha256`, and a `views` array with `name`, `position`, `target`, and
+`fov` for each view. Positions and targets are in city-local metres. Verify and
+promote with `--keep-selection --godot` after reviewing the captures. In game,
+**F7** toggles inspection and **N** cycles through the views.
+
 ### Planned frontage at a stable city path
 
 Use a local, source-pinned [wall plan](CITY_PIPELINE.md#finish-adapters-and-safety).
