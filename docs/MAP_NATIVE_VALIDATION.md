@@ -138,6 +138,10 @@ The stable-tree Python regression across route planning, seam coverage, native
 verification, expansion assembly and verified handoff ran 65 tests: 64 passed
 and one Windows symlink-privilege test was skipped. Evidence:
 `work/curved_seam_regression_v2/summary.json`.
+The full four-worker Python regression on `2fe11d6` ran 762 tests in 1217.5 s:
+735 passed, 27 skipped, and zero failures. Evidence:
+`work/curved_seam_full_release_v1/summary.json`. This run predates the separate
+road-bend geometry change.
 
 The native snapshot has its own bounded data-only profile, separate from the
 stricter generator export/install profile. It accepts glTF 2.0 and GLB 2.0,
