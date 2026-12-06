@@ -92,6 +92,10 @@ including six new planning tests. Its four-worker replay had identical counts.
 The earlier `sidewalk_new_area_regression_v3.log` failed because of a misspelled
 test-module name; corrected serial `sidewalk_new_area_regression_v4.log` and
 parallel `work/sidewalk_parallel_benchmark_v1/summary.json` both passed.
+The full four-worker suite at `6980908` subsequently passed 742 tests:
+715 passed, 27 optional/private/platform skips in 18m15s
+(`work/parallel_full_release_v1/summary.json`). This covers the planning and
+expanded-ground reader slice, not an unfinished geometry publisher.
 
 `cities/sidewalk_expansion_candidate_new_area_plan_v1` is an unselected
 synthetic expansion with **only the inherited sidewalks**, not those proposals.

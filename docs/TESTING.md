@@ -74,3 +74,10 @@ run, not a guaranteed speedup on every machine. Expansion-state preservation
 was the longest module at 228.4 s; module-level parallelism cannot shorten that
 critical path. Measured individual timings can guide a later fixture-cost review
 without caching away validation or sharing mutable packages.
+
+The subsequent full run at `6980908` passed 742 tests (715 passed, 27 skipped)
+in 1095.0 s (18m15s), recorded in
+`work/parallel_full_release_v1/summary.json`. The earlier, slightly smaller
+733-test serial run took 2645.6 s (44m06s); this comparison is indicative,
+not an identical-suite controlled benchmark. The full run's longest module was
+`tests.test_ground_finish` at 791.6 s, making it the next profiling target.
