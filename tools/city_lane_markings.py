@@ -16,6 +16,19 @@ from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.scenery_materials import audit
 
 
+def load_profile(name):
+    profiles = read_json(ROOT / "config/lane_markings.json")
+    if (profiles.get("schema_version") != 1 or not isinstance(name, str)
+            or name not in profiles["profiles"]):
+        raise ValueError("Choose an explicit supported road paint profile.")
+    return profiles["profiles"][name]
+
+
+def review_views(report):
+    return [dict(row["review_camera"], name=f"lane_{index:02}") for index, row in
+            enumerate(report["placements"])]
+
+
 def elevated(road):
     tags = road.get("properties", {})
     return (road.get("is_bridge") or road.get("is_tunnel") or tags.get("bridge") not in (None, "no")
@@ -64,14 +77,11 @@ def build(city_path, output, profile):
     city = validate(city_path)
     if output.exists() or output.is_relative_to(city_path.parent) or city_path.parent.is_relative_to(output):
         raise ValueError("Choose a new separate lane paint output.")
-    profiles = read_json(ROOT / "config/lane_markings.json")
-    if profiles.get("schema_version") != 1 or profile not in profiles["profiles"]:
-        raise ValueError("Choose an explicit supported road paint profile.")
+    cfg = load_profile(profile)
     if any(city.get(key) for key in ("lane_markings", "intersections")) or any(
             name == "mapped_roads" or name.startswith("road_")
             for entry in city["visual_overrides"] for name in entry["original_visual_names"]):
         raise ValueError("Existing road visuals need separate review.")
-    cfg = profiles["profiles"][profile]
     data = read_json(asset_path(city_path, city["map"]))
     if not data.get("road_collision_faces"):
         raise ValueError("Lane paint needs an exported road deck.")

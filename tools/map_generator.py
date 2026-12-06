@@ -29,6 +29,15 @@ def stage_names(quality):
     return ("layout", "package", "scenery", "validate") if quality == "scenery" else STAGES
 
 
+def validate_lane_markings(quality, profile):
+    if profile is None:
+        return
+    if quality != "scenery":
+        raise ValueError("A lane marking profile requires scenery quality.")
+    from tools.city_lane_markings import load_profile
+    load_profile(profile)
+
+
 def canonical(value):
     return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
 
@@ -103,7 +112,7 @@ def snapshot(request_path, job, network_used=False):
     request_path, job = Path(request_path).resolve(), Path(job)
     request = read_json(request_path)
     required = {"schema_version", "id", "name", "input", "manifest"}
-    allowed = required | {"config", "seed", "quality"}
+    allowed = required | {"config", "seed", "quality", "lane_markings"}
     if (not isinstance(request, dict) or not required <= request.keys() or
             request.keys() - allowed or request["schema_version"] != 1):
         raise ValueError("Unsupported generator request schema/fields.")
@@ -112,6 +121,8 @@ def snapshot(request_path, job, network_used=False):
         raise ValueError("Request requires a lowercase id and nonempty name.")
     quality = request.get("quality", "blockout")
     stages = stage_names(quality)
+    lane_markings = request.get("lane_markings")
+    validate_lane_markings(quality, lane_markings)
     seed = request.get("seed", "open-corners-v1")
     if not isinstance(seed, str) or not seed:
         raise ValueError("Seed must be a nonempty string.")
@@ -163,6 +174,8 @@ def snapshot(request_path, job, network_used=False):
         pipeline_profile = profile()
         pipeline_profile["seed"] = seed
         pipeline_profile["stages"]["scenery_batch"] = True
+        if lane_markings is not None:
+            pipeline_profile["lane_markings"] = lane_markings
     profile_bytes = len(canonical(pipeline_profile)) if pipeline_profile is not None else 0
     if sum(path.stat().st_size for path in copies.values()) + profile_bytes > MAX_SOURCE_BYTES:
         raise ValueError("Cached source snapshot exceeds the 128 MiB slice limit.")
@@ -185,8 +198,10 @@ def snapshot(request_path, job, network_used=False):
         relative = "inputs/city_pipeline.json"
         atomic_json(job / relative, pipeline_profile)
         files[relative] = digest(job / relative)
-    lock = dict(schema_version=1, kind="MAP_GENERATOR_SOURCE_LOCK", files=files,
-                 recipe=dict(id=request["id"], name=request["name"], seed=seed, quality=quality),
+    recipe = dict(id=request["id"], name=request["name"], seed=seed, quality=quality)
+    if lane_markings is not None:
+        recipe["lane_markings"] = lane_markings
+    lock = dict(schema_version=1, kind="MAP_GENERATOR_SOURCE_LOCK", files=files, recipe=recipe,
                 toolchain=toolchain(), network_used=network_used)
     atomic_json(job / "source-lock.json", lock)
     journal = dict(schema_version=1, kind="MAP_GENERATOR_JOB", source_lock_sha256=signature(lock),
@@ -347,12 +362,13 @@ def run(request, job):
     return resume(job)
 
 
-def acquire(bbox, job, city_id, name, config=None, seed="open-corners-v1", allow_download=False, *, quality="blockout"):
+def acquire(bbox, job, city_id, name, config=None, seed="open-corners-v1", allow_download=False, *,
+            quality="blockout", lane_markings=None):
     job = Path(job).resolve()
     job.mkdir(parents=True, exist_ok=False)
     from tools.map_acquisition import initialize
     with exclusive(job):
-        initialize(job, bbox, city_id, name, config, seed, quality=quality)
+        initialize(job, bbox, city_id, name, config, seed, quality=quality, lane_markings=lane_markings)
     return resume(job, allow_download=allow_download)
 
 
@@ -520,6 +536,7 @@ def main():
     capture.add_argument("--config", type=Path)
     capture.add_argument("--seed", default="open-corners-v1")
     capture.add_argument("--quality", choices=QUALITIES, default="blockout")
+    capture.add_argument("--lane-markings", metavar="PROFILE", help="Apply an explicit regional lane paint profile.")
     capture.add_argument("--job", type=Path, required=True)
     capture.add_argument("--output", type=Path, required=True)
     capture.add_argument("--allow-download", action="store_true")
@@ -677,7 +694,7 @@ def main():
                 run(args.request, args.job)
             elif args.command == "acquire":
                 acquire(args.bbox, args.job, args.id, args.name, args.config, args.seed,
-                        allow_download=args.allow_download, quality=args.quality)
+                        allow_download=args.allow_download, quality=args.quality, lane_markings=args.lane_markings)
             elif args.command in ("acquire-expansion", "expand"):
                 from tools.map_expansion_acquisition import destination
                 destination(args.output, args.job, args.parent.resolve().parent)

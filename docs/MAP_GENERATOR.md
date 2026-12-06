@@ -105,6 +105,11 @@ input. `seed` defaults to `open-corners-v1` and feeds template choices in scener
 mode; it does not randomize mapped geometry. Unknown fields or tiers and
 duplicate or missing feature IDs fail.
 
+With scenery quality, set `"lane_markings": "us_urban_oneway"` only when that
+regional paint profile suits the requested area. It applies to eligible
+mapped paved one-way roads with explicit lane counts. Leave the field out to
+defer lane paint. The generator never infers the regional profile.
+
 The cached manifest must supply attribution, license, source URL and a fixed
 `origin_lon_lat`. Elevation and its declared tile dependencies must be local,
 valid and hash-consistent. Terrain inheritance requests are explicitly rejected:
@@ -132,6 +137,8 @@ The normalizer and terrain implementation are shared with the existing tools,
 not copied into the coordinator.
 
 Pass `--quality scenery` to that command to use the same opt-in finishing stage.
+Use `--lane-markings us_urban_oneway` only if the profile is appropriate for
+the area. The choice is frozen before downloading and retained by `resume`.
 
 ## Build and verify in one command
 

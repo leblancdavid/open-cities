@@ -113,13 +113,15 @@ class MapGeneratorTests(unittest.TestCase):
         write_json(self.sources/"elevation.json", fixture())
         layout_path = self.sources/"layout.geojson"
         layout = read_json(layout_path)
+        road = next(row for row in layout["features"] if row["id"] == "demo/road/east_west")
+        road["properties"].update(oneway="yes", lanes="2", surface="asphalt")
         for name, x in (("east", .00038), ("west", -.00044)):
             layout["features"].append(dict(
                 type="Feature", id="fixture/crossing/"+name,
                 properties={"highway": "footway", "footway": "crossing", "crossing:markings": "zebra"},
                 geometry=dict(type="LineString", coordinates=[[x, -.00012], [x, .00012]])))
         write_json(layout_path, layout)
-        write_json(self.request, dict(self.recipe, quality="scenery"))
+        write_json(self.request, dict(self.recipe, quality="scenery", lane_markings="us_urban_oneway"))
         execute = generator.execute_stage
 
         def fail_scenery(name, *args):
@@ -136,6 +138,7 @@ class MapGeneratorTests(unittest.TestCase):
         self.assertNotIn("mapped_crossings", raw_city)
         profile = read_json(self.job/"inputs/city_pipeline.json")
         self.assertEqual(profile["seed"], self.recipe["seed"])
+        self.assertEqual(profile["lane_markings"], "us_urban_oneway")
         self.assertTrue(profile["stages"]["scenery_batch"])
         shutil.rmtree(self.sources)
         self.request.unlink()
@@ -148,6 +151,9 @@ class MapGeneratorTests(unittest.TestCase):
         self.assertEqual(city["map"], raw_city["map"])
         self.assertTrue(raw_city["files"].items() <= city["files"].items())
         self.assertEqual(read_json(result.parent/city["mapped_crossings"])["added_crossings"], 2)
+        paint = read_json(result.parent/city["lane_markings"])
+        self.assertEqual(paint["profile"], "us_urban_oneway")
+        self.assertGreater(len(paint["placements"]), 0)
         self.assertEqual(read_json(result.parent/"generator_validation.json")["quality"], "scenery")
         from tools.map_native_validation import job_candidate
         native, parent = job_candidate(self.job)
@@ -237,6 +243,14 @@ class MapGeneratorTests(unittest.TestCase):
         write_json(self.request, self.recipe)
         with self.assertRaisesRegex(ValueError, "Choose blockout or scenery quality"):
             generator.run(self.request, self.folder / "unsupported")
+
+    def test_lane_paint_requires_a_known_profile_and_scenery_quality(self):
+        write_json(self.request, dict(self.recipe, lane_markings="us_urban_oneway"))
+        with self.assertRaisesRegex(ValueError, "requires scenery quality"):
+            generator.run(self.request, self.job)
+        write_json(self.request, dict(self.recipe, quality="scenery", lane_markings="unsupported"))
+        with self.assertRaisesRegex(ValueError, "supported road paint"):
+            generator.run(self.request, self.folder/"bad-profile")
 
     def test_cached_elevation_is_frozen_packaged_and_replayable(self):
         from tests.test_terrain_elevation import fixture

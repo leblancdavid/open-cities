@@ -505,9 +505,9 @@ def verification(city_path, godot, output, root=ROOT):
                 views.append(dict(name=f"woodland_{index:02}", target=[x, y+2, z],
                                   position=[x+span*.7, y+span*.65+5, z-span*.55], fov=62))
         if lane_markings:
+            from tools.city_lane_markings import review_views as lane_views
             report = read_json(asset_path(city_path, city["lane_markings"]))
-            views.extend(dict(row["review_camera"], name=f"lane_{index:02}")
-                         for index, row in enumerate(report["placements"]))
+            views.extend(lane_views(report))
         if bridge_finish:
             import numpy as np
             from shapely.geometry import shape

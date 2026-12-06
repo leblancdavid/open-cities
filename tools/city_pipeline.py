@@ -50,6 +50,9 @@ def profile(path=ROOT / "config/city_pipeline.json"):
     # Older frozen recipes cannot accidentally enable a newly introduced opt-in stage.
     for name in optional:
         p["stages"].setdefault(name, False)
+    if p.get("lane_markings") is not None:
+        from tools.city_lane_markings import load_profile
+        load_profile(p["lane_markings"])
     return p
 
 
@@ -461,7 +464,7 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         if bulk_enabled:
             from tools.city_scenery_batch import build as build_scenery
             destination = work / "scenery_batch"
-            passes, applied = build_scenery(current, destination)
+            passes, applied = build_scenery(current, destination, lane_profile=cfg.get("lane_markings"))
             if applied:
                 protect_original(city_path, destination / "city.json", "scenery_batch")
                 current = destination / "city.json"

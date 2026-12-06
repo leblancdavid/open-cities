@@ -342,6 +342,9 @@ dividers only to mapped paved one-way roads with two to four explicit lanes.
 The profile is an explicit art-direction choice. The pass avoids junctions,
 crosswalks, bridges and incompatible tagged layouts, and uses the exported
 road triangles. It does not change traffic behavior or collision.
+For the generic bulk build, put `"lane_markings": "us_urban_oneway"` in the
+city pipeline profile or the generator's scenery request. The batch paints
+lane dividers after crossings so it can preserve their clearance.
 
 `city_iterate build --bridge-finish` fits thin inset metal coping to the
 existing exported bridge rail tops. It qualifies the actual rendered support
