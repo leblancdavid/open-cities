@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "profiles": {
+    "us_urban_oneway": {
+      "dash_m": 3.0,
+      "gap_m": 6.0,
+      "stripe_width_m": 0.12,
+      "end_clearance_m": 8.0,
+      "surface_offset_m": 0.018
+    }
+  }
+}

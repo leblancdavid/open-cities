@@ -77,6 +77,7 @@ def inventory(city_path, city, data):
     collect(city.get("mapped_crossings"), [("placements", "crossing_paint")])
     collect(city.get("mapped_paving"), [("placements", "mapped_paving")])
     collect(city.get("mapped_woodland"), [("trees", "tree")])
+    collect(city.get("lane_markings"), [("placements", "lane_paint")])
     collect(city.get("street_life"), [("displays", "display"), ("details", "street_detail")])
     collect(city.get("occupancy"), [("vehicles", "parked_vehicle")])
     if city.get("natural_planting"):

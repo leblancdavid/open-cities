@@ -69,7 +69,8 @@ def plan(city_path, root=ROOT):
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
           terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
-          river_finish=False, frontage_plan=None, mapped_crossings=False, mapped_paving=False, mapped_woodland=False):
+          river_finish=False, frontage_plan=None, mapped_crossings=False, mapped_paving=False, mapped_woodland=False,
+          lane_markings=None):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -79,7 +80,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
-    planned_scenery = (frontage_plan, mapped_crossings, mapped_paving, mapped_woodland)
+    planned_scenery = (frontage_plan, mapped_crossings, mapped_paving, mapped_woodland, lane_markings)
     if any(planned_scenery):
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)) or (
@@ -94,9 +95,12 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         elif mapped_paving:
             from tools.city_mapped_paving import build as pave_lots
             pave_lots(source, output)
-        else:
+        elif mapped_woodland:
             from tools.city_mapped_woodland import build as plant_woodland
             plant_woodland(source, output)
+        else:
+            from tools.city_lane_markings import build as paint_lanes
+            paint_lanes(source, output, lane_markings)
     if river_finish:
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan)):
@@ -184,6 +188,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
                      enabled=dict(urban_surfaces=urban, street_props=street_props, river_finish=river_finish,
                                   frontage=bool(frontage_plan), mapped_crossings=mapped_crossings,
                                   mapped_paving=mapped_paving, mapped_woodland=mapped_woodland,
+                                  lane_markings=lane_markings,
                                   terrain_sidewalks=terrain_sidewalks,
                                   publish_expansion_sidewalks=publish_expansion_sidewalks,
                                  extend_street_props=extend_street_props, tree_scale=tree_scale,
@@ -296,7 +301,8 @@ def verification(city_path, godot, output, root=ROOT):
         mapped_crossings = run.get("enabled", {}).get("mapped_crossings")
         mapped_paving = run.get("enabled", {}).get("mapped_paving")
         mapped_woodland = run.get("enabled", {}).get("mapped_woodland")
-        if river_finish or frontage or mapped_crossings or mapped_paving or mapped_woodland:
+        lane_markings = run.get("enabled", {}).get("lane_markings")
+        if river_finish or frontage or mapped_crossings or mapped_paving or mapped_woodland or lane_markings:
             drive_path = output / "drive.json"
             run_godot("drive", ["--headless", "--fixed-fps", "60", "--script", "tests/godot_generator_drive.gd",
                                 "--", uri, str(drive_path)])
@@ -321,7 +327,7 @@ def verification(city_path, godot, output, root=ROOT):
             run_godot("river_finish", ["--headless", "--script", "tests/godot_landscape_smoke.gd", "--",
                                        "--city="+uri])
         for enabled, check in ((mapped_crossings, "crossing_integration"), (mapped_paving, "paving_integration"),
-                               (mapped_woodland, "woodland_integration")):
+                               (mapped_woodland, "woodland_integration"), (lane_markings, "lane_integration")):
             if not enabled:
                 continue
             run_godot(check, ["--headless", "--script",
@@ -407,6 +413,10 @@ def verification(city_path, godot, output, root=ROOT):
                 span = max(9, high[0]-low[0], high[2]-low[2])
                 views.append(dict(name=f"woodland_{index:02}", target=[x, y+2, z],
                                   position=[x+span*.7, y+span*.65+5, z-span*.55], fov=62))
+        if lane_markings:
+            report = read_json(asset_path(city_path, city["lane_markings"]))
+            views.extend(dict(row["review_camera"], name=f"lane_{index:02}")
+                         for index, row in enumerate(report["placements"]))
         if run.get("enabled", {}).get("extend_street_props"):
             fixtures = read_json(asset_path(city_path, city["lamp_props"]))
             added = fixtures["placements"][fixtures["retained_instances"]:]
@@ -519,6 +529,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("mapped_woodland") and not any(
             c.get("check") == "woodland_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped woodland verification is missing.")
+    if run.get("enabled", {}).get("lane_markings") and not any(
+            c.get("check") == "lane_integration" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native lane marking verification is missing.")
     if city.get("terrain_sidewalks") and not any(
             c.get("check") == "terrain_sidewalks" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped sidewalk verification is missing.")
@@ -541,7 +554,8 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
         raise ValueError("Selection changed during promotion.")
     if keep_selection:
         if not godot or not any(run.get("enabled", {}).get(key)
-                                for key in ("frontage", "mapped_crossings", "mapped_paving", "mapped_woodland")):
+                                for key in ("frontage", "mapped_crossings", "mapped_paving", "mapped_woodland",
+                                            "lane_markings")):
             raise ValueError("--keep-selection requires a supported additive iteration and --godot.")
         publish_at_selected_path(source, city_path, city, receipt, godot, root)
     else:
@@ -566,6 +580,7 @@ def main():
     parser.add_argument("--mapped-crossings", action="store_true", help="Find and paint supported mapped crossings.")
     parser.add_argument("--mapped-paving", action="store_true", help="Finish mapped parking with explicit surface material.")
     parser.add_argument("--mapped-woodland", action="store_true", help="Place inferred trees within mapped woodland.")
+    parser.add_argument("--lane-markings", metavar="PROFILE", help="Use an explicit regional one-way lane paint profile.")
     parser.add_argument("--keep-selection", action="store_true",
                         help="Promote supported scenery at the existing path; requires --godot.")
     parser.add_argument("--extend-street-props", action="store_true",
@@ -600,7 +615,7 @@ def main():
                           expansion_parent=args.expansion_parent, sidewalk_plan=args.sidewalk_plan,
                            river_finish=args.river_finish, frontage_plan=args.frontage_plan,
                            mapped_crossings=args.mapped_crossings, mapped_paving=args.mapped_paving,
-                           mapped_woodland=args.mapped_woodland)
+                           mapped_woodland=args.mapped_woodland, lane_markings=args.lane_markings)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:

@@ -277,6 +277,12 @@ paths, water, roads and existing scenery. Tree locations, counts and forms are
 inferred; the pass adds no species, public access, animation or collision.
 Continuation and already reviewed scenery require separate review.
 
+`city_iterate build --lane-markings us_urban_oneway` adds illustrative white
+dividers only to mapped paved one-way roads with two to four explicit lanes.
+The profile is an explicit art-direction choice. The pass avoids junctions,
+crosswalks, bridges and incompatible tagged layouts, and uses the exported
+road triangles. It does not change traffic behavior or collision.
+
 The final scenery-material stage adds metric-scale material detail to registered
 props, ground, foliage, signs, optics and structural surfaces without changing
 their geometry or behavior. `city.json` references its hashed `scenery_finish`

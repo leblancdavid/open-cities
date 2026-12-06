@@ -123,6 +123,9 @@ def build(city_path, plan_path, output):
         if (road.get("is_bridge") or road.get("is_tunnel") or tags.get("bridge") not in (None, "no")
                 or tags.get("tunnel") not in (None, "no") or str(tags.get("layer", 0)) != "0"):
             protected.append(LineString([p[::2] for p in road["centerline"]]).buffer(road["width_m"]/2+5))
+    if city.get("lane_markings"):
+        report = read_json(asset_path(city_path, city["lane_markings"]))
+        protected.extend(shape(row["geometry"]).buffer(1) for row in report["placements"])
     reserved = unary_union(protected + [Polygon(item["footprint"]) for item in retained])
     geometry, placements, skipped = [], [], []
     for identity in sorted(ids):

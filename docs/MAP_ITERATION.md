@@ -116,6 +116,10 @@ Use `--mapped-woodland` for bounded static tree placements in mapped woodland.
 The same verification and stable-path promotion apply, with matched views of
 the new groves.
 
+Use `--lane-markings us_urban_oneway` for inferred dashed dividers on eligible
+mapped one-way streets. Matched road-level views and native checks are required
+before stable-path promotion.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:
