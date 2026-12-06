@@ -109,3 +109,7 @@ passed 34 tests (33 passed, one platform skip), including nine publication tests
 The empty native receipt under `work/sidewalk_publication_empty_native_release_v2/`
 also passed and was checked fresh against the final validator. These smoke gates
 do not waive the documented baseline rendering warning or select a package.
+The full four-worker release suite at `f21655d` passed 751 tests:
+724 passed, 27 optional/private/platform skips in 1182.7 s (19m43s).
+Evidence: `work/sidewalk_publication_full_release_v1/summary.json`.
+Subsequent release-evidence edits are documentation-only.
