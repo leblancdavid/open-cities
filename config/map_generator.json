@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "terrain_sidewalk_publication_iteration_v1": {
+      "owner": "tools/sidewalk_publication_iteration.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Explicit city_iterate --publish-expansion-sidewalks with current expanded selection, exact expansion parent and fresh plan only.",
+        "No unrelated pipeline, initial sidewalk, fixture or tree generation is run.",
+        "One bound iteration metadata record is allowed in the dedicated publication proof; general iteration-root migration stays blocked.",
+        "Complete isolated expansion native receipt plus matched selected-expanded-source captures are required before reviewed promotion.",
+        "Source selection, parent, candidate, runtime, verifier, engine and retained capture artifacts must remain current."
+      ]
+    },
     "terrain_sidewalk_expansion_publish_v1": {
       "owner": "tools/sidewalk_expansion_publication.py",
       "status": "available_with_review_limits",
@@ -12,7 +24,7 @@
         "Dedicated proof replays proposals and deterministic scene export; strict expansion preservation is checked against the archived original city view.",
         "Native additive render/lighting, imported support, all seam-drive groups and matched visual review remain required.",
         "One publication per expansion; new evidence, fixture/iteration migration, curves, crossings, ramps and constrained terrain remain unsupported.",
-        "Standalone generator verify/review/install loop only; selected-map city_iterate adapter is not implemented."
+        "Standalone generator verify/review/install and explicit city_iterate publication mode only; unrelated finish migrations stay blocked."
       ]
     },
     "terrain_sidewalk_expansion_plan_v1": {

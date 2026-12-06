@@ -71,6 +71,14 @@ Other prop families, changed fixture recipes, new source associations and
 unsupported terrain adapters remain follow-up work. Not every missing cell can
 be automatically filled.
 
+`--publish-expansion-sidewalks` is a separate scoped mode for a currently selected
+preserved expansion. It requires `--expansion-parent` and a fresh `--sidewalk-plan`,
+skips unrelated finishing, and reuses complete isolated expansion/native proof.
+Promotion additionally requires matched captures of the selected expanded source
+and a current bound native receipt. See
+[SIDEWALK_PUBLICATION_ITERATION.md](SIDEWALK_PUBLICATION_ITERATION.md).
+This permits one bound metadata report, not general iteration/fixture migration.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:

@@ -66,7 +66,7 @@ def plan(city_path, root=ROOT):
 
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
-          terrain_sidewalks=False):
+          terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -76,6 +76,16 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
+    if publish_expansion_sidewalks:
+        if terrain_sidewalks or urban or street_props or extend_street_props or tree_migration:
+            raise ValueError("Run expansion sidewalk publication separately from every other iteration mode.")
+        if not expansion_parent or not sidewalk_plan:
+            raise ValueError("Expansion publication requires --expansion-parent and a fresh --sidewalk-plan.")
+        expansion_parent = Path(expansion_parent).resolve()
+        if not expansion_parent.is_relative_to(root.resolve()):
+            raise ValueError("Expansion parent must be inside this project.")
+    elif expansion_parent or sidewalk_plan:
+        raise ValueError("Expansion parent/plan arguments require --publish-expansion-sidewalks.")
     if terrain_sidewalks and (urban or street_props or extend_street_props or tree_migration):
         raise ValueError("Run mapped terrain sidewalks separately from unrelated surface, fixture or tree changes.")
     if street_props and extend_street_props:
@@ -101,6 +111,10 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         from tools.city_terrain_sidewalks import build as make_sidewalks
         make_sidewalks(source, output)
         report = dict(review_required=True)
+    if publish_expansion_sidewalks:
+        from tools.sidewalk_expansion_publication import build as publish_sidewalks
+        publish_sidewalks(expansion_parent, source, sidewalk_plan, output)
+        report = dict(review_required=True)
     with tempfile.TemporaryDirectory(prefix="open_corners_iteration_") as temp:
         temporary = Path(temp)
         current = source
@@ -114,7 +128,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         write_json(cfg_path, cfg)
         prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
         state = asset_path(source, prior["choices"]) if prior.get("choices") else None
-        if terrain_sidewalks:
+        if terrain_sidewalks or publish_expansion_sidewalks:
             pass # The scoped adapter has already built the candidate; never run unrelated finishing.
         elif extend_street_props:
             from tools.city_pipeline import copy_package
@@ -131,13 +145,17 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
                     enabled=dict(urban_surfaces=urban, street_props=street_props,
-                                 terrain_sidewalks=terrain_sidewalks,
+                                  terrain_sidewalks=terrain_sidewalks,
+                                  publish_expansion_sidewalks=publish_expansion_sidewalks,
                                  extend_street_props=extend_street_props, tree_scale=tree_scale,
                                   tree_structure=tree_structure, tip_foliage=tip_foliage, resize_crowns=resize_crowns,
                                    tree_anatomy=tree_anatomy, street_height=street_height),
                   build_review_required=report["review_required"],
                   selection_changed_during_build=selected_manifest(root) != source or digest(source) != source_hash,
-                  verification="pending", visual_review="pending")
+                   verification="pending", visual_review="pending")
+    if publish_expansion_sidewalks:
+        recipe.update(expansion_parent_selection="res://"+expansion_parent.relative_to(root.resolve()).as_posix(),
+                      expansion_parent_sha256=digest(expansion_parent), sidewalk_plan_sha256=digest(sidewalk_plan))
     write_json(output / folder / "report.json", recipe)
     city["files"][folder+"/report.json"] = digest(output / folder / "report.json")
     city["iteration"] = folder+"/report.json"
@@ -189,6 +207,9 @@ def verification(city_path, godot, output, root=ROOT):
     city_path, output, godot = Path(city_path).resolve(), Path(output).resolve(), Path(godot).resolve()
     city = validate(city_path)
     run = read_json(asset_path(city_path, city["iteration"]))
+    if run.get("enabled", {}).get("publish_expansion_sidewalks"):
+        from tools.sidewalk_publication_iteration import verification as verify_publication
+        return verify_publication(city_path, godot, output, root)
     source = (root / run["source_selection"].removeprefix("res://")).resolve()
     if not source.is_relative_to(root) or digest(source) != run["source_city_sha256"]:
         raise ValueError("Iteration source changed or escaped project.")
@@ -308,6 +329,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT):
     city = validate(city_path)
     run = read_json(asset_path(city_path, city["iteration"]))
     receipt = read_json(receipt_path)
+    if run.get("enabled", {}).get("publish_expansion_sidewalks"):
+        from tools.sidewalk_publication_iteration import check
+        check(city_path, receipt_path, root)
     if (receipt.get("kind") != "CITY_ITERATION_VERIFICATION" or not receipt.get("passed") or
             receipt.get("candidate_sha256") != digest(city_path) or not receipt.get("checks") or
             not {"import", "drive", "baseline", "candidate"}.issubset({c.get("check") for c in receipt["checks"]}) or
@@ -357,7 +381,11 @@ def main():
     parser.add_argument("--extend-street-props", action="store_true",
                         help="Explicit street-slot continuation; retain all inherited fixture assets/records.")
     parser.add_argument("--terrain-sidewalks", action="store_true",
-                        help="Only mapped-width sidewalk overlays on exported DEM ground; preserve unrelated content.")
+                         help="Only mapped-width sidewalk overlays on exported DEM ground; preserve unrelated content.")
+    parser.add_argument("--publish-expansion-sidewalks", action="store_true",
+                        help="Publish a fresh added-road plan on the current expanded selection, with dedicated native proof.")
+    parser.add_argument("--expansion-parent", type=Path)
+    parser.add_argument("--sidewalk-plan", type=Path)
     parser.add_argument("--tree-scale", action="store_true", help="Explicit reviewed revision-six tree migration, with fresh coverage.")
     parser.add_argument("--tree-structure", action="store_true", help="Refine revision-seven roots/leaders without changing foliage.")
     parser.add_argument("--tip-foliage", action="store_true", help="Add bounded leaf sprays around reviewed branch tips.")
@@ -377,7 +405,9 @@ def main():
                        tree_structure=args.tree_structure, tip_foliage=args.tip_foliage,
                        resize_crowns=args.resize_crowns, tree_anatomy=args.tree_anatomy,
                         street_height=args.street_height, extend_street_props=args.extend_street_props,
-                        terrain_sidewalks=args.terrain_sidewalks)
+                         terrain_sidewalks=args.terrain_sidewalks,
+                         publish_expansion_sidewalks=args.publish_expansion_sidewalks,
+                         expansion_parent=args.expansion_parent, sidewalk_plan=args.sidewalk_plan)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:

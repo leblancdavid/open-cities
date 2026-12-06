@@ -67,8 +67,9 @@ The explicit publisher supplies a separate additive contract covering:
 * isolated identical-camera visual review and receipt freshness;
 * safe integration with the offline build/verify/review/promote loop.
 
-Automatic continuation and selected-map iteration integration remain
-unsupported. Existing iteration/fixture root
+Automatic continuation remains unsupported. Selected-map publication uses the
+separate explicit [iteration adapter](SIDEWALK_PUBLICATION_ITERATION.md).
+Existing iteration/fixture root
 migration, curves, crossings/ramps and constrained water/bridge terrain are
 separate follow-up adapters.
 

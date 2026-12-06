@@ -52,6 +52,11 @@
     "limits": "Known embedded shared-kit meshes only, no authored textures/UVs, no added collision, species inference or placement."
   },
   "record_contract": {
+    "sidewalk_publication_iteration": {
+      "owner": "tools/sidewalk_publication_iteration.py",
+      "version": 1,
+      "scope": "Scoped selected-expanded-map publication. Requires fresh plan and exact pre-expansion parent; preserves the source, skips unrelated finishing, reuses complete isolated expansion checks and adds matched selected-source captures. One bound iteration report only; no general iteration/fixture migration."
+    },
     "sidewalk_expansion_publication": {
       "owner": "tools/sidewalk_expansion_publication.py",
       "version": 1,

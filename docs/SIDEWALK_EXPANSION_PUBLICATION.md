@@ -65,8 +65,10 @@ dedicated new-tile cameras; inspect them before visual approval.
 
 The adapter joins standalone `map_generator verify`/freshness checks and the
 existing data-only handoff/install workflow. Visual review and selection remain
-separate. The selected-map `city_iterate` adapter is **not implemented**, so do
-not imply that this package has been promoted in that workflow.
+separate. The selected-map adapter is now an explicit scoped
+[`city_iterate --publish-expansion-sidewalks` mode](SIDEWALK_PUBLICATION_ITERATION.md),
+with a fresh plan, exact parent, complete expansion checks and matched
+selected-source captures. It is not general iteration-root migration.
 
 One publication is allowed per expansion. Later explicit state-only expansion
 can retain its tiles; another fresh plan can then assess the next added region.

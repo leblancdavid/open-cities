@@ -25,6 +25,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/map_sidewalk_preservation.py",
                   "tools/terrain_shading.py",
                   "tools/city_sidewalk_expansion.py", "tools/sidewalk_expansion_publication.py",
+                  "tools/sidewalk_publication_iteration.py", "tools/city_iterate.py",
                   "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json")
 

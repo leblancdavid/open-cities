@@ -95,6 +95,11 @@ def check_publication(parent, candidate, city):
             any(city["files"].get(key) != value for key, value in baseline["files"].items())):
         raise ValueError("Publication changed inherited expanded assets.")
     changed = {"files", "terrain_sidewalks", "visual_layers", "scenery_finish", "detail_coverage", "redistribution_approved"}
+    iteration_file = None
+    if city.get("iteration") and not baseline.get("iteration"):
+        from tools.sidewalk_publication_iteration import metadata
+        iteration_file = metadata(candidate, city, baseline, entry)
+        changed.add("iteration")
     if ({key: value for key, value in city.items() if key not in changed} !=
             {key: value for key, value in baseline.items() if key not in changed} or
             city.get("redistribution_approved") is not False):
@@ -134,6 +139,8 @@ def check_publication(parent, candidate, city):
     allowed = {prefix+"/"+name for name in ("source_city.json", "plan.json", "report.json",
                "ATTRIBUTION.md", "scenery_finish.json", "coverage/report.json", "coverage/map.svg")}
     allowed.update(row["scene"] for row in rows)
+    if iteration_file:
+        allowed.add(iteration_file)
     if set(city["files"])-set(baseline["files"]) != allowed:
         raise ValueError("Publication added untracked assets or dropped required evidence.")
     finish = read_json(asset_path(candidate, city["scenery_finish"]))
