@@ -14,6 +14,17 @@ from tools import map_native_resources as resources
 from tests.export_native_glb_fixture import convert_scene, encode_glb
 
 
+class CameraPlanTests(unittest.TestCase):
+    def test_elevated_overview_uses_terrain_height_not_ground_descriptor(self):
+        data = dict(ground=dict(center=[10, -.1, 20], size=[400, .2, 250]),
+                    overview=dict(center=[10, 1368, 20]),
+                    terrain_height_range=[1364, 1375], spawn=[0, 1367, 0])
+        overview, spawn = native.camera_plan(data)
+        self.assertEqual(overview["target"], [10, 1368, 20])
+        self.assertGreater(overview["position"][1], 1375)
+        self.assertEqual(spawn["target"], data["spawn"])
+
+
 class NativeValidationTests(unittest.TestCase):
     def setUp(self):
         self.case = fixtures.MapGeneratorTests("test_fresh_jobs_and_export_paths_are_byte_reproducible")

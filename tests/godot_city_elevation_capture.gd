@@ -38,6 +38,7 @@ func run() -> void:
 	for view: Dictionary in views:
 		camera.position = world.vec(view.position)
 		camera.fov = float(view.get("fov", 65))
+		camera.near = float(view.get("near", .05))
 		camera.look_at(world.vec(view.target))
 		camera.make_current()
 		for frame in range(10):

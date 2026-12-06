@@ -50,8 +50,10 @@ package verification does not require its old offline generator to be unchanged.
    grounded/on-road travel, lateral error, contacts and resets are recorded.
    A passing ordinary road smoke cannot substitute for missing seam coverage.
 7. Fixed-60-FPS, frozen-clock overview/spawn captures. Expansion baseline and candidate use
-   the identical camera plan. Capture existence/PNG integrity is checked; image
-    quality still requires a person to inspect it.
+    the identical camera plan. The overview uses the map's elevation-aware
+    target and terrain height range, and scales its near plane to the view
+    extent to improve depth precision. Capture existence/PNG integrity is
+    checked; image quality still requires a person to inspect it.
 
 For explicit static-reviewed expansion, `inherited_visuals` is an additional
 mandatory native gate. It compares actual inherited imported geometry, transforms,

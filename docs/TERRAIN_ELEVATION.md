@@ -138,6 +138,8 @@ still requires review; this is not automatic reviewed-asset deformation.
   profiles on protected support patches. Surrounding land receives DEM relief;
   water depth and bridge elevations are **not** reconstructed from DEM samples.
   Other unsupported grade-separated roads/tunnels retain explicit skip records.
+  Constrained terrain clipping omits only triangles that collapse at exported
+  position precision, using the same rule for generated visuals and collision.
 * Road grades above 25% are flagged for engineering review, not silently flattened.
 * Legacy building-template and finish/vegetation/prop placement adapters are
   deferred by `tools.city_pipeline` on DEM maps. Grounded source blockouts and

@@ -157,7 +157,7 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
         from tools.terrain_elevation import apply
         if (terrain_state and terrain_state.get("processing", {}).get("conformance")) or any(f.get("properties", {}).get("natural") == "water"
                                 or f.get("properties", {}).get("waterway") == "riverbank" for f in data["features"]):
-            from tools.terrain_conform import conform_map, lift, split_triangle, support_field
+            from tools.terrain_conform import conform_faces, conform_map, support_field
             from tools.terrain_elevation import SupportGrid
             surfaces, report = build_layout(data, manifest, cfg)
             if "ground_collision_faces" not in report:
@@ -175,9 +175,9 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
             field = SupportGrid(constrained)
             output = []
             for name, points, color, solid in surfaces:
-                for indices in ([0, 1, 2], [0, 2, 3]) if len(points) == 4 else ([0, 1, 2],):
-                    for tri in split_triangle([points[i] for i in indices], field):
-                        output.append((name, [lift(p[:3], field) for p in tri], color, solid))
+                faces = ([points[:3], [points[0], points[2], points[3]]]
+                         if len(points) == 4 else [points])
+                output.extend((name, tri, color, solid) for tri in conform_faces(faces, field))
             report = conform_map(report, field)
             report["terrain"] = dict(status="applied", capability="inherited_constrained_dem_v1",
                                      source="elevation/elevation.json", support_grid=constrained,

@@ -99,8 +99,10 @@ def preservation(parent, candidate):
 def camera_plan(data, reviewed=()):
     center, size = data["ground"]["center"], data["ground"]["size"]
     extent = max(size[0], size[2], 40)
-    views = [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
-                  target=center, fov=65),
+    overview_y = data.get("overview", {}).get("center", center)[1]
+    highest = max(overview_y, *data.get("terrain_height_range", [overview_y]))
+    views = [dict(name="overview", position=[center[0], highest+extent*.7, center[2]+extent*.6],
+                  target=[center[0], overview_y, center[2]], fov=65, near=extent*.003),
              dict(name="spawn", position=[data["spawn"][0]+15, data["spawn"][1]+12, data["spawn"][2]+18],
                   target=data["spawn"], fov=65)]
     for item in sorted(reviewed, key=lambda r: r["id"])[:4]:

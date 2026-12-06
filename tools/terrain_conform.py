@@ -185,8 +185,17 @@ def split_triangle(vertices, field, attributes=None):
 
 
 def conform_faces(faces, field):
-    return [[lift(p[:3], field) for p in tri] for face in faces
-            for tri in split_triangle(face, field)]
+    result = []
+    for face in faces:
+        for tri in split_triangle(face, field):
+            lifted = [lift(p[:3], field) for p in tri]
+            # A grid-edge sliver can survive double-precision clipping but
+            # collapse when Godot/glTF reads its float32 positions.
+            stored = np.asarray(lifted, dtype=np.float32)
+            normal = np.cross(stored[1]-stored[0], stored[2]-stored[0])
+            if np.linalg.norm(normal) >= 1e-9:
+                result.append(lifted)
+    return result
 
 
 def conform_map(data, field):

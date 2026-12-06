@@ -11,7 +11,7 @@ from tools.city_elevation import build, conform_scene, load_scene, accessor
 from tools.city_package import build as package, digest, validate
 from tools.map_layout import build_layout, run
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
-from tools.terrain_conform import conform_map, split_triangle, support_field
+from tools.terrain_conform import conform_faces, conform_map, split_triangle, support_field
 from tools.terrain_elevation import SupportGrid, acquire_for_area
 
 
@@ -64,6 +64,20 @@ class CityElevationTests(unittest.TestCase):
         self.assertGreater(len(output), 10)
         for tri in output:
             self.assertTrue(np.allclose(tri[:, 3:5], tri[:, [0, 2]]/10))
+
+    def test_conformed_faces_exclude_grid_slivers_that_collapse_in_gltf(self):
+        grid = SupportGrid(fixture())
+        face = [[-120.0000001, 0, -20], [-100, 0, -20], [-120.0000001, 0, -5]]
+        conformed = conform_faces([face], grid)
+        self.assertLess(len(conformed), len(list(split_triangle(face, grid))))
+        area = sum(abs(np.cross(np.subtract(b, a), np.subtract(c, a))[1])/2
+                   for a, b, c in conformed)
+        self.assertAlmostEqual(area, 150, places=4)
+        with tempfile.TemporaryDirectory() as temporary:
+            surfaces = [("roof", face, [.3, .3, .3], True) for face in conformed]
+            output = Path(temporary)/"out.gltf"
+            export_gltf(surfaces, output)
+            self.assertTrue(output.exists())
 
     def test_mesh_drape_keeps_material_and_exact_support(self):
         with tempfile.TemporaryDirectory() as temporary:
