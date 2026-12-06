@@ -1,5 +1,6 @@
-"""Evidence-backed straight seam routes, grouped by inherited terrain boundary."""
+"""Evidence-backed seam routes, grouped by inherited terrain boundary."""
 import math
+from itertools import pairwise
 
 from shapely.geometry import LineString, Point, box
 from shapely.ops import substring
@@ -22,6 +23,35 @@ def supported_road(row):
             str(tags.get("layer", "0")) == "0" and row.get("width_m", 0) >= 2.2)
 
 
+def gentle_curve(path, chord, limits):
+    """Require forward-only geometry with bounded turns, including at the join."""
+    (x0, z0), (x1, z1) = chord.coords
+    heading = math.atan2(z1-z0, x1-x0)
+    previous = None
+    for (x0, z0), (x1, z1) in pairwise(path.coords):
+        if (x0, z0) == (x1, z1):
+            continue
+        bearing = math.atan2(z1-z0, x1-x0)
+        if abs(math.remainder(bearing-heading, math.tau)) > math.radians(
+                limits["maximum_curve_heading_from_chord_deg"]):
+            return False
+        if previous is not None and abs(math.remainder(bearing-previous, math.tau)) > math.radians(
+                limits["maximum_curve_vertex_turn_deg"]):
+            return False
+        previous = bearing
+    return True
+
+
+def sample_offsets(breaks, spacing):
+    offsets = [breaks[0]]
+    for start, end in pairwise(breaks):
+        steps = math.ceil((end-start) / spacing)
+        offsets.extend(start+(end-start)*i/steps for i in range(1, steps))
+        if steps:
+            offsets.append(end)
+    return offsets
+
+
 def seam_routes(parent, candidate):
     """Propose routes, not support approval. Native collision must accept one.
 
@@ -34,7 +64,7 @@ def seam_routes(parent, candidate):
                    status="review_required", candidates=[], rejected=[], examined=0,
                    search_truncated=False, limits=limits,
                    coverage_groups=[], uncovered_boundaries=[],
-                   coverage="One supported straight mapped join per planned terrain-boundary side, both directions; not all roads or seams.")
+                   coverage="One supported straight or gently curved mapped join per planned terrain-boundary side, both directions; not all roads or seams.")
     prior, after = parent.get("roads", []), candidate.get("roads", [])
     if after[:len(prior)] != prior:
         raise ValueError("Seam planning requires unchanged inherited road prefixes.")
@@ -110,30 +140,45 @@ def seam_routes(parent, candidate):
                     start, end = Point(head.coords[0]), Point(tail_window.coords[-1])
                     if not old_bounds.contains(start) or old_bounds.covers(end):
                         continue
-                    route = LineString([start, end])
-                    if (not new_bounds.covers(route) or any(Point(p).distance(route) > limits["straight_tolerance_m"]
-                            for p in list(head.coords)+list(tail_window.coords))):
+                    chord = LineString([start, end])
+                    coords = list(head.coords)+list(tail_window.coords)[1:]
+                    curved = any(Point(p).distance(chord) > limits["straight_tolerance_m"] for p in coords)
+                    route = LineString(coords) if curved else chord
+                    if not new_bounds.covers(route):
                         continue
+                    if curved:
+                        hit = route.intersection(old_bounds.boundary)
+                        if (hit.geom_type != "Point" or not hit.equals_exact(crossing, tolerance) or
+                                not gentle_curve(route, chord, limits)):
+                            continue
                     if not limits["minimum_length_m"]-.001 <= route.length <= limits["maximum_length_m"]:
                         continue
                     def point3(point):
                         x, z = point.coords[0]
                         return [x, field.height(x, z)+.025, z]
-                    steps = math.ceil(route.length / limits["sample_spacing_m"])
-                    samples = [point3(route.interpolate(i/steps, normalized=True)) for i in range(steps+1)]
+                    breaks = ([0, route.project(anchor), route.project(crossing), route.length]
+                              if curved else [0, route.length])
+                    samples = [point3(route.interpolate(distance))
+                               for distance in sample_offsets(breaks, limits["sample_spacing_m"])]
+                    length = route.length
+                    if curved:
+                        length = LineString([(p[0], p[2]) for p in samples]).length
+                        if length < limits["minimum_length_m"]-.001:
+                            continue
                     identity = dict(old_road_id=old["id"], added_road_id=added["id"],
                                     source_feature_id=added["source_feature_id"],
                                     road_join=point3(anchor), terrain_seam=point3(crossing))
                     result["candidates"].append(dict(
                         id="seam/"+signature(identity)[:20], **identity, samples=samples,
-                        boundary=sides[0], start=samples[0], end=samples[-1], length_m=route.length))
+                        boundary=sides[0], start=samples[0], end=samples[-1], length_m=length,
+                        **({"path_kind": "gentle_curve"} if curved else {})))
                     found = True
             if not found:
                 result["rejected"].append(dict(old_id=old["id"], added_id=added["id"],
-                                               reason="No bounded straight approach crossing both road join and terrain seam."))
+                                               reason="No bounded straight or gently curved approach crossing both road join and terrain seam."))
         if result["search_truncated"]:
             break
-    result["candidates"].sort(key=lambda row: row["id"])
+    result["candidates"].sort(key=lambda row: ("path_kind" in row, row["id"]))
     for side in expanded:
         ids = [row["id"] for row in result["candidates"] if row["boundary"] == side]
         if ids:
@@ -145,5 +190,5 @@ def seam_routes(parent, candidate):
     elif result["search_truncated"]:
         result["reason"] = "Seam search budget exhausted; boundary coverage is incomplete and requires review."
     else:
-        result["reason"] = "No eligible mapped seam route within the bounded search; curved/short/unconnected cases require review."
+        result["reason"] = "No eligible mapped seam route within the bounded search; sharp, short or unconnected routes require review."
     return result

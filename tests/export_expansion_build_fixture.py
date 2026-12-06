@@ -12,8 +12,11 @@ from tests.test_map_expansion_build import fixture
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suffix", default="")
-    parser.add_argument("--no-road-continuation", action="store_true",
-                        help="Export terrain expansion without a traversable road seam (review-required).")
+    road = parser.add_mutually_exclusive_group()
+    road.add_argument("--no-road-continuation", action="store_true",
+                      help="Export terrain expansion without a traversable road seam (review-required).")
+    road.add_argument("--curved-seam", action="store_true",
+                      help="Export an eastward road continuation with a gentle bend.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]*", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -25,7 +28,7 @@ def main():
         raise ValueError("Fixture output must be new; existing previews are preserved.")
     owner = unittest.TestCase()
     try:
-        case, cache = fixture(owner, extend_roads=not args.no_road_continuation)
+        case, cache = fixture(owner, extend_roads=not args.no_road_continuation, curved_seam=args.curved_seam)
         shutil.copytree(case.parent.parent, parent)
         shutil.copytree(cache.parent, sources)
         report = build(parent / "city.json", sources / "expansion_cache.json", expanded)

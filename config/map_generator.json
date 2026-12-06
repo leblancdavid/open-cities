@@ -167,14 +167,16 @@
         "departure_m": 8,
         "sample_spacing_m": 1,
         "endpoint_tolerance_m": 0.0001,
-        "straight_tolerance_m": 0.25
+        "straight_tolerance_m": 0.25,
+        "maximum_curve_vertex_turn_deg": 12,
+        "maximum_curve_heading_from_chord_deg": 35
       },
       "limits": [
         "Explicit Godot executable; isolated project import, integration, bounded drive and captures.",
         "Native-only glTF/GLB snapshot: hashed local BIN/PNG/JPEG dependencies, no scripts or extensions.",
         "Resource limit 128 MiB, glTF JSON 16 MiB, package 8192 assets/2 GiB; install profile unchanged.",
         "Drive tests one clear straight 40m mapped span, both directions; not whole-map coverage.",
-        "Expansions require one safe mapped road join per planned inherited-boundary side, driven both ways (up to four sides); missing or truncated coverage requires review.",
+        "Expansions require one safe straight or gently curved mapped road join per planned inherited-boundary side, driven both ways (up to four sides); missing or truncated coverage requires review.",
         "No suitable span requires review rather than a passing drive receipt.",
         "Receipts bind package, parent, runtime, engine and artifacts; visual approval remains separate."
       ]

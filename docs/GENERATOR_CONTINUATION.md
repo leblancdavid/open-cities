@@ -39,7 +39,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Expansion jobs | `expand` connects capture, cache export and assembly; separate attempts and reusable completed stages | Interrupted assembly restarts as a whole, not triangle-by-triangle |
 | Native gates | Explicit `verify` for a job/package: isolated imports, integration, bounded drive, frozen captures; `check-verification` rejects stale evidence | Opt-in, not yet mandatory generation/export stages; no visual approval |
 | Native resources | Separate bounded glTF/GLB snapshot with hashed local BIN/PNG/JPEG dependencies and unchanged asset bytes | No scripts, native Godot resources, extensions or unknown extras; export/install remains stricter |
-| Expansion seam gate | Stable same-source road-join/terrain-boundary routes with native whole-car support/clearance probes and bidirectional crossing evidence | One eligible straight route only; absent/unsafe/short/curved coverage requires review |
+| Expansion seam gate | Stable same-source road-join/terrain-boundary routes with native whole-car support/clearance probes and bidirectional crossing evidence | One straight or gently curved route per planned side; absent, unsafe, short or sharply curved coverage can require review |
 | Verified handoff | Opt-in final-byte native-verified export/install, retained candidate/parent snapshots, failed attempts and resumable receipt reuse | Defaults remain unreviewed; no visual/rights approval or automatic selection |
 | Static reviewed expansion | Explicit `--preserve-reviewed` for bounded static embedded-glTF building overrides/scenery on otherwise supported DEM blockouts; pinned jobs, envelopes, native render preservation | Not general finished-map migration; controllers, GLB, other finish contracts and outside-support objects still block |
 | Pipeline/static finish continuation | Same explicit mode can retain validated generic-pipeline rows/seed/catalogs/material signatures and static opaque presentation/lighting; new features stay review-required | Does not finish new geography or preserve/regenerate every prop family's state; broader render/controller contracts still block |
@@ -115,12 +115,14 @@ Sidewalk expansion-state work is a later isolated slice, not part of that run.
 2. **Broaden route coverage beyond one straight seam.**
    The verifier now additionally requires a stable same-source road-join and
     inherited terrain-boundary crossing in both directions for expansion packages.
-    Bounded coverage now groups eligible straight routes by boundary side and
+     Bounded coverage now groups eligible routes by boundary side and
     requires one passing route per planned side (up to four); uncovered sides are
     explicit, and a passing side cannot hide another blocked side.
    Whole-car collision/support preflight and actual grounded/on-road driving
-   gate that route. Missing safe coverage remains review-required. Curved/short
-    roads, junctions, every crossing on a side and whole-map coverage remain future work.
+    gate that route. Gentle curves have tangent-aligned support probes and use
+    native path-following in both directions. Missing safe coverage remains
+    review-required. Sharper bends, short roads, junctions, every crossing on a
+    side and whole-map coverage remain future work.
 3. **Exercise the explicit required-verification handoff.**
    `export --require-verification` now freezes and verifies the **final exported
    package identity**, retains parent/candidate artifacts and failed native

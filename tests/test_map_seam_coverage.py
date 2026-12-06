@@ -84,9 +84,9 @@ class SeamCoverageTests(unittest.TestCase):
                 self.assertFalse(summary["passed"])
                 self.assertEqual(self.calls, [])
 
-    def test_missing_duplicated_wrong_side_or_false_crossing_evidence_is_rejected(self):
+    def test_inconsistent_native_evidence_is_rejected(self):
         original = native.drive_seam_groups(self.plan, self.output, "res://fixture/city.json", self.engine)
-        for kind in ("missing", "duplicate", "wrong_side", "crossing", "direction"):
+        for kind in ("missing", "duplicate", "wrong_side", "crossing", "direction", "path_kind"):
             with self.subTest(kind=kind):
                 summary = copy.deepcopy(original)
                 if kind == "missing":
@@ -97,8 +97,10 @@ class SeamCoverageTests(unittest.TestCase):
                     summary["groups"][1]["result"] = copy.deepcopy(summary["groups"][0]["result"])
                 elif kind == "crossing":
                     summary["groups"][1]["result"]["cases"][0]["terrain_seam_crossed"] = False
-                else:
+                elif kind == "direction":
                     summary["groups"][1]["result"]["cases"][0]["reverse"] = 0
+                else:
+                    summary["groups"][1]["result"]["path_kind"] = "gentle_curve"
                 self.assertFalse(native.valid_seam_coverage(self.plan, summary))
 
 

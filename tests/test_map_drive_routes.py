@@ -109,14 +109,44 @@ class SeamRouteTests(unittest.TestCase):
         self.assertEqual(second["status"], "planned")
         self.assertAlmostEqual(second["candidates"][0]["terrain_seam"][2], 50)
 
-    def test_short_curved_disconnected_and_different_source_roads_need_review(self):
-        for kind in ("short", "curved", "gap", "different_source", "bridge", "narrow", "tangent"):
+    def test_gentle_curve_follows_mapped_points_and_keeps_join_and_boundary_samples(self):
+        parent, candidate = fixture()
+        candidate["roads"][-1]["centerline"] = [
+            [40, 0, 0], [45, 0, .5], [50, 0, 1.5], [55, 0, 3], [100, 0, 16.5]]
+        plan = routes.seam_routes(parent, candidate)
+        self.assertEqual(plan["status"], "planned")
+        row, = plan["candidates"]
+        self.assertEqual(row["path_kind"], "gentle_curve")
+        self.assertEqual(row["terrain_seam"][::2], [50, 1.5])
+        self.assertIn(row["terrain_seam"], row["samples"])
+        self.assertIn(row["road_join"], row["samples"])
+        for sample in row["samples"]:
+            self.assertAlmostEqual(sample[1], .03*sample[0]+.02*sample[2]+.025)
+        for road in parent["roads"]+candidate["roads"]:
+            road["centerline"].reverse()
+        self.assertEqual(routes.seam_routes(parent, candidate), plan)
+
+        for data in (parent, candidate):
+            size = data["ground"]["size"]
+            center = data["ground"]["center"]
+            size[0], size[2] = size[2], size[0]
+            center[0], center[2] = center[2], -center[0]
+            for road in data["roads"]:
+                for point in road["centerline"]:
+                    point[0], point[2] = point[2], -point[0]
+        rotated, = routes.seam_routes(parent, candidate)["candidates"]
+        self.assertEqual(rotated["path_kind"], "gentle_curve")
+        self.assertEqual(rotated["boundary"], "north")
+        self.assertEqual(rotated["terrain_seam"][::2], [1.5, -50])
+
+    def test_short_sharp_disconnected_and_different_source_roads_need_review(self):
+        for kind in ("short", "sharp", "gap", "different_source", "bridge", "narrow", "tangent"):
             with self.subTest(kind=kind):
                 parent, candidate = fixture()
                 added = candidate["roads"][-1]
                 if kind == "short":
                     added["centerline"][-1][0] = 55
-                elif kind == "curved":
+                elif kind == "sharp":
                     added["centerline"] = [[40, 0, 0], [50, 0, 12], [100, 0, 12]]
                 elif kind == "gap":
                     added["centerline"][0][0] += .01

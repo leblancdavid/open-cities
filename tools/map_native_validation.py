@@ -117,6 +117,7 @@ def valid_seam_result(seam, candidates):
     cases = seam.get("cases", [])
     return (seam.get("kind") == "MAP_GENERATOR_NATIVE_DRIVE" and seam.get("passed") is True and
             seam.get("status") == "passed" and selected is not None and
+            seam.get("path_kind", "straight") == selected.get("path_kind", "straight") and
             len(cases) == 2 and {case.get("reverse") for case in cases} == {False, True} and
             all(type(case.get("reverse")) is bool and
                 case.get("passed") is True and case.get("road_join_crossed") is True and

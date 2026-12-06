@@ -80,10 +80,17 @@ and corner support probes. Stable east/north/south/west groups use the package's
 hide another blocked side. An exhausted planning budget blocks coverage even
 when an earlier candidate is drivable. Expanded sides without supported planned
 routes are listed as `uncovered_boundaries`, not silently counted as tested.
-This samples one route per planned side, not every seam,
-curve, junction or the complete road network. Missing/short/curved/unconnected
-routes, unsupported support-grid formats and exhausted search budgets remain
-review-required. No nearest-road association or access claim is inferred.
+Straight routes are tried first. A gently curved seam route follows the mapped
+centerline, with at most 12° of turn at any vertex and headings within 35° of
+the overall route direction. Godot aligns the car-envelope probes to the local
+path and steers the car along that path in both directions. The car must cross
+the road join and the actual terrain boundary with no off-road or airborne
+frames, contacts or resets, and at most 0.75 m of lateral error.
+
+This samples one route per planned side. Sharp bends, junctions, short or
+disconnected approaches, unsupported support grids and exhausted search
+budgets can still require review. No nearest-road association or access claim
+is inferred.
 The external receipt hashes `seam_routes.json`, aggregate `seam_drive.json` and
 per-side plans/results under `seams/<side>/`. Aggregate results retain partial
 evidence on a later failure. Freshness checking recomputes the obligations,
@@ -107,6 +114,30 @@ accepted; evidence is under `work/boundary_coverage_native_wide_v1/` in the seam
 coverage worktree. The narrower fixture's retained failed attempt is under
 `work/boundary_coverage_native_v1/`. Matched overview captures retain the baseline
 road/ground speckling; this work does not claim to resolve that visual warning.
+
+To build and verify an isolated gently curved east seam:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_expansion_build_fixture `
+  --curved-seam --suffix curved_review
+.\.venv\Scripts\python.exe -m tools.map_generator verify `
+  --package cities\generator_assembly_expanded_preview_curved_review\city.json `
+  --parent cities\generator_assembly_parent_preview_curved_review\city.json `
+  --godot $Godot --output work\curved_review
+```
+
+The synthetic `curved_seam_v4` package passed Godot 4.6.3 native verification:
+35.12 m in each direction, with 5.3 cm peak lateral error and zero airborne or
+off-road frames, contacts or resets. Its matched captures show the curved
+extension and inherited spawn area; terrain and road speckling remain visible.
+The earlier bend was correctly rejected for missing car-envelope support in
+the exported road collision. A separate two-sided straight fixture also passed
+all four seam drives. Current receipts are under `work/curved_seam_native_v6/`
+and `work/straight_seam_curve_regression_wide_v3/`; no package was selected.
+The stable-tree Python regression across route planning, seam coverage, native
+verification, expansion assembly and verified handoff ran 65 tests: 64 passed
+and one Windows symlink-privilege test was skipped. Evidence:
+`work/curved_seam_regression_v2/summary.json`.
 
 The native snapshot has its own bounded data-only profile, separate from the
 stricter generator export/install profile. It accepts glTF 2.0 and GLB 2.0,
