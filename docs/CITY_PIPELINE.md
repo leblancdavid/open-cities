@@ -316,9 +316,8 @@ needed for the automatic pass.
 `city_iterate build --mapped-paving` searches the package's mapped surface
 parking polygons for explicit asphalt or concrete. It clips visual overlays to
 exported bare-ground triangles and reserves buildings, roads, water, greenery
-and existing detailed surfaces. It surfaces up to six lots per review and adds
-no parking layout, access or collision. Continuation and other materials
-require review.
+and existing detailed surfaces. It adds no parking layout, access or collision.
+Other materials require review.
 
 `city_iterate build --mapped-grass` uses the same ground overlay adapter for
 explicit `landuse=grass` polygons, with the shared grass material. It finishes
@@ -329,6 +328,12 @@ The scenery batch also finishes eligible concrete pedestrian area polygons.
 It clips the concrete to exposed exported ground, preserves existing paving
 and covered roads, and sends the result through native and visual review.
 The finish conveys neither legal access nor sidewalk support for fixtures.
+
+For parking, grass, and plazas, rerun the same bulk pass to finish additional
+mapped areas. Each pass can add six areas within its cumulative 16,000-triangle
+budget, retains existing overlays byte-for-byte, and reports evidence and budget
+deferrals separately. Already finished source features stay pinned; changed
+boundaries or material on an inherited feature require separate review.
 
 `city_iterate build --mapped-woodland` places static trees from the shared
 park planting kit only inside mapped `natural=wood` polygons. It qualifies

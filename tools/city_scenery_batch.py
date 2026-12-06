@@ -13,7 +13,7 @@ def build(source, output, lane_profile=None):
     from tools.city_lamp_props import build as lamps, sidewalk_faces
     from tools.city_lane_markings import LaneReviewRequired, build as lanes
     from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
-    from tools.city_mapped_paving import build as ground
+    from tools.city_mapped_paving import GroundReviewRequired, build as ground
     from tools.city_mapped_woodland import build as woodland
     from tools.city_terrain_sidewalks import build as sidewalks, review_evidence
 
@@ -41,7 +41,7 @@ def build(source, output, lane_profile=None):
             target = temporary/key
             try:
                 report = adapter(current, target)
-            except (CrossingReviewRequired, LaneReviewRequired) as error:
+            except (CrossingReviewRequired, GroundReviewRequired, LaneReviewRequired) as error:
                 if not error.counts["candidate_count"] and city.get(key):
                     stages.append(dict(stage=key, status="retained", report=city[key], **error.counts))
                 else:
@@ -66,6 +66,9 @@ def build(source, output, lane_profile=None):
                                                             "retained_crossings", "added_crossings")})
             elif key == "lane_markings":
                 row.update({name: report[name] for name in ("candidate_count", "retained_roads", "added_roads")})
+            elif key in ("mapped_paving", "mapped_grass", "mapped_plaza"):
+                row.update({name: report[name] for name in ("candidate_count", "retained_areas", "added_areas",
+                                                            "unscanned_count")})
             stages.append(row)
             applied.add(key)
 
@@ -80,12 +83,10 @@ def build(source, output, lane_profile=None):
             requires_tiles=True)
         if stages[-1]["status"] == "review_required":
             stages[-1]["evidence"] = review_evidence(current, city)
-        run("mapped_paving", ground, ("No supported mapped ground", "Mapped ground finish requires",
-                                     "No inspectable shared bare ground"))
-        run("mapped_grass", lambda src, dst: ground(src, dst, cover="grass"),
-            ("No supported mapped ground", "Mapped ground finish requires", "No inspectable shared bare ground"))
-        run("mapped_plaza", lambda src, dst: ground(src, dst, cover="plaza"),
-            ("No supported mapped ground", "Mapped ground finish requires", "No inspectable shared bare ground"))
+        for key, cover in (("mapped_paving", "parking"), ("mapped_grass", "grass"), ("mapped_plaza", "plaza")):
+            run(key, lambda src, dst: ground(src, dst, cover=cover),
+                ("Existing mapped ground finish", "Mapped ground finish requires", "No inspectable shared bare ground"),
+                continuation=True)
         run("mapped_woodland", woodland,
             ("No supported woodland trees", "Choose a map with one to", "Woodland requires",
              "Inherited woodland or reviewed scenery", "No inspectable shared bare ground"))

@@ -323,13 +323,18 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 raise ValueError("Native expansion seam drive needs review or failed; inspect seam_drive.json.")
         reviewed = (read_json(asset_path(candidate, city["expansion"])).get("reviewed_preservation", {})
                     .get("instances", []) if city.get("expansion") else [])
-        views = camera_plan(read_json(asset_path(candidate, city["map"])), reviewed)
+        data = read_json(asset_path(candidate, city["map"]))
+        views = camera_plan(data, reviewed)
         if city.get("mapped_crossings"):
             from tools.city_mapped_crossings import review_views
             views.extend(review_views(read_json(asset_path(candidate, city["mapped_crossings"]))))
         if city.get("lane_markings"):
             from tools.city_lane_markings import review_views as lane_views
             views.extend(lane_views(read_json(asset_path(candidate, city["lane_markings"]))))
+        for field, name in (("mapped_paving", "paving"), ("mapped_grass", "grass"), ("mapped_plaza", "plaza")):
+            if city.get(field):
+                from tools.city_mapped_paving import review_views as ground_views
+                views.extend(ground_views(read_json(asset_path(candidate, city[field])), name, data))
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
             if "expansion_publication" in active:
@@ -337,7 +342,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 extra = [dict(id="new_sidewalk/"+row["anchor_id"],
                               bounds_min=row["bounds_min"], bounds_max=row["bounds_max"])
                          for row in active["placements"][count:][:2]]
-                views += camera_plan(read_json(asset_path(candidate, city["map"])), extra)[2:]
+                views += camera_plan(data, extra)[2:]
         atomic_json(output / "views.json", views)
         for label, package in ([("baseline", "parent")] if parent else []) + [("candidate", "candidate")]:
             run(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility",

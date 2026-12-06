@@ -1,17 +1,61 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from shapely.geometry import Polygon, box
 
 from tests import test_city_pipeline
-from tools.city_mapped_paving import build, material, supported_lot
-from tools.city_package import validate
+from tools.city_mapped_paving import build, material, review_views, supported_lot
+from tools.city_package import asset_path, validate
+from tools.city_scenery_batch import build as build_batch
 from tools.placement_surfaces import TriangleSurface
-from tools.reconstruct import read_json
+from tools.reconstruct import export_gltf, read_json
 
 
 class MappedPavingTests(unittest.TestCase):
+    def test_bulk_continuation_for_all_ground_types_keeps_reviewed_overlays(self):
+        cases = (
+            ("parking", "mapped_paving", dict(amenity="parking", parking="surface", surface="asphalt")),
+            ("grass", "mapped_grass", {"landuse": "grass"}),
+            ("plaza", "mapped_plaza", dict(highway="pedestrian", area="yes", surface="concrete")),
+        )
+        for cover, field, tags in cases:
+            with self.subTest(cover=cover), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+
+                def tag_surfaces(layout):
+                    for feature in layout["features"]:
+                        if feature["id"] in ("fixture/parking", "fixture/park"):
+                            feature["properties"] = dict(tags)
+
+                source = test_city_pipeline.CityPipelineTests.make_city(root/"source", tag_surfaces)
+                first = root/"first"
+                with patch("tools.city_mapped_paving.MAX_NEW_AREAS", 1):
+                    initial = build(source, first, cover=cover)
+                self.assertEqual(initial["added_areas"], 1)
+                self.assertTrue(any("budget" in row["reason"] for row in initial["skipped"]))
+                inherited = first/"city.json"
+                before = validate(inherited)
+                old_report = read_json(asset_path(inherited, before[field]))
+
+                target = root/"continued"
+                stages, applied = build_batch(inherited, target)
+                self.assertIn(field, applied, stages)
+                manifest = target/"city.json"
+                after = validate(manifest)
+                report = read_json(asset_path(manifest, after[field]))
+                self.assertEqual((report["retained_areas"], report["added_areas"]), (1, 1))
+                self.assertEqual(report["placements"][:1], old_report["placements"])
+                self.assertEqual(before["map"], after["map"])
+                self.assertEqual(before["visual_layers"], after["visual_layers"][:len(before["visual_layers"])])
+                self.assertTrue(before["files"].items() <= after["files"].items())
+                data = read_json(asset_path(manifest, after["map"]))
+                self.assertEqual(len(review_views(report, cover, data)), 1)
+                stages, applied = build_batch(manifest, root/"repeat")
+                self.assertFalse(applied)
+                self.assertEqual(next(s for s in stages if s["stage"] == field)["status"], "retained")
+
     def test_grass_uses_explicit_landcover_and_keeps_source_assets(self):
         def tag_grass(layout):
             for feature in layout["features"]:
@@ -67,7 +111,7 @@ class MappedPavingTests(unittest.TestCase):
         lot = box(2, 2, 18, 18)
         reserved = box(8, 8, 12, 12)
         for faces in (ground, ground[::-1]):
-            parts, area = supported_lot(lot, TriangleSurface(faces), reserved, "asphalt", None)
+            parts, area, _ = supported_lot(lot, TriangleSurface(faces), reserved, "asphalt", None)
             self.assertAlmostEqual(area.area, lot.area-reserved.area)
             self.assertAlmostEqual(area.intersection(reserved).area, 0)
             for _, face, _, _ in parts:
@@ -75,3 +119,17 @@ class MappedPavingTests(unittest.TestCase):
                     self.assertAlmostEqual(y, 7+x*.05+.018)
         with self.assertRaisesRegex(ValueError, "Ambiguous"):
             supported_lot(lot, TriangleSurface(ground+ground), Polygon(), "asphalt", None)
+
+    def test_clipping_slivers_cannot_break_float32_export(self):
+        def panel(lo, hi):
+            a, b, c, d = (lo, 7, 0), (hi, 7, 0), (hi, 7, 20), (lo, 7, 20)
+            return [[a, b, c], [a, c, d]]
+
+        lot = box(2, 2, 10.0000001, 18)
+        surface = TriangleSurface(panel(0, 10) + panel(10, 20))
+        parts, added, origin = supported_lot(lot, surface, Polygon(), "asphalt", None)
+        self.assertGreater(added.area, 127.99)
+        self.assertLess(added.area, lot.area)
+        with tempfile.TemporaryDirectory() as temp:
+            export_gltf([(name, [(point-origin).tolist() for point in face], color, inferred)
+                         for name, face, color, inferred in parts], Path(temp)/"clipped.gltf")

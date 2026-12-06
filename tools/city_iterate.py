@@ -481,18 +481,9 @@ def verification(city_path, godot, output, root=ROOT):
                                           (mapped_plaza, "mapped_plaza", "plaza")):
             if not enabled:
                 continue
-            from math import atan, degrees
+            from tools.city_mapped_paving import review_views
             report = read_json(asset_path(city_path, city[field]))
-            roof = max((max(p[1] for p in b["footprint"])+b["height_m"] for b in data["buildings"]),
-                       default=center[1])
-            for index, row in enumerate(report["placements"][:6]):
-                low, high = row["bounds_min"], row["bounds_max"]
-                target = [(a+b)/2 for a, b in zip(low, high)]
-                distance = max(15, (high[0]-low[0])*.6, (high[2]-low[2])*.6)
-                height = max(distance*1.6, roof-target[1]+12)
-                views.append(dict(name=f"{view_name}_{index:02}", target=target,
-                                  position=[target[0]+height*.05, target[1]+height, target[2]+height*.12],
-                                  fov=2*degrees(atan(distance/height))))
+            views.extend(review_views(report, view_name, data))
         if mapped_woodland:
             report = read_json(asset_path(city_path, city["mapped_woodland"]))
             groups = {}
