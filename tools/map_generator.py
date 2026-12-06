@@ -1,6 +1,6 @@
 """Offline map-generator CLI: cached inputs or opt-in bbox -> portable package.
 
-Downloads require --allow-download. No AI, detail stages or automatic selection.
+Downloads require --allow-download. Scenery is opt-in; selection is always separate.
 """
 import argparse
 from contextlib import contextmanager
@@ -19,7 +19,14 @@ from tools.map_layout import run as layout_run
 from tools.reconstruct import ROOT, read_json
 
 STAGES = ("layout", "package", "validate")
+QUALITIES = ("blockout", "scenery")
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
+
+
+def stage_names(quality):
+    if quality not in QUALITIES:
+        raise ValueError("Choose blockout or scenery quality.")
+    return ("layout", "package", "scenery", "validate") if quality == "scenery" else STAGES
 
 
 def canonical(value):
@@ -103,8 +110,8 @@ def snapshot(request_path, job, network_used=False):
     if (not isinstance(request["id"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", request["id"]) or
             not isinstance(request["name"], str) or not request["name"].strip()):
         raise ValueError("Request requires a lowercase id and nonempty name.")
-    if request.get("quality", "blockout") != "blockout":
-        raise ValueError("Only blockout quality is supported in this slice.")
+    quality = request.get("quality", "blockout")
+    stages = stage_names(quality)
     seed = request.get("seed", "open-corners-v1")
     if not isinstance(seed, str) or not seed:
         raise ValueError("Seed must be a nonempty string.")
@@ -150,7 +157,14 @@ def snapshot(request_path, job, network_used=False):
             copies[relative] = path
     config = input_path("config") if "config" in request else ROOT / "config/map.json"
     copies["inputs/map_config.json"] = config
-    if sum(path.stat().st_size for path in copies.values()) > MAX_SOURCE_BYTES:
+    pipeline_profile = None
+    if quality == "scenery":
+        from tools.city_pipeline import profile
+        pipeline_profile = profile()
+        pipeline_profile["seed"] = seed
+        pipeline_profile["stages"]["scenery_batch"] = True
+    profile_bytes = len(canonical(pipeline_profile)) if pipeline_profile is not None else 0
+    if sum(path.stat().st_size for path in copies.values()) + profile_bytes > MAX_SOURCE_BYTES:
         raise ValueError("Cached source snapshot exceeds the 128 MiB slice limit.")
     data = read_json(layout)
     features = data.get("features", [])
@@ -167,12 +181,16 @@ def snapshot(request_path, job, network_used=False):
     atomic_json(job / "inputs/normalized.geojson", normalized)
     files = {relative: digest(job / relative) for relative in copies}
     files["inputs/normalized.geojson"] = digest(job / "inputs/normalized.geojson")
+    if pipeline_profile is not None:
+        relative = "inputs/city_pipeline.json"
+        atomic_json(job / relative, pipeline_profile)
+        files[relative] = digest(job / relative)
     lock = dict(schema_version=1, kind="MAP_GENERATOR_SOURCE_LOCK", files=files,
-                recipe=dict(id=request["id"], name=request["name"], seed=seed, quality="blockout"),
+                 recipe=dict(id=request["id"], name=request["name"], seed=seed, quality=quality),
                 toolchain=toolchain(), network_used=network_used)
     atomic_json(job / "source-lock.json", lock)
     journal = dict(schema_version=1, kind="MAP_GENERATOR_JOB", source_lock_sha256=signature(lock),
-                   status="pending", stages={name: dict(status="pending", attempts=0) for name in STAGES})
+                    status="pending", stages={name: dict(status="pending", attempts=0) for name in stages})
     atomic_json(job / "job.json", journal)
 
 
@@ -208,18 +226,29 @@ def stage_folder(job, state, name):
     return folder
 
 
-def validation_report(city_path):
+def generated_candidate(job, state, lock):
+    if lock["recipe"]["quality"] == "scenery":
+        return stage_folder(job, state, "scenery") / "candidate/city.json"
+    return stage_folder(job, state, "package") / "city.json"
+
+
+def validation_report(city_path, quality="blockout"):
     city = validate(city_path)
     data = read_json(asset_path(city_path, city["map"]))
+    if quality == "scenery":
+        coverage = ["Eligible detail passes only; see the pipeline report for applied and deferred work.",
+                    "Inferred scenery is not surveyed reconstruction; no imagery or AI."]
+    else:
+        coverage = ["Blockout only; heights and road widths may be inferred.",
+                    "No imagery, AI, sidewalks, props or detailed finish stages."]
     return dict(schema_version=1, kind="MAP_GENERATOR_VALIDATION", package_schema=city["schema_version"],
                 python_validation="passed", native_validation="not_run",
                 visual_review="pending", network_used=False,
-                review_required=True, quality="blockout",
+                 review_required=True, quality=quality,
                 counts=dict(buildings=len(data["buildings"]), roads=len(data["roads"])),
                 skipped=data.get("skipped", []), source_warnings=data.get("source_warnings", []),
                 terrain=data.get("terrain", {}).get("status", "unavailable"),
-                limitations=["Blockout only; heights and road widths may be inferred.",
-                             "No imagery, AI, sidewalks, props or detailed finish stages.",
+                 limitations=[*coverage,
                              "Python validation does not establish native driving or visual quality.",
                              "No automatic expansion, local selection or redistribution approval."])
 
@@ -240,7 +269,9 @@ def execute_stage(name, job, state, lock, output):
             schema_version=1, kind="MAP_GENERATOR_BUILD", recipe=recipe,
             source_lock_sha256=signature(lock), source_files=lock["files"],
             toolchain=lock["toolchain"], network_used=lock["network_used"],
-            seed_usage="Reserved for future scenery; blockout geometry is not randomized."))
+            seed_usage=("Frozen template and scenery policy; blockout geometry is not randomized."
+                        if recipe["quality"] == "scenery" else
+                        "Reserved for future scenery; blockout geometry is not randomized.")))
         for relative in ("generator.json", "sources/original_layout.geojson"):
             city["files"][relative] = digest(output / relative)
         if "source/overpass.json" in lock["files"]:
@@ -250,9 +281,17 @@ def execute_stage(name, job, state, lock, output):
         from tools.city_coverage import publish
         publish(city_path)
         validate(city_path)
-    else:
+    elif name == "scenery":
+        from tools.city_pipeline import build as build_pipeline
         source = stage_folder(job, state, "package")
-        atomic_json(output / "validation.json", validation_report(source / "city.json"))
+        build_pipeline(source / "city.json", output / "candidate", job / "inputs/city_pipeline.json")
+    elif name == "validate":
+        source = generated_candidate(job, state, lock)
+        if lock["recipe"]["quality"] == "scenery":
+            transfer_profile(source)
+        atomic_json(output / "validation.json", validation_report(source, lock["recipe"]["quality"]))
+    else:
+        raise ValueError("Unknown generator stage: "+name)
 
 
 def resume(job, allow_download=False):
@@ -271,7 +310,7 @@ def resume(job, allow_download=False):
             from tools.map_acquisition import prepare
             snapshot(prepare(job, allow_download), job, network_used=True)
         state, lock = load_job(job)
-        for name in STAGES:
+        for name in stage_names(lock["recipe"]["quality"]):
             if state["stages"][name]["status"] == "succeeded":
                 stage_folder(job, state, name)
                 continue
@@ -308,12 +347,12 @@ def run(request, job):
     return resume(job)
 
 
-def acquire(bbox, job, city_id, name, config=None, seed="open-corners-v1", allow_download=False):
+def acquire(bbox, job, city_id, name, config=None, seed="open-corners-v1", allow_download=False, *, quality="blockout"):
     job = Path(job).resolve()
     job.mkdir(parents=True, exist_ok=False)
     from tools.map_acquisition import initialize
     with exclusive(job):
-        initialize(job, bbox, city_id, name, config, seed)
+        initialize(job, bbox, city_id, name, config, seed, quality=quality)
     return resume(job, allow_download=allow_download)
 
 
@@ -415,10 +454,10 @@ def _export_locked(job, output):
     if (job / "expansion.json").exists():
         from tools.map_expansion_acquisition import export as export_expansion
         return export_expansion(job, output)
-    state, _ = load_job(job)
-    source = stage_folder(job, state, "package")
+    state, lock = load_job(job)
+    source = generated_candidate(job, state, lock)
     checked = stage_folder(job, state, "validate")
-    return copy_package(source / "city.json", output, read_json(checked / "validation.json"))
+    return copy_package(source, output, read_json(checked / "validation.json"))
 
 
 def export(job, output, *, require_verification=False, godot=None, verification_work=None):
@@ -462,6 +501,7 @@ def main():
     capture.add_argument("--name", required=True)
     capture.add_argument("--config", type=Path)
     capture.add_argument("--seed", default="open-corners-v1")
+    capture.add_argument("--quality", choices=QUALITIES, default="blockout")
     capture.add_argument("--job", type=Path, required=True)
     capture.add_argument("--output", type=Path, required=True)
     capture.add_argument("--allow-download", action="store_true")
@@ -613,7 +653,7 @@ def main():
                 run(args.request, args.job)
             elif args.command == "acquire":
                 acquire(args.bbox, args.job, args.id, args.name, args.config, args.seed,
-                        allow_download=args.allow_download)
+                        allow_download=args.allow_download, quality=args.quality)
             elif args.command in ("acquire-expansion", "expand"):
                 from tools.map_expansion_acquisition import destination
                 destination(args.output, args.job, args.parent.resolve().parent)
@@ -635,7 +675,7 @@ def main():
             result = export(args.job, args.output)
             print(("Exported expansion source cache; no expanded map:"
                    if result.name == "expansion_cache.json" else
-                   "Exported blockout; native/visual review pending:"), result)
+                    "Exported map candidate; native/visual review pending:"), result)
     except (ValueError, OSError, KeyError, TypeError) as error:
         raise SystemExit(str(error)) from None
 

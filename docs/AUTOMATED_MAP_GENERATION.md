@@ -368,10 +368,10 @@ Inventory each
 DEM-deferred adapter's support requirements; phase 2 remains the main blocker
 to the requested detailed unattended experience.
 
-Implementation tracking: `tools.map_generator` now wraps cached-source blockout
-generation and opt-in bounded OSM/DEM acquisition, source locks, resume, Python
-validation and export/install. Its synthetic fixtures exercise the handoff
-without selecting it. Expansion preflight and parent-aware source capture are
-available; mandatory native gate policy, full-map driving,
-finished-map expansion migration and detailed generation
-remain future work; phase 1 is not complete.
+Implementation tracking: [`tools.map_generator`](MAP_GENERATOR.md) now
+coordinates cached-source blockouts or bounded OSM/DEM acquisition, immutable
+inputs, resume, Python validation, and export. Its opt-in scenery quality adds
+the shared template and additive scenery passes in the same job. Native checks
+and visual review remain separate. Expansion preflight and parent-aware source
+capture are available; broader detail coverage, full-map driving, mandatory
+native gates, and general finished-map expansion remain open.

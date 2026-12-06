@@ -48,16 +48,18 @@ class AcquisitionTests(unittest.TestCase):
         with patch.object(capture, "download_bbox", side_effect=fake_download) as osm, \
                 patch.object(capture, "acquire_for_area", side_effect=fake_elevation) as terrain:
             with self.assertRaisesRegex(ValueError, "--allow-download"):
-                self.start()
+                self.start(quality="scenery")
             osm.assert_not_called()
             terrain.assert_not_called()
             self.assertEqual(read_json(self.job / "acquisition.json")["status"], "awaiting_download")
             state = generator.resume(self.job, allow_download=True)
             self.assertEqual(state["status"], "completed_with_review")
+            self.assertEqual(state["stages"]["scenery"]["status"], "succeeded")
             self.assertEqual(osm.call_count, 1)
             self.assertEqual(terrain.call_count, 1)
         exported = generator.export(self.job, self.folder / "export")
         city = validate(exported)
+        self.assertIn("pipeline", city)
         self.assertIn("sources/overpass.json", city["files"])
         self.assertTrue(read_json(exported.parent / "generator.json")["network_used"])
         # Frozen complete jobs never need provider calls, even if authorized again.

@@ -104,6 +104,56 @@ class MapGeneratorTests(unittest.TestCase):
         self.assertEqual(state["stages"]["package"]["attempts"], 2)
         validate(generator.export(self.job, self.folder / "recovered"))
 
+    def test_scenery_job_resumes_into_one_portable_candidate(self):
+        from tests.test_terrain_elevation import fixture
+        manifest_path = self.sources/"manifest.json"
+        manifest = read_json(manifest_path)
+        manifest["elevation"] = "elevation.json"
+        write_json(manifest_path, manifest)
+        write_json(self.sources/"elevation.json", fixture())
+        layout_path = self.sources/"layout.geojson"
+        layout = read_json(layout_path)
+        for name, x in (("east", .00038), ("west", -.00044)):
+            layout["features"].append(dict(
+                type="Feature", id="fixture/crossing/"+name,
+                properties={"highway": "footway", "footway": "crossing", "crossing:markings": "zebra"},
+                geometry=dict(type="LineString", coordinates=[[x, -.00012], [x, .00012]])))
+        write_json(layout_path, layout)
+        write_json(self.request, dict(self.recipe, quality="scenery"))
+        execute = generator.execute_stage
+
+        def fail_scenery(name, *args):
+            if name == "scenery":
+                raise RuntimeError("simulated scenery interruption")
+            return execute(name, *args)
+
+        with patch.object(generator, "execute_stage", side_effect=fail_scenery):
+            with self.assertRaisesRegex(RuntimeError, "scenery interruption"):
+                generator.run(self.request, self.job)
+        before = read_json(self.job/"job.json")
+        raw = generator.stage_folder(self.job, before, "package")/"city.json"
+        raw_city = validate(raw)
+        self.assertNotIn("mapped_crossings", raw_city)
+        profile = read_json(self.job/"inputs/city_pipeline.json")
+        self.assertEqual(profile["seed"], self.recipe["seed"])
+        self.assertTrue(profile["stages"]["scenery_batch"])
+        shutil.rmtree(self.sources)
+        self.request.unlink()
+        state = generator.resume(self.job)
+        self.assertEqual(state["stages"]["package"], before["stages"]["package"])
+        self.assertEqual(state["stages"]["scenery"]["attempts"], 2)
+
+        result = generator.export(self.job, self.folder/"export")
+        city = validate(result)
+        self.assertEqual(city["map"], raw_city["map"])
+        self.assertTrue(raw_city["files"].items() <= city["files"].items())
+        self.assertEqual(read_json(result.parent/city["mapped_crossings"])["added_crossings"], 2)
+        self.assertEqual(read_json(result.parent/"generator_validation.json")["quality"], "scenery")
+        from tools.map_native_validation import job_candidate
+        native, parent = job_candidate(self.job)
+        self.assertEqual(validate(native)["mapped_crossings"], city["mapped_crossings"])
+        self.assertIsNone(parent)
+
     def test_keyboard_interrupt_and_abandoned_running_attempt_resume(self):
         with patch.object(generator, "execute_stage", side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
@@ -185,7 +235,7 @@ class MapGeneratorTests(unittest.TestCase):
         self.assertFalse((self.job / "job.json").exists())
         self.recipe["quality"] = "photorealistic"
         write_json(self.request, self.recipe)
-        with self.assertRaisesRegex(ValueError, "Only blockout"):
+        with self.assertRaisesRegex(ValueError, "Choose blockout or scenery quality"):
             generator.run(self.request, self.folder / "unsupported")
 
     def test_cached_elevation_is_frozen_packaged_and_replayable(self):

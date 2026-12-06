@@ -12,6 +12,8 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
 
 * Cached normalized GeoJSON + licensed source manifest -> generated blockout ->
   Python validation -> portable data-only directory export.
+* Opt-in `scenery` quality adds the shared city template and additive scenery
+  pipeline as a resumable stage between blockout and final validation.
 * Cached DEM dependencies are copied and hashed; real-area requests require
   elevation. Only explicitly synthetic fixtures may omit it.
 * Frozen source snapshots, configuration and toolchain fingerprints.
@@ -42,9 +44,9 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
   additional bidirectional road-join/terrain-seam gate for expansions, captures
   and stale-receipt detection. No automatic selection or visual approval.
 
-**Not implemented:** location picker, AI/imagery,
-terrain-aware detailing, props/density generation, general finished-map expansion migration,
-mandatory native gates during generation, automatic verified export, or promotion.
+**Not implemented:** location picker, AI/imagery, general terrain-aware
+reconstruction, full contextual scenery density, general finished-map expansion
+migration, mandatory native gates during generation, or automatic promotion.
 No paid inference or rights approvals occur here.
 
 ## Try the network-free synthetic handoff
@@ -93,9 +95,13 @@ Paths are relative to the request file (absolute local paths are also accepted):
 ```
 
 `config` is optional and defaults to the shared map configuration. `quality`
-defaults to `blockout`, the only accepted tier. `seed` defaults to
-`open-corners-v1`; it is recorded for future scenery, **not used to randomize
-mapped geometry**. Unknown fields/tiers and duplicate/missing feature IDs fail.
+defaults to `blockout`. Choose `"quality": "scenery"` to freeze the shared city
+pipeline profile with the request, run the [bulk pipeline](CITY_PIPELINE.md#finish-adapters-and-safety)
+after blockout, and export the finished candidate and its review report in one
+job. The profile and completed checkpoints are hashed; resume uses the frozen
+input. `seed` defaults to `open-corners-v1` and feeds template choices in scenery
+mode; it does not randomize mapped geometry. Unknown fields or tiers and
+duplicate or missing feature IDs fail.
 
 The cached manifest must supply attribution, license, source URL and a fixed
 `origin_lon_lat`. Elevation and its declared tile dependencies must be local,
@@ -123,6 +129,9 @@ retry or credentials are added. Provider coverage/rights limitations remain.
 The normalizer and terrain implementation are shared with the existing tools,
 not copied into the coordinator.
 
+Pass `--quality scenery` to that command to use the same opt-in finishing stage.
+Native verification and visual review remain separate from generation and export.
+
 Without `--allow-download`, the job records an awaiting-download state and
 refuses network access. Continue explicitly with:
 
@@ -138,9 +147,9 @@ may refetch tiles, but never reissues a completed OSM request. Completed capture
 and generation checkpoints replay without `--allow-download`.
 Malformed/incomplete responses and changed checkpoints block publication.
 
-`acquisition.json` tracks OSM, elevation and source-assembly stages before the
+`acquisition.json` tracks OSM, elevation and source assembly before the
 generation journal exists. Source assembly produces the cached-input request;
-the existing layout/package/validation stages then run unchanged.
+layout and packaging are followed by the optional scenery stage and validation.
 Exports retain `sources/overpass.json` and its manifest hash when available.
 `generator.json.network_used` describes acquisition in this job; the validation
 receipt's `network_used: false` describes only the network-free validation stage.

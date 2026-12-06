@@ -437,6 +437,6 @@ def job_candidate(job):
         if state["status"] != "candidate_ready":
             raise ValueError("Expansion candidate is not ready.")
         return checkpoint(job, state["stages"]["assemble"]) / "city.json", job / "capture/parent/city.json"
-    state, _ = generator.load_job(job)
+    state, lock = generator.load_job(job)
     generator.stage_folder(job, state, "validate")
-    return generator.stage_folder(job, state, "package") / "city.json", None
+    return generator.generated_candidate(job, state, lock), None

@@ -269,9 +269,10 @@ For a generic package, `tools.city_pipeline build --city <input>/city.json
 before the final material and coverage audits. Set `stages.scenery_batch` in a
 profile to keep it enabled for repeat builds. The generic report records the
 result of each pass. Bulk mode defers the legacy street-replacement and
-street-finish stages so they cannot hide or duplicate additive work. The raw
-acquisition/export coordinator still produces the input package; neither
-command selects the candidate automatically.
+street-finish stages so they cannot hide or duplicate additive work. The
+[offline generator](MAP_GENERATOR.md#request-schema-version-1) can run this
+same stage automatically in a `scenery`-quality job after packaging the
+blockout. Neither path selects the candidate automatically.
 
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate
