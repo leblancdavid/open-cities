@@ -15,8 +15,10 @@ def main():
     road = parser.add_mutually_exclusive_group()
     road.add_argument("--no-road-continuation", action="store_true",
                       help="Export terrain expansion without a traversable road seam (review-required).")
-    road.add_argument("--curved-seam", action="store_true",
+    road.add_argument("--curved-seam", dest="curve", action="store_const", const="gentle",
                       help="Export an eastward road continuation with a gentle bend.")
+    road.add_argument("--bend-join", dest="curve", action="store_const", const="bevel",
+                      help="Export the outside bend that needs the joined road strips.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]*", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -28,7 +30,7 @@ def main():
         raise ValueError("Fixture output must be new; existing previews are preserved.")
     owner = unittest.TestCase()
     try:
-        case, cache = fixture(owner, extend_roads=not args.no_road_continuation, curved_seam=args.curved_seam)
+        case, cache = fixture(owner, extend_roads=not args.no_road_continuation, curve=args.curve)
         shutil.copytree(case.parent.parent, parent)
         shutil.copytree(cache.parent, sources)
         report = build(parent / "city.json", sources / "expansion_cache.json", expanded)

@@ -221,6 +221,9 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
     lo, hi = projected.min(axis=0), projected.max(axis=0)
     if max(hi-lo) > cfg["max_extent_m"]:
         raise ValueError("Map extent too large for this local projection; use one small block")
+    join_limit = cfg.get("road_join_max_turn_deg", 0)
+    if type(join_limit) not in (int, float) or not 0 <= join_limit <= 45:
+        raise ValueError("road_join_max_turn_deg must be between 0 and 45.")
     surfaces, buildings, roads, skipped = [], [], [], []
     for feature in features:
         ident = str(feature["id"])
@@ -279,16 +282,32 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
                 points = [project(p) for p in line]
                 if str(tags.get("oneway", "")) == "-1":
                     points.reverse()
+                previous_normal = None
                 for i, (a, b) in enumerate(zip(points, points[1:])):
                     direction = np.asarray(b)-a
                     length = np.linalg.norm(direction)
                     if length < .1:
+                        previous_normal = None
                         continue
                     normal = np.array([-direction[1], direction[0]]) / length * width / 2
                     corners = [np.asarray(a)+normal, np.asarray(b)+normal,
                                np.asarray(b)-normal, np.asarray(a)-normal]
                     surfaces.append((f"road_{len(roads)}_segment_{i}",
-                                     [[p[0], .025, p[1]] for p in corners], cfg["road_color"], True))
+                                      [[p[0], .025, p[1]] for p in corners], cfg["road_color"], True))
+                    if join_limit and previous_normal is not None:
+                        turn = previous_normal[0]*normal[1] - previous_normal[1]*normal[0]
+                        angle = math.degrees(math.atan2(turn, previous_normal @ normal))
+                        if abs(angle) > join_limit:
+                            skipped.append(dict(id=f"{ident}/line/{component}/join/{i}",
+                                                reason="Road bend exceeds the bevel join limit; paving requires review"))
+                        elif abs(angle) > 1e-5:
+                            # Fill only the outside wedge. The strips already
+                            # overlap on the inside of the bend.
+                            edges = (-normal, -previous_normal) if turn > 0 else (previous_normal, normal)
+                            bevel = [a, *(np.asarray(a)+edge for edge in edges)]
+                            surfaces.append((f"road_{len(roads)}_join_{i}",
+                                              [[p[0], .025, p[1]] for p in bevel], cfg["road_color"], True))
+                    previous_normal = normal
                 roads.append(dict(id=f"{ident}/line/{component}", source_feature_id=ident,
                                   centerline=[[x, .025, z] for x, z in points],
                                   width_m=width, width_source=width_source, properties=tags,

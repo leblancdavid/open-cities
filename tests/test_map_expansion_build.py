@@ -11,7 +11,7 @@ from tests import test_map_expansion_acquisition as fixtures
 BOUNDS = [-.0008, -.0007, .0015, .0015]
 
 
-def fixture(test, extend_roads=True, decorate_parent=None, bounds=None, curved_seam=False):
+def fixture(test, extend_roads=True, decorate_parent=None, bounds=None, curve=None):
     bounds = BOUNDS if bounds is None else bounds
     case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
     case.setUp()
@@ -20,7 +20,12 @@ def fixture(test, extend_roads=True, decorate_parent=None, bounds=None, curved_s
         decorated = decorate_parent(case.parent)
         if decorated is not None:
             case.parent = decorated
-    if curved_seam:
+    if curve == "bevel":
+        case.raw["elements"][0]["geometry"].extend([
+            dict(lon=.00062, lat=0), dict(lon=.00069, lat=-.000010),
+            dict(lon=.00076, lat=-.000033), dict(lon=.00083, lat=-.000061),
+            dict(lon=bounds[2], lat=-.000350)])
+    elif curve == "gentle":
         case.raw["elements"][0]["geometry"].extend([
             dict(lon=.00062, lat=0), dict(lon=.00068, lat=-.000006),
             dict(lon=.000745, lat=-.000019), dict(lon=.00081, lat=-.000038),

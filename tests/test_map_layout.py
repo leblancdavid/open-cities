@@ -2,6 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from shapely.geometry import Point, Polygon
+
 from tools.fetch_osm import bbox_query, clip_line, normalize
 from tools.map_layout import (ROOT, building_height, build_layout, point_inside,
                               run, signed_area, triangulate)
@@ -65,6 +67,39 @@ class MapLayoutTests(unittest.TestCase):
         for b in first["buildings"]:
             self.assertFalse(point_inside([first["spawn"][0], first["spawn"][2]],
                                           [[p[0], p[2]] for p in b["footprint"]]))
+
+    def test_road_bevel_fills_only_the_outside_for_both_directions(self):
+        road = next(f for f in self.data["features"] if "highway" in f["properties"])
+        road["geometry"] = dict(type="LineString", coordinates=[
+            [-.0003, 0], [0, 0], [.0003, -.00008]])
+        surfaces, joined = self.build()
+        name = "road_0_join_1"
+        bevel = next(points for key, points, _, _ in surfaces if key == name)
+        ring = [(p[0], p[2]) for p in bevel]
+        self.assertLess(signed_area(ring), 0)
+        patch = Polygon(ring)
+        width = joined["roads"][0]["width_m"]
+        self.assertTrue(all(Point(x, z).distance(Point(0, 0)) <= width/2+1e-9 for x, z in ring))
+        self.assertLessEqual(patch.bounds[3], 0)  # Opposite the bend.
+
+        road["geometry"]["coordinates"].reverse()
+        self.data["features"].reverse()
+        reversed_surfaces, _ = self.build()
+        self.assertTrue(patch.equals(Polygon([(p[0], p[2]) for key, points, _, _ in reversed_surfaces
+                                             if key == name for p in points])))
+
+        self.config.pop("road_join_max_turn_deg")
+        legacy, _ = self.build()
+        self.assertFalse(any(key == name for key, *_ in legacy))
+        self.assertEqual([row for row in reversed_surfaces if row[0] != name], legacy)
+
+    def test_sharper_road_bend_remains_review_required(self):
+        road = next(f for f in self.data["features"] if "highway" in f["properties"])
+        road["geometry"] = dict(type="LineString", coordinates=[
+            [-.0003, 0], [0, 0], [0, -.0003]])
+        surfaces, report = self.build()
+        self.assertFalse(any("_join_" in key for key, *_ in surfaces))
+        self.assertTrue(any("Road bend exceeds" in row["reason"] for row in report["skipped"]))
 
     def test_export_keeps_provenance_and_enrichment_targets(self):
         with tempfile.TemporaryDirectory() as tmp:

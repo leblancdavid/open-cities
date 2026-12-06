@@ -75,6 +75,35 @@ or a foundation reconstruction. Relief above the configured foundation limit
 fails with a feature ID. Spawn, control-node heights, overview, shadows and
 fall-reset thresholds account for elevation, including below-sea-level maps.
 
+### Road bend support
+
+New at-grade blockouts use the `road_join_max_turn_deg` setting in
+`config/map.json` (30° by default). When two adjacent strips from the same
+mapped centerline turn within the limit, a single bevel triangle fills the
+outside gap within the existing half-width. It uses the same asphalt and DEM
+drape as the adjoining strips, so render geometry and road collision agree.
+Sharp bends are reported for review. The join does not connect separate road
+records or fill junctions.
+
+Expansion uses the parent's frozen profile. A legacy profile without this
+setting retains its strip-only geometry, and the inherited paving protection
+still blocks additions inside the protected source area. The new recipe does
+not retrofit existing packages.
+
+The expansion fixture `tests.export_expansion_build_fixture --bend-join --suffix
+bevel_review` exercises the bend where the older strip-only geometry failed
+Godot's car-envelope support check. Verify the exported candidate against its
+matching parent using [the native verifier](MAP_NATIVE_VALIDATION.md).
+
+The `bevel_v1` fixture passed on Godot 4.6.3. The car drove 35.25 m each way
+with no airborne or off-road frames, contacts or resets and a peak lateral
+error of 8.2 cm. The matched overview shows the extension and the preserved
+parent area; the existing terrain speckling remains visible. The current
+receipt is under `work/bend_join_native_v1/`; no package was selected.
+The focused Python regression ran 56 tests across map layout, terrain
+elevation, expansion assembly and scenery materials: 55 passed, one optional
+private snapshot was skipped. See `work/bend_join_regression_v1/summary.json`.
+
 ### Usage
 
 Use the existing documented small-area acquisition command with

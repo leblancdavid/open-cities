@@ -8,6 +8,7 @@
   "ground_color": [0.40, 0.46, 0.39],
   "road_color": [0.24, 0.27, 0.30],
   "default_road_width_m": 7,
+  "road_join_max_turn_deg": 30,
   "lane_width_m": 3.2,
   "spawn_clearance_m": 3,
   "river": {

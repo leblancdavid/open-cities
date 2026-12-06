@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "at_grade_road_bevel_joins_v1": {
+      "owner": "tools/map_layout.py",
+      "profile": "config/map.json",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Outside bevels join adjacent strips of the same at-grade mapped centerline, within the existing half-width.",
+        "Frozen legacy profiles without road_join_max_turn_deg keep their original strip geometry during expansion.",
+        "Sharp bends, disconnected strips and intersection geometry remain outside the adapter.",
+        "DEM draping, inherited pavement protection, geometry budgets and native drive validation still apply."
+      ]
+    },
     "iteration_state_expansion_v1": {
       "owner": "tools/map_iteration_preservation.py",
       "status": "available_with_review_limits",
