@@ -258,6 +258,17 @@ contiguous, fully supported stripes on exported road triangles are published;
 bridges, water, ambiguous supports and unsupported alignments remain for review.
 The paint layout is inferred. The adapter adds no crossings to the source map,
 changes no collision or access, and refreshes scenery and spatial coverage.
+The explicit `city_iterate build --mapped-crossings` mode searches the package's
+hashed mapped paths automatically, preserves existing paint, and queues
+unsupported paths. It skips crossings with explicitly incompatible markings or
+restricted access. Review native integration and matched views before promotion.
+
+`city_iterate build --mapped-paving` searches the package's mapped surface
+parking polygons for explicit asphalt or concrete. It clips visual overlays to
+exported bare-ground triangles and reserves buildings, roads, water, greenery
+and existing detailed surfaces. It surfaces up to six lots per review and adds
+no parking layout, access or collision. Continuation and other materials
+require review.
 
 The final scenery-material stage adds metric-scale material detail to registered
 props, ground, foliage, signs, optics and structural surfaces without changing

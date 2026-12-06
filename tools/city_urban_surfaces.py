@@ -20,6 +20,9 @@ from tools.scenery_materials import audit
 from tools.terrain_shading import is_ground
 
 
+CONCRETE_COLOR = (.49, .48, .45)
+
+
 def policy(path=ROOT / "config/urban_surfaces.json"):
     cfg = read_json(path)
     if cfg.get("schema_version") != 1 or cfg.get("version") != 1 or cfg.get("context") != "urban":
@@ -71,6 +74,9 @@ def reservations(city_path, city, data):
     if city.get("scenery"):
         shapes.extend(shape(s["geometry"]).buffer(.1) for s in
                       read_json(asset_path(city_path, city["scenery"])).get("selections", []) if s.get("geometry"))
+    if city.get("mapped_paving"):
+        shapes.extend(shape(row["geometry"]).buffer(.1) for row in
+                      read_json(asset_path(city_path, city["mapped_paving"]))["placements"])
     if city.get("riverfront"):
         meadow = read_json(asset_path(city_path, city["riverfront"])).get("meadow_geometry")
         if meadow:
@@ -136,7 +142,7 @@ def generate(data, faces, forbidden, cfg, previous_ids=(), building_ids=None):
                 local = np.asarray(np.asarray(points)-origin, dtype="<f4")
                 if np.linalg.norm(np.cross(local[1]-local[0], local[2]-local[0])) < 1e-6:
                     continue
-                parts.append(("Urban_concrete", points, [.49, .48, .45], True))
+                parts.append(("Urban_concrete", points, list(CONCRETE_COLOR), True))
                 clipped.append(Polygon(triangle))
         if not parts:
             skipped.append(dict(feature_id=identity, reason="No safe exposed supported ground beside building."))

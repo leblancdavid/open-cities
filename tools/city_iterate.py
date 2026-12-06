@@ -69,7 +69,7 @@ def plan(city_path, root=ROOT):
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
           terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
-          river_finish=False, frontage_plan=None):
+          river_finish=False, frontage_plan=None, mapped_crossings=False, mapped_paving=False):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -79,12 +79,20 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
-    if frontage_plan:
+    if frontage_plan or mapped_crossings or mapped_paving:
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
-                publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)):
-            raise ValueError("Run a frontage plan separately from other iteration modes.")
-        from tools.city_blockout_frontage import build as finish_frontage
-        finish_frontage(source, frontage_plan, output)
+                publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)) or (
+                sum(map(bool, (frontage_plan, mapped_crossings, mapped_paving))) > 1):
+            raise ValueError("Run frontage, mapped crossings or mapped paving separately from other iteration modes.")
+        if frontage_plan:
+            from tools.city_blockout_frontage import build as finish_frontage
+            finish_frontage(source, frontage_plan, output)
+        elif mapped_crossings:
+            from tools.city_mapped_crossings import build as paint_crossings
+            paint_crossings(source, None, output)
+        else:
+            from tools.city_mapped_paving import build as pave_lots
+            pave_lots(source, output)
     if river_finish:
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan)):
@@ -145,7 +153,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         write_json(cfg_path, cfg)
         prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
         state = asset_path(source, prior["choices"]) if prior.get("choices") else None
-        if river_finish or frontage_plan:
+        if river_finish or frontage_plan or mapped_crossings or mapped_paving:
             report = dict(review_required=True)
         elif terrain_sidewalks or publish_expansion_sidewalks:
             pass # The scoped adapter has already built the candidate; never run unrelated finishing.
@@ -170,7 +178,8 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
                      enabled=dict(urban_surfaces=urban, street_props=street_props, river_finish=river_finish,
-                                  frontage=bool(frontage_plan),
+                                  frontage=bool(frontage_plan), mapped_crossings=mapped_crossings,
+                                  mapped_paving=mapped_paving,
                                   terrain_sidewalks=terrain_sidewalks,
                                   publish_expansion_sidewalks=publish_expansion_sidewalks,
                                  extend_street_props=extend_street_props, tree_scale=tree_scale,
@@ -280,7 +289,9 @@ def verification(city_path, godot, output, root=ROOT):
         uri = "res://"+city_path.relative_to(root).as_posix()
         river_finish = run.get("enabled", {}).get("river_finish")
         frontage = run.get("enabled", {}).get("frontage")
-        if river_finish or frontage:
+        mapped_crossings = run.get("enabled", {}).get("mapped_crossings")
+        mapped_paving = run.get("enabled", {}).get("mapped_paving")
+        if river_finish or frontage or mapped_crossings or mapped_paving:
             drive_path = output / "drive.json"
             run_godot("drive", ["--headless", "--fixed-fps", "60", "--script", "tests/godot_generator_drive.gd",
                                 "--", uri, str(drive_path)])
@@ -304,6 +315,10 @@ def verification(city_path, godot, output, root=ROOT):
         if river_finish:
             run_godot("river_finish", ["--headless", "--script", "tests/godot_landscape_smoke.gd", "--",
                                        "--city="+uri])
+        if mapped_crossings or mapped_paving:
+            check = "crossing_integration" if mapped_crossings else "paving_integration"
+            run_godot(check, ["--headless", "--script",
+                "tests/godot_building_integration_smoke.gd", "--", "--city="+uri])
         if any(run.get("enabled", {}).get(key) for key in ("extend_street_props", "terrain_sidewalks")):
             label = "sidewalk_preservation" if run["enabled"].get("terrain_sidewalks") else "fixture_preservation"
             added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
@@ -348,6 +363,32 @@ def verification(city_path, godot, output, root=ROOT):
             y = min(p[1] for face in faces for p in face)
             views.append(dict(name="river", position=[point.x+16, y+24, point.y+9],
                               target=[point.x, y, point.y], fov=60))
+        if mapped_crossings:
+            import numpy as np
+            from shapely.geometry import Polygon
+            report = read_json(asset_path(city_path, city["mapped_crossings"]))
+            for index, row in enumerate(report["placements"][report["retained_crossings"]:]):
+                target = [(a+b)/2 for a, b in zip(row["bounds_min"], row["bounds_max"])]
+                corners = np.asarray(Polygon(row["footprint"]).minimum_rotated_rectangle.exterior.coords)
+                edges = np.diff(corners, axis=0)
+                lengths = np.linalg.norm(edges, axis=1)
+                index_short = lengths.argmin()
+                dx, dz = 11*edges[index_short]/lengths[index_short]
+                views.append(dict(name=f"crossing_{index:02}", target=target,
+                                  position=[target[0]+dx, target[1]+8, target[2]+dz], fov=65))
+        if mapped_paving:
+            from math import atan, degrees
+            report = read_json(asset_path(city_path, city["mapped_paving"]))
+            roof = max((max(p[1] for p in b["footprint"])+b["height_m"] for b in data["buildings"]),
+                       default=center[1])
+            for index, row in enumerate(report["placements"][:6]):
+                low, high = row["bounds_min"], row["bounds_max"]
+                target = [(a+b)/2 for a, b in zip(low, high)]
+                distance = max(15, (high[0]-low[0])*.6, (high[2]-low[2])*.6)
+                height = max(distance*1.6, roof-target[1]+12)
+                views.append(dict(name=f"paving_{index:02}", target=target,
+                                  position=[target[0]+height*.05, target[1]+height, target[2]+height*.12],
+                                  fov=2*degrees(atan(distance/height))))
         if run.get("enabled", {}).get("extend_street_props"):
             fixtures = read_json(asset_path(city_path, city["lamp_props"]))
             added = fixtures["placements"][fixtures["retained_instances"]:]
@@ -451,6 +492,12 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("river_finish") and not any(
             c.get("check") == "river_finish" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native river finish verification is missing.")
+    if run.get("enabled", {}).get("mapped_crossings") and not any(
+            c.get("check") == "crossing_integration" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native crossing integration verification is missing.")
+    if run.get("enabled", {}).get("mapped_paving") and not any(
+            c.get("check") == "paving_integration" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native mapped paving verification is missing.")
     if city.get("terrain_sidewalks") and not any(
             c.get("check") == "terrain_sidewalks" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped sidewalk verification is missing.")
@@ -472,8 +519,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if selected_manifest(root) != source or digest(source) != run["source_city_sha256"]:
         raise ValueError("Selection changed during promotion.")
     if keep_selection:
-        if not godot or not run.get("enabled", {}).get("frontage"):
-            raise ValueError("--keep-selection currently requires a frontage iteration and --godot.")
+        if not godot or not any(run.get("enabled", {}).get(key)
+                                for key in ("frontage", "mapped_crossings", "mapped_paving")):
+            raise ValueError("--keep-selection requires a supported additive iteration and --godot.")
         publish_at_selected_path(source, city_path, city, receipt, godot, root)
     else:
         select(city_path, root)
@@ -494,8 +542,10 @@ def main():
     parser.add_argument("--river-finish", action="store_true",
                         help="Style inherited mapped water only; keep base lighting, sky and geometry.")
     parser.add_argument("--frontage-plan", type=Path, help="Build a reviewed-plan frontage candidate only.")
+    parser.add_argument("--mapped-crossings", action="store_true", help="Find and paint supported mapped crossings.")
+    parser.add_argument("--mapped-paving", action="store_true", help="Finish mapped parking with explicit surface material.")
     parser.add_argument("--keep-selection", action="store_true",
-                        help="Promote additive frontage assets at the existing city path; requires --godot.")
+                        help="Promote frontage, crosswalk paint or mapped paving at the existing path; requires --godot.")
     parser.add_argument("--extend-street-props", action="store_true",
                         help="Explicit street-slot continuation; retain all inherited fixture assets/records.")
     parser.add_argument("--terrain-sidewalks", action="store_true",
@@ -526,7 +576,8 @@ def main():
                          terrain_sidewalks=args.terrain_sidewalks,
                          publish_expansion_sidewalks=args.publish_expansion_sidewalks,
                           expansion_parent=args.expansion_parent, sidewalk_plan=args.sidewalk_plan,
-                          river_finish=args.river_finish, frontage_plan=args.frontage_plan)
+                           river_finish=args.river_finish, frontage_plan=args.frontage_plan,
+                           mapped_crossings=args.mapped_crossings, mapped_paving=args.mapped_paving)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:

@@ -103,6 +103,15 @@ python -m tools.city_iterate promote --city cities\_frontage_review\city.json --
 `--keep-selection` imports the added assets before replacing the manifest. The
 scratch candidate is disposable once the selected map has been checked.
 
+For crossings, replace `--frontage-plan work\walls.json` with
+`--mapped-crossings`. The package's mapped paths provide the candidates; there
+is no manual crossing list. Existing paint stays in place, and the verification
+run includes native integration plus matched views of the new paint.
+
+Use `--mapped-paving` for an automatic search of mapped asphalt and concrete
+surface parking. It follows the same verify, review and `--keep-selection`
+promotion steps, with captures of the newly surfaced lots.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:

@@ -17,6 +17,13 @@ from tools.reconstruct import export_gltf, read_json, write_json
 from tools.scenery_materials import audit
 
 
+def eligible_crossing(tags):
+    return (tags.get("highway") == "footway" and tags.get("footway") == "crossing"
+            and all(tags.get(key) in (None, "yes", "permissive", "designated") for key in ("access", "foot"))
+            and tags.get("crossing:markings") in (None, "yes", "zebra")
+            and tags.get("crossing") != "unmarked")
+
+
 def crossing_faces(line, surface, reserved):
     if line.geom_type == "MultiLineString" and len(line.geoms) == 1:
         line = line.geoms[0]
@@ -50,23 +57,41 @@ def crossing_faces(line, surface, reserved):
         raise ValueError("Too much of the mapped crossing lacks usable road support.")
     shapes = [rows[i][0] for i in supported]
     faces = [face for stripe in shapes for face in supported_paving_faces(surface, stripe, .018, "white")]
+    points = np.asarray([p for _, triangle, _, _ in faces for p in triangle])
     return faces, dict(stripes=len(shapes), footprint=list(unary_union(shapes).convex_hull.exterior.coords),
+                       bounds_min=points.min(axis=0).tolist(), bounds_max=points.max(axis=0).tolist(),
                        support_sha256=[rows[i][1]["support_sha256"] for i in supported])
 
 
 def build(city_path, plan_path, output):
-    city_path, plan_path, output = (Path(p).resolve() for p in (city_path, plan_path, output))
+    city_path, output = (Path(p).resolve() for p in (city_path, output))
     city = validate(city_path)
+    inherited_scenes = set(city["files"])
     if output.exists() or output.is_relative_to(city_path.parent) or city_path.parent.is_relative_to(output):
         raise ValueError("Choose a new separate crossing output directory.")
-    plan = read_json(plan_path)
-    ids = plan.get("source_feature_ids")
-    if (plan.get("schema_version") != 1 or plan.get("source_city_sha256") != digest(city_path)
-            or not isinstance(ids, list) or not 1 <= len(ids) <= 12
-            or any(not isinstance(key, str) for key in ids) or len(set(ids)) != len(ids)):
-        raise ValueError("Use a bounded crossing plan pinned to the exact source package.")
-    if city.get("mapped_crossings") or city.get("intersections"):
+    if city.get("intersections") or any(
+            name == "mapped_roads" or name.startswith("road_")
+            for entry in city["visual_overrides"] for name in entry["original_visual_names"]):
         raise ValueError("Existing crossing work is protected; continuation requires review.")
+    source_hash = digest(city_path)
+    previous = city.get("mapped_crossings")
+    retained, previous_triangles = [], 0
+    if previous:
+        if plan_path is not None:
+            raise ValueError("Use automatic continuation to preserve existing crossing paint.")
+        report = read_json(asset_path(city_path, previous))
+        if report.get("kind") != "MAPPED_CROSSING_PAINT" or report.get("schema_version") != 1:
+            raise ValueError("Unsupported inherited crossing report.")
+        retained = report["placements"]
+        previous_triangles = report.get("triangles")
+        if previous_triangles is None:
+            # Version-one packages originally shipped a single indexed triangle layer.
+            legacy_scene = (Path(previous).parent / "paint.gltf").as_posix()
+            if legacy_scene not in {layer["scene"] for layer in city.get("visual_layers", [])}:
+                raise ValueError("The inherited crossing paint layer is missing.")
+            scene_data = read_json(asset_path(city_path, legacy_scene))
+            previous_triangles = sum(scene_data["accessors"][p["indices"]]["count"]//3
+                                     for m in scene_data["meshes"] for p in m["primitives"])
     data = read_json(asset_path(city_path, city["map"]))
     if not data.get("road_collision_faces"):
         raise ValueError("Crossing paint requires an exported triangulated road deck.")
@@ -74,6 +99,21 @@ def build(city_path, plan_path, output):
     if relative not in city["files"]:
         raise ValueError("Crossing evidence requires the package's hashed source layout.")
     features = {f["id"]: f for f in read_json(asset_path(city_path, relative))["features"]}
+    inherited_ids = {item["source_feature_id"] for item in retained}
+    if plan_path is None:
+        ids = sorted(key for key, feature in features.items() if key not in inherited_ids
+                     and eligible_crossing(feature.get("properties", {})))
+        if not 1 <= len(ids) <= 128:
+            raise ValueError("Automatic crossing search requires one to 128 remaining candidates.")
+        plan = dict(schema_version=1, source_city_sha256=source_hash, source_feature_ids=ids,
+                    selection="eligible_mapped_paths")
+    else:
+        plan = read_json(plan_path)
+        ids = plan.get("source_feature_ids")
+        if (plan.get("schema_version") != 1 or plan.get("source_city_sha256") != source_hash
+                or not isinstance(ids, list) or not 1 <= len(ids) <= 12
+                or any(not isinstance(key, str) for key in ids) or len(set(ids)) != len(ids)):
+            raise ValueError("Use a bounded crossing plan pinned to the exact source package.")
     project = projection(data["georeference"]["origin_lon_lat"])
     surface = TriangleSurface(data["road_collision_faces"])
     protected = [footprint(b) for b in data["buildings"]]
@@ -83,22 +123,24 @@ def build(city_path, plan_path, output):
         if (road.get("is_bridge") or road.get("is_tunnel") or tags.get("bridge") not in (None, "no")
                 or tags.get("tunnel") not in (None, "no") or str(tags.get("layer", 0)) != "0"):
             protected.append(LineString([p[::2] for p in road["centerline"]]).buffer(road["width_m"]/2+5))
-    reserved = unary_union(protected)
+    reserved = unary_union(protected + [Polygon(item["footprint"]) for item in retained])
     geometry, placements, skipped = [], [], []
     for identity in sorted(ids):
         feature = features.get(identity)
         tags = feature.get("properties", {}) if feature else {}
-        if (tags.get("highway") != "footway" or tags.get("footway") != "crossing"
-                or any(tags.get(key) in ("no", "private") for key in ("access", "foot"))
-                or tags.get("crossing:markings") == "no" or tags.get("crossing") == "unmarked"):
+        if not eligible_crossing(tags):
             raise ValueError("A planned crossing lacks eligible mapped path evidence: "+identity)
+        if len(placements) >= 12:
+            skipped.append(dict(source_feature_id=identity, reason="Per-pass crossing limit reached."))
+            continue
         try:
             faces, record = crossing_faces(transform(project, shape(feature["geometry"])), surface, reserved)
         except ValueError as error:
             skipped.append(dict(source_feature_id=identity, reason=str(error)))
             continue
-        if len(geometry)+len(faces) > 8000:
-            raise ValueError("Crossing paint exceeds its triangle budget.")
+        if previous_triangles+len(geometry)+len(faces) > 8000:
+            skipped.append(dict(source_feature_id=identity, reason="Cumulative crossing triangle budget exhausted."))
+            continue
         geometry.extend(faces)
         placements.append(dict(record, anchor_id=identity+"/paint", source_feature_id=identity,
                                basis="mapped_crossing_alignment_inferred_paint"))
@@ -109,7 +151,8 @@ def build(city_path, plan_path, output):
     with tempfile.TemporaryDirectory(prefix=".crossing-", dir=output.parent) as temp:
         staged = Path(temp)/"city"
         candidate = copy_package(city_path, staged)
-        folder = "mapped_crossings/"+digest(plan_path)[:16]
+        plan_hash = digest(plan_path) if plan_path is not None else source_hash
+        folder = "mapped_crossings/"+plan_hash[:16]
         (staged/folder).mkdir(parents=True)
         credit, scene = folder+"/ATTRIBUTION.md", folder+"/paint.gltf"
         (staged/credit).write_text("Mapped crossing alignments © OpenStreetMap contributors, ODbL. "
@@ -118,8 +161,10 @@ def build(city_path, plan_path, output):
         export_gltf(geometry, staged/scene, batch_prefixes={"white_": "white"},
                     material_roles={"white": {"vehicle_paint"}})
         city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit, translation=[0, 0, 0]))
-        summary = dict(schema_version=1, kind="MAPPED_CROSSING_PAINT", source_city_sha256=digest(city_path),
-                       source_layout_sha256=city["files"][relative], placements=placements, skipped=skipped,
+        summary = dict(schema_version=1, kind="MAPPED_CROSSING_PAINT", source_city_sha256=source_hash,
+                       source_layout_sha256=city["files"][relative], placements=retained+placements, skipped=skipped,
+                       retained_crossings=len(retained), added_crossings=len(placements),
+                       triangles=previous_triangles+len(geometry),
                        collision_changed=False, access_verified=False)
         write_json(staged/folder/"report.json", summary)
         write_json(staged/folder/"plan.json", plan)
@@ -128,7 +173,7 @@ def build(city_path, plan_path, output):
         city.update(mapped_crossings=folder+"/report.json", redistribution_approved=False)
         write_json(candidate, city)
         finish = folder+"/scenery_finish.json"
-        write_json(staged/finish, audit(candidate))
+        write_json(staged/finish, audit(candidate, inherited_scenes=inherited_scenes, preserve_inherited=True))
         city["files"][finish] = digest(staged/finish)
         city["scenery_finish"] = finish
         write_json(candidate, city)
@@ -139,11 +184,14 @@ def build(city_path, plan_path, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("city", "plan", "output"):
+    for option in ("city", "output"):
         parser.add_argument("--"+option, type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--plan", type=Path)
+    mode.add_argument("--automatic", action="store_true")
     args = parser.parse_args()
     report = build(args.city, args.plan, args.output)
-    print(f"Painted {len(report['placements'])} mapped crossings; {len(report['skipped'])} require review.")
+    print(f"Painted {report['added_crossings']} mapped crossings; {len(report['skipped'])} require review.")
 
 
 if __name__ == "__main__":
