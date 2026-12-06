@@ -14,7 +14,7 @@ def build(source, output, lane_profile=None):
     from tools.city_lane_markings import LaneReviewRequired, build as lanes
     from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
     from tools.city_mapped_paving import GroundReviewRequired, build as ground
-    from tools.city_mapped_woodland import build as woodland
+    from tools.city_mapped_woodland import WoodlandReviewRequired, build as woodland
     from tools.city_terrain_sidewalks import build as sidewalks, review_evidence
 
     stages = []
@@ -41,7 +41,7 @@ def build(source, output, lane_profile=None):
             target = temporary/key
             try:
                 report = adapter(current, target)
-            except (CrossingReviewRequired, GroundReviewRequired, LaneReviewRequired) as error:
+            except (CrossingReviewRequired, GroundReviewRequired, LaneReviewRequired, WoodlandReviewRequired) as error:
                 if not error.counts["candidate_count"] and city.get(key):
                     stages.append(dict(stage=key, status="retained", report=city[key], **error.counts))
                 else:
@@ -69,6 +69,9 @@ def build(source, output, lane_profile=None):
             elif key in ("mapped_paving", "mapped_grass", "mapped_plaza"):
                 row.update({name: report[name] for name in ("candidate_count", "retained_areas", "added_areas",
                                                             "unscanned_count")})
+            elif key == "mapped_woodland":
+                row.update({name: report[name] for name in ("candidate_count", "retained_woodlands", "retained_trees",
+                                                            "added_trees", "unscanned_count")})
             stages.append(row)
             applied.add(key)
 
@@ -88,8 +91,7 @@ def build(source, output, lane_profile=None):
                 ("Existing mapped ground finish", "Mapped ground finish requires", "No inspectable shared bare ground"),
                 continuation=True)
         run("mapped_woodland", woodland,
-            ("No supported woodland trees", "Choose a map with one to", "Woodland requires",
-             "Inherited woodland or reviewed scenery", "No inspectable shared bare ground"))
+            ("Woodland requires", "Inherited woodland", "No inspectable shared bare ground"), continuation=True)
         run("frontage", lambda src, dst: frontage(src, None, dst, automatic=True),
             ("No supported frontage walls", "Only existing blockout wall frontage can be extended",
              "Automatic frontage review requires"), continuation=True)

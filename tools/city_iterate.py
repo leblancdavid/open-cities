@@ -485,16 +485,9 @@ def verification(city_path, godot, output, root=ROOT):
             report = read_json(asset_path(city_path, city[field]))
             views.extend(review_views(report, view_name, data))
         if mapped_woodland:
+            from tools.city_mapped_woodland import review_views
             report = read_json(asset_path(city_path, city["mapped_woodland"]))
-            groups = {}
-            for tree in report["trees"]:
-                groups.setdefault(tree["source_feature_id"], []).append(tree["position"])
-            for index, points in enumerate(groups.values()):
-                low, high = [tuple(op(axis) for axis in zip(*points)) for op in (min, max)]
-                x, y, z = [(a+b)/2 for a, b in zip(low, high)]
-                span = max(9, high[0]-low[0], high[2]-low[2])
-                views.append(dict(name=f"woodland_{index:02}", target=[x, y+2, z],
-                                  position=[x+span*.7, y+span*.65+5, z-span*.55], fov=62))
+            views.extend(review_views(report))
         if lane_markings:
             from tools.city_lane_markings import review_views as lane_views
             report = read_json(asset_path(city_path, city["lane_markings"]))

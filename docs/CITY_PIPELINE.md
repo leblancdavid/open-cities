@@ -340,7 +340,10 @@ park planting kit only inside mapped `natural=wood` polygons. It qualifies
 each trunk base on exported ground, reserves the full crown, and avoids mapped
 paths, water, roads and existing scenery. Tree locations, counts and forms are
 inferred; the pass adds no species, public access, animation or collision.
-Continuation and already reviewed scenery require separate review.
+Later bulk runs may add trees to other mapped woodland polygons. They preserve
+the trees and crowns already placed, and keep the cumulative 18-tree budget.
+A woodland that already has trees stays pinned even if its source boundary is
+edited. Legacy occupancy or reviewed scenery uses separate review.
 
 `city_iterate build --lane-markings us_urban_oneway` adds illustrative white
 dividers only to mapped paved one-way roads with two to four explicit lanes.

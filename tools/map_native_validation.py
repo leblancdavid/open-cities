@@ -335,6 +335,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             if city.get(field):
                 from tools.city_mapped_paving import review_views as ground_views
                 views.extend(ground_views(read_json(asset_path(candidate, city[field])), name, data))
+        if city.get("mapped_woodland"):
+            from tools.city_mapped_woodland import review_views as woodland_views
+            views.extend(woodland_views(read_json(asset_path(candidate, city["mapped_woodland"]))))
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
             if "expansion_publication" in active:
