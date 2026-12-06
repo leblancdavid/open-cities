@@ -1,6 +1,7 @@
 """Selected-map iteration: offline build, native verification, explicit reviewed promotion."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -91,7 +92,10 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         from tools.city_scenery_batch import build as finish_scenery
         batch_stages, applied = finish_scenery(source, output, lane_markings)
         if not applied:
-            return dict(candidate_created=False, scenery_stages=batch_stages, build_review_required=True)
+            return dict(schema_version=1, kind="CITY_SCENERY_BATCH_REVIEW", candidate_created=False,
+                        scenery_stages=batch_stages, build_review_required=True, source_city_sha256=source_hash,
+                        source_selection="res://"+source.relative_to(root).as_posix(),
+                        selection_changed_during_build=selected_manifest(root) != source or digest(source) != source_hash)
     if any(planned_scenery):
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)) or (
@@ -674,6 +678,7 @@ def main():
     parser.add_argument("--frontage-plan", type=Path, help="Build a reviewed-plan frontage candidate only.")
     parser.add_argument("--auto-frontage", action="store_true", help="Find a bounded batch of commercial facade candidates.")
     parser.add_argument("--scenery-batch", action="store_true", help="Run supported additive scenery passes in order.")
+    parser.add_argument("--review-report", type=Path, help="Write a new scenery batch review JSON, even when no candidate is built.")
     parser.add_argument("--mapped-crossings", action="store_true", help="Find and paint supported mapped crossings.")
     parser.add_argument("--mapped-paving", action="store_true", help="Finish mapped parking with explicit surface material.")
     parser.add_argument("--mapped-woodland", action="store_true", help="Place inferred trees within mapped woodland.")
@@ -699,6 +704,8 @@ def main():
     parser.add_argument("--street-height", action="store_true", help="Reduce the maximum street-tree height; preserve shorter and park trees.")
     parser.add_argument("--reviewed", action="store_true")
     args = parser.parse_args()
+    if args.review_report and (args.command != "build" or not args.scenery_batch or args.review_report.exists()):
+        parser.error("--review-report requires a new JSON file and build --scenery-batch")
     if args.command == "plan":
         if not args.output or args.output.exists():
             parser.error("plan requires a new --output JSON file")
@@ -719,6 +726,12 @@ def main():
                            bridge_finish=args.bridge_finish, mapped_grass=args.mapped_grass,
                            auto_frontage=args.auto_frontage, scenery_batch=args.scenery_batch,
                            passage_plan=args.passage_plan)
+        if args.review_report:
+            args.review_report.parent.mkdir(parents=True, exist_ok=True)
+            with args.review_report.open("x", encoding="utf-8") as handle:
+                json.dump(result, handle, ensure_ascii=False, indent=2)
+                handle.write("\n")
+            print(f"Batch review: {args.review_report}")
         for stage in result.get("scenery_stages", []):
             reason = stage.get("reason", "").split(": [", 1)[0]
             print(f"{stage['stage']}: {stage['status']}" + (f" — {reason}" if reason else ""))

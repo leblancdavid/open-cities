@@ -188,6 +188,56 @@ def generate(data, faces, forbidden, cfg):
     return placed, skipped, geometry
 
 
+def terrain_blocker(data):
+    from tools.terrain_elevation import settings
+    terrain = data.get("terrain", {})
+    if terrain.get("status") != "applied":
+        return "Mapped terrain sidewalks require inherited applied DEM support."
+    if data.get("water") or data.get("bridge_rails") or terrain.get("capability") != settings()["capability"]:
+        return "Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter."
+    return None
+
+
+def review_evidence(city_path, city):
+    """Report mapped inputs independently of whether this terrain can be built on."""
+    data = read_json(asset_path(city_path, city["map"]))
+    cfg = policy()
+    road_rows = []
+    eligible_roads = 0
+    for road in sorted(data["roads"], key=lambda row: row["id"]):
+        tags = road.get("properties", {})
+        if tags.get("sidewalk") not in ("both", "left", "right", "separate", "yes"):
+            continue
+        try:
+            observed_sides(road, cfg)
+        except ValueError as error:
+            road_rows.append(dict(source_road_id=road["id"], sidewalk=tags["sidewalk"], reason=str(error)))
+        else:
+            eligible_roads += 1
+
+    relative = city.get("generation_sources", {}).get("layout", "sources/source_layout.geojson")
+    layout_hash = city["files"].get(relative)
+    paths = []
+    if layout_hash:
+        for feature in read_json(asset_path(city_path, relative))["features"]:
+            tags = feature.get("properties", {})
+            if tags.get("highway") != "footway" or tags.get("footway") != "sidewalk":
+                continue
+            width = tags.get("width")
+            reason = ("Record a mapped or measured width before reviewing this alignment."
+                      if width is None or not str(width).strip()
+                      else "Review the width and alignment with a separate-path support adapter.")
+            paths.append(dict(source_feature_id=feature["id"], mapped_width=width, reason=reason))
+    paths.sort(key=lambda row: row["source_feature_id"])
+    return dict(terrain_blocker=terrain_blocker(data), road_side_evidence_count=eligible_roads,
+                road_side_review_count=len(road_rows), road_side_review=road_rows[:100],
+                source_layout_sha256=layout_hash, separate_paths_count=len(paths) if layout_hash else None,
+                separate_paths_missing_width_count=sum(row["mapped_width"] is None or
+                                                       not str(row["mapped_width"]).strip()
+                                                       for row in paths) if layout_hash else None,
+                separate_paths_review=paths[:100])
+
+
 def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
     from tools.city_pipeline import copy_package
     city_path, output = Path(city_path).resolve(), Path(output).resolve()
@@ -197,12 +247,9 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
     if original.get("terrain_sidewalks"):
         raise ValueError("Sidewalks already recorded; preserve reviewed tiles. Continuation needs a dedicated adapter.")
     data = read_json(asset_path(city_path, original["map"]))
-    if data.get("terrain", {}).get("status") != "applied":
-        raise ValueError("Mapped terrain sidewalks require inherited applied DEM support.")
-    from tools.terrain_elevation import load_city_state, state_record, settings
-    if (data.get("water") or data.get("bridge_rails") or
-            data["terrain"].get("capability") != settings()["capability"]):
-        raise ValueError("Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter.")
+    if blocker := terrain_blocker(data):
+        raise ValueError(blocker)
+    from tools.terrain_elevation import load_city_state, state_record
     elevation, terrain_support = load_city_state(city_path)
     cfg = policy(profile)
     placed, skipped, geometry = generate(data, ground_faces(city_path, original),

@@ -174,6 +174,16 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
             road["properties"].pop("sidewalk:both:width", None)
         write_json(path, data)
         manifest["files"][manifest["map"]] = digest(path)
+        relative = "active_layout.geojson"
+        path = source.parent / relative
+        features = []
+        for suffix, lat, tags in (("z", .0001, {"width": "2.5"}), ("a", -.0001, {})):
+            features.append(dict(type="Feature", id="fixture/sidewalk/"+suffix,
+                                 properties=dict(highway="footway", footway="sidewalk", **tags),
+                                 geometry=dict(type="LineString", coordinates=[[-.0004, lat], [.0004, lat]])))
+        write_json(path, dict(type="FeatureCollection", features=features))
+        manifest["files"][relative] = digest(path)
+        manifest["generation_sources"] = dict(layout=relative)
         write_json(source, manifest)
         target = self.case.folder/"unsupported_batch"
         stages, applied = build(source, target)
@@ -181,6 +191,13 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
         sidewalk = next(row for row in stages if row["stage"] == "terrain_sidewalks")
         self.assertEqual(sidewalk["status"], "review_required")
         self.assertTrue(any("Mapped numeric sidewalk width required" in row["reason"] for row in sidewalk["skipped"]))
+        evidence = sidewalk["evidence"]
+        self.assertEqual(evidence["road_side_evidence_count"], 0)
+        self.assertIsNone(evidence["terrain_blocker"])
+        self.assertEqual(evidence["separate_paths_count"], 2)
+        self.assertEqual(evidence["separate_paths_missing_width_count"], 1)
+        self.assertEqual(evidence["source_layout_sha256"], manifest["files"][relative])
+        self.assertEqual([row["mapped_width"] for row in evidence["separate_paths_review"]], [None, "2.5"])
         if target.exists():
             self.assertNotIn("terrain_sidewalks", validate(target/"city.json"))
 

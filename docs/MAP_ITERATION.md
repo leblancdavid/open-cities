@@ -97,6 +97,12 @@ can be added. Its output uses the same `verify` and reviewed `promote
 --keep-selection --godot` workflow below. Missing widths, constrained terrain,
 unsupported junctions and storefront décor still need separate review.
 
+Pass `--review-report work/scenery-review.json` to save the batch result even
+when no candidate is built. A deferred sidewalk stage lists terrain blockers
+separately from mapped road-side tags and separately mapped paths, including
+which paths lack width tags. The report is evidence for review, not an approval
+or a fixture-support inventory.
+
 ### Planned frontage at a stable city path
 
 Use a local, source-pinned [wall plan](CITY_PIPELINE.md#finish-adapters-and-safety).

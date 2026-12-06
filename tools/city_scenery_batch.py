@@ -15,7 +15,7 @@ def build(source, output, lane_profile=None):
     from tools.city_mapped_crossings import build as crossings
     from tools.city_mapped_paving import build as ground
     from tools.city_mapped_woodland import build as woodland
-    from tools.city_terrain_sidewalks import build as sidewalks
+    from tools.city_terrain_sidewalks import build as sidewalks, review_evidence
 
     stages = []
     applied = set()
@@ -66,6 +66,8 @@ def build(source, output, lane_profile=None):
             "Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter.",
             "No inspectable shared bare ground", "Sidewalk scenery-material coverage requires review."),
             requires_tiles=True)
+        if stages[-1]["status"] == "review_required":
+            stages[-1]["evidence"] = review_evidence(current, city)
         run("mapped_paving", ground, ("No supported mapped ground", "Mapped ground finish requires",
                                      "No inspectable shared bare ground"))
         run("mapped_grass", lambda src, dst: ground(src, dst, cover="grass"),
