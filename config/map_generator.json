@@ -7,7 +7,7 @@
       "automatic_selection": false,
       "limits": [
         "Sequences supported additive scenery and fixtures from the selected package with a per-stage review record.",
-        "Uses existing evidence and placement bounds; sidewalks, wayfinding and storefront décor still require separate review."
+        "Eligible terrain sidewalks feed the existing fixture kit; constrained terrain, missing widths, wayfinding and storefront décor still require separate review."
       ]
     },
     "mapped_grass_finish_v1": {

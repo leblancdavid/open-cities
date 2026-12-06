@@ -85,15 +85,18 @@ and a current bound native receipt. See
 [SIDEWALK_PUBLICATION_ITERATION.md](SIDEWALK_PUBLICATION_ITERATION.md).
 This permits one bound metadata report, not general iteration/fixture migration.
 
-### Planned frontage at a stable city path
+### Combined scenery batch
 
 `build --scenery-batch` runs the supported additive passes in order: crossings,
-regional lane paint when explicitly requested, mapped ground finishes, woodland,
-commercial frontage, bridge rails and eligible unlit fixtures. It preserves
-prior placements, reports deferred stages, and produces no candidate if nothing
+regional lane paint when explicitly requested, mapped-width terrain sidewalks,
+mapped ground finishes, woodland, commercial frontage, bridge rails and eligible
+unlit fixtures. Fixture placement can use new sidewalk support in the same batch.
+The batch preserves prior placements, reports deferred stages, and produces no candidate if nothing
 can be added. Its output uses the same `verify` and reviewed `promote
---keep-selection --godot` workflow below. Sidewalk creation, signs, storefront
-décor and other unsupported placement still need separate review.
+--keep-selection --godot` workflow below. Missing widths or constrained terrain,
+signs, storefront décor and other unsupported placement still need separate review.
+
+### Planned frontage at a stable city path
 
 Use a local, source-pinned [wall plan](CITY_PIPELINE.md#finish-adapters-and-safety).
 The build generates the layer, refreshes material and spatial coverage, and

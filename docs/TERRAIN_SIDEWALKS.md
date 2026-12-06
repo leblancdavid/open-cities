@@ -84,6 +84,11 @@ profile. It defaults to **false**, including when reading an older profile
 without that new key. Old profile files are not rewritten. The stage remains
 review-required, including a zero-tile result with actionable missing evidence.
 
+`city_iterate build --scenery-batch` also attempts this adapter before fixture
+placement. A zero-tile result is reported but does not install an empty
+sidewalk layer or qualify any ground for fixtures. The native sidewalk,
+inheritance and fixture checks still apply when their stages produce content.
+
 Generated layers have `kind: "terrain_sidewalk_support"` and point to their
 hashed active report. The existing street-fixture kit can read only a matching
 validated generated-support inventory; a layer name alone is not approval.

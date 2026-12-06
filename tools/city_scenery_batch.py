@@ -14,6 +14,7 @@ def build(source, output, lane_profile=None):
     from tools.city_mapped_crossings import build as crossings
     from tools.city_mapped_paving import build as ground
     from tools.city_mapped_woodland import build as woodland
+    from tools.city_terrain_sidewalks import build as sidewalks
 
     stages = []
     applied = set()
@@ -28,7 +29,7 @@ def build(source, output, lane_profile=None):
     with tempfile.TemporaryDirectory(prefix=".scenery-batch-", dir=output.parent) as folder:
         temporary = Path(folder)
 
-        def run(key, adapter, expected, *, continuation=False, unavailable=None):
+        def run(key, adapter, expected, *, continuation=False, unavailable=None, requires_tiles=False):
             nonlocal city, current
             if city.get(key) and not continuation:
                 stages.append(dict(stage=key, status="retained", report=city[key]))
@@ -44,6 +45,10 @@ def build(source, output, lane_profile=None):
                     raise
                 stages.append(dict(stage=key, status="review_required", reason=str(error)))
                 return
+            if requires_tiles and not report["added_tiles"]:
+                stages.append(dict(stage=key, status="review_required", reason="No completely supported sidewalk tiles.",
+                                   skipped=report["skipped"]))
+                return
             current = target/"city.json"
             city = validate(current)
             status = "applied_with_review" if report.get("skipped") else "applied"
@@ -56,6 +61,10 @@ def build(source, output, lane_profile=None):
         run("lane_markings", lambda src, dst: lanes(src, dst, lane_profile),
             ("No supported mapped lane dividers", "Lane paint needs", "Existing road visuals"),
             unavailable=None if lane_profile else "Select a regional lane paint profile explicitly.")
+        run("terrain_sidewalks", sidewalks, ("Mapped terrain sidewalks require inherited applied DEM support.",
+            "Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter.",
+            "No inspectable shared bare ground", "Sidewalk scenery-material coverage requires review."),
+            requires_tiles=True)
         run("mapped_paving", ground, ("No supported mapped ground", "Mapped ground finish requires",
                                      "No inspectable shared bare ground"))
         run("mapped_grass", lambda src, dst: ground(src, dst, cover="grass"),
@@ -74,7 +83,6 @@ def build(source, output, lane_profile=None):
                          and not len(sidewalk_faces(current, city)) else None))
 
         for key, reason in (
-            ("terrain_sidewalks", "Sidewalk creation is a separate evidence and support review."),
             ("wayfinding", "Sign supports and street associations still require review."),
             ("street_life", "Storefront décor needs authored or template opening data."),
             ("furniture_extension", "Benches, bins and planters need reviewed walking space and support."),

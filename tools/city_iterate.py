@@ -216,7 +216,8 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         recipe["scenery_stages"] = batch_stages
         recipe["enabled"].update(scenery_batch=True, auto_frontage="frontage" in applied,
                                  **{key: key in applied for key in ("frontage", "mapped_crossings", "mapped_paving",
-                                                                     "mapped_woodland", "bridge_finish", "mapped_grass")})
+                                                                     "mapped_woodland", "bridge_finish", "mapped_grass",
+                                                                     "terrain_sidewalks")})
         recipe["enabled"]["lane_markings"] = lane_markings if "lane_markings" in applied else None
     if publish_expansion_sidewalks:
         recipe.update(expansion_parent_selection="res://"+expansion_parent.relative_to(root.resolve()).as_posix(),

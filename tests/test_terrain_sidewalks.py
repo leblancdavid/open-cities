@@ -147,6 +147,43 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
     def setUp(self):
         self.case = source_fixture(self)
 
+    def test_batch_builds_sidewalk_support_before_using_it_for_fixtures(self):
+        from tools.city_scenery_batch import build
+        source = self.case.parent
+        before = validate(source)
+        target = self.case.folder/"scenery_batch"
+        stages, applied = build(source, target)
+        self.assertTrue({"terrain_sidewalks", "lamp_props"} <= applied)
+        city = validate(target/"city.json")
+        self.assertTrue(before["files"].items() <= city["files"].items())
+        self.assertEqual(city["map"], before["map"])
+        order = [row["stage"] for row in stages]
+        self.assertLess(order.index("terrain_sidewalks"), order.index("lamp_props"))
+        lamps = read_json(asset_path(target/"city.json", city["lamp_props"]))
+        self.assertGreater(lamps["added_street_count"], 0)
+        self.assertTrue(all(row["support"]["method"] == "whole_base_clipped_exported_triangles"
+                            for row in lamps["placements"]))
+
+    def test_batch_reports_missing_width_without_publishing_empty_support(self):
+        from tools.city_scenery_batch import build
+        source = self.case.parent
+        manifest = validate(source)
+        path = asset_path(source, manifest["map"])
+        data = read_json(path)
+        for road in data["roads"]:
+            road["properties"].pop("sidewalk:both:width", None)
+        write_json(path, data)
+        manifest["files"][manifest["map"]] = digest(path)
+        write_json(source, manifest)
+        target = self.case.folder/"unsupported_batch"
+        stages, applied = build(source, target)
+        self.assertFalse({"terrain_sidewalks", "lamp_props"} & applied)
+        sidewalk = next(row for row in stages if row["stage"] == "terrain_sidewalks")
+        self.assertEqual(sidewalk["status"], "review_required")
+        self.assertTrue(any("Mapped numeric sidewalk width required" in row["reason"] for row in sidewalk["skipped"]))
+        if target.exists():
+            self.assertNotIn("terrain_sidewalks", validate(target/"city.json"))
+
     def test_additive_package_materials_coverage_and_existing_fixture_kit_support(self):
         source = read_json(self.case.parent)
         source["redistribution_approved"] = True
