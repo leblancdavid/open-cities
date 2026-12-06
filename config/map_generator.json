@@ -1,6 +1,16 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "mapped_woodland_finish_v1": {
+      "owner": "tools/city_mapped_woodland.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Opt-in static trees inside mapped woodland on qualifying exported ground, with matched native review.",
+        "Shared park planting kit; tree locations, forms and counts inferred within a finite budget.",
+        "No trees inferred from parks or empty space; existing reviewed scenery and continuation require review."
+      ]
+    },
     "mapped_surface_parking_finish_v1": {
       "owner": "tools/city_mapped_paving.py",
       "status": "available_with_review_limits",

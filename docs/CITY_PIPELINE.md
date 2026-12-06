@@ -270,6 +270,13 @@ and existing detailed surfaces. It surfaces up to six lots per review and adds
 no parking layout, access or collision. Continuation and other materials
 require review.
 
+`city_iterate build --mapped-woodland` places static trees from the shared
+park planting kit only inside mapped `natural=wood` polygons. It qualifies
+each trunk base on exported ground, reserves the full crown, and avoids mapped
+paths, water, roads and existing scenery. Tree locations, counts and forms are
+inferred; the pass adds no species, public access, animation or collision.
+Continuation and already reviewed scenery require separate review.
+
 The final scenery-material stage adds metric-scale material detail to registered
 props, ground, foliage, signs, optics and structural surfaces without changing
 their geometry or behavior. `city.json` references its hashed `scenery_finish`

@@ -90,6 +90,7 @@ def existing_prop_footprints(manifest_path, manifest):
     """Use placement records rather than approximating whole batched mesh bounds."""
     paths = [("finish/report.json", "instances_data"), (manifest.get("pedestrian"), "planter_instances"),
               (manifest.get("wayfinding"), "instances"), (manifest.get("vegetation"), "trees"),
+              (manifest.get("mapped_woodland"), "trees"),
               (manifest.get("riverfront"), "clusters"), (manifest.get("riverfront"), "benches"),
               (manifest.get("occupancy"), "vehicles"), (manifest.get("occupancy"), "trees"),
               (manifest.get("street_life"), "details"), (manifest.get("street_life"), "displays"),

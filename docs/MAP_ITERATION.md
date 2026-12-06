@@ -112,6 +112,10 @@ Use `--mapped-paving` for an automatic search of mapped asphalt and concrete
 surface parking. It follows the same verify, review and `--keep-selection`
 promotion steps, with captures of the newly surfaced lots.
 
+Use `--mapped-woodland` for bounded static tree placements in mapped woodland.
+The same verification and stable-path promotion apply, with matched views of
+the new groves.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:

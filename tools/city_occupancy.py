@@ -19,6 +19,20 @@ from tools.visual_primitives import box_faces, ellipsoid_faces
 
 
 PAINTS = ["#667d89", "#a75a49", "#d8d3c6", "#567665", "#b19b69", "#515a69"]
+TREE_PALETTES = [[.24, .37, .22], [.32, .43, .25], [.28, .40, .31]]
+TREE_FORMS = [([1.4, 1.45, 1.3], 3.4), ([.95, 1.95, .9], 3.7), ([1.55, 1.2, 1.35], 3.1)]
+
+
+def park_tree_geometry(position, form):
+    """Shared static park tree; position is the trunk's ground contact."""
+    x, y, z = position
+    radii, height = TREE_FORMS[form]
+    bark = box_faces([x, y+1.3, z], [.22, 2.6, .22])
+    leaves = list(ellipsoid_faces([x, y+height, z], radii, 10, 6))
+    if form == 2:
+        leaves.extend(ellipsoid_faces([x, y+height+1, z], [.95, .9, .85], 10, 5))
+    return [("bark_", face, [.28, .22, .15], True) for face in bark] + [
+        (f"leaf{form}_", face, TREE_PALETTES[form], True) for face in leaves]
 
 
 def canonicalize_glb(path):
@@ -88,14 +102,12 @@ def varied_trees(items, inherited, allowed):
     """Jitter inherited anchors; check whole crowns against their approved areas."""
     lookup = {item["id"]: item for item in items}
     trees, surfaces, occupied = [], [], unary_union([])
-    palettes = [[.24, .37, .22], [.32, .43, .25], [.28, .40, .31]]
-    forms = [([1.4, 1.45, 1.3], 3.4), ([.95, 1.95, .9], 3.7), ([1.55, 1.2, 1.35], 3.1)]
     for index, previous in enumerate(inherited):
         item = lookup.get(previous["candidate_id"])
         if not item or item["kind"] not in ("park", "woodland"):
             raise ValueError("Scenery tree has no approved park/woodland footprint.")
         area = shape(item["geometry"]).intersection(allowed)
-        radii, height = forms[index % 3]
+        radii, height = TREE_FORMS[index % 3]
         seed = hashlib.sha256(f"{item['id']}:{index}".encode()).digest()
         dx, dz = (seed[0]/255-.5)*3.2, (seed[1]/255-.5)*3.2
         ox, oz = previous["position"]
@@ -112,13 +124,8 @@ def varied_trees(items, inherited, allowed):
                     footprint=list(envelope.exterior.coords)[:-1], radii=radii, crown_center_y=height,
                     palette=index % 3, placement="artist_inferred")
         trees.append(tree)
-        for face in box_faces([x, 1.3, z], [.22, 2.6, .22]):
-            surfaces.append((f"bark_{len(surfaces)}", face, [.28, .22, .15], True))
-        for face in ellipsoid_faces([x, height, z], radii, 10, 6):
-            surfaces.append((f"leaf{index % 3}_{len(surfaces)}", face, palettes[index % 3], True))
-        if index % 3 == 2:
-            for face in ellipsoid_faces([x, height+1, z], [.95, .9, .85], 10, 5):
-                surfaces.append((f"leaf{index % 3}_{len(surfaces)}", face, palettes[index % 3], True))
+        for prefix, face, color, inferred in park_tree_geometry((x, 0, z), index % 3):
+            surfaces.append((prefix+str(len(surfaces)), face, color, inferred))
     return surfaces, trees
 
 
