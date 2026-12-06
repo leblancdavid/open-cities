@@ -70,6 +70,14 @@ and native-verifier regression ran 57 tests: 56 passed and one platform skip
 (`sidewalk_expansion_regression_v2.log` in the approved local temporary folder).
 This does not replace a full integrated-suite run.
 
+The subsequent full integrated run at `d94c9ef` completed 733 tests: 706 passed,
+27 optional/private/platform skips
+(`sidewalk_expansion_full_release_v1.log` in the approved local temporary folder).
+Later changes only document evidence. The zero-tile synthetic package also passed
+actual native checks with a current receipt under
+`work/sidewalk_state_empty_native_v1/`; empty reports do not waive inherited
+render/lighting or seam-drive verification.
+
 The matched wide overview also shows speckled terrain/road rendering in the
 inherited area in both baseline and candidate. This existing visual warning is
 unresolved; the close-up preservation check and native smoke success are not
