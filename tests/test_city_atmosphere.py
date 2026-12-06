@@ -77,6 +77,15 @@ class AtmosphereTests(unittest.TestCase):
                                (output / "city.json", Path(temp) / "repeat")]:
                 with self.assertRaises(ValueError):
                     build(path, dest)
+            city.pop("presentation")
+            write_json(source / "city.json", city)
+            fresh_water = Path(temp) / "fresh_water"
+            build(source / "city.json", fresh_water, backdrop="none")
+            result = validate(fresh_water / "city.json")
+            self.assertEqual(result["map"], city["map"])
+            profile = read_json(fresh_water / result["presentation"])
+            self.assertEqual(set(profile), {"schema_version", "landscape"})
+            self.assertEqual(profile["landscape"]["backdrop"], "none")
 
 
 if __name__ == "__main__":

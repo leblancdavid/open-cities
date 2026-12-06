@@ -39,9 +39,10 @@ def build(city_path, output, backdrop="basin"):
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Atmosphere output must be new and separate.")
-    if not city.get("presentation"):
+    if not city.get("presentation") and backdrop != "none":
         raise ValueError("Atmosphere requires an existing daytime presentation profile.")
-    profile = copy.deepcopy(read_json(asset_path(city_path, city["presentation"])))
+    profile = (read_json(asset_path(city_path, city["presentation"]))
+               if city.get("presentation") else dict(schema_version=1))
     if "landscape" in profile:
         raise ValueError("Landscape presentation already applied.")
     image, bounds = shoreline_image(read_json(asset_path(city_path, city["map"])))

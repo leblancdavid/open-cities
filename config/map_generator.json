@@ -1,6 +1,15 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "scoped_river_finish_v1": {
+      "owner": "tools/city_atmosphere.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Explicit river-only iteration for existing mapped water and no inherited presentation.",
+        "Uses the existing opaque shoreline shader without geometry, lighting, collision or skyline changes."
+      ]
+    },
     "mapped_crossing_paint_v1": {
       "owner": "tools/city_mapped_crossings.py",
       "status": "available_with_review_limits",

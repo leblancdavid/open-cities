@@ -66,7 +66,8 @@ def plan(city_path, root=ROOT):
 
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
-          terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None):
+          terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
+          river_finish=False):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -76,6 +77,14 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
+    if river_finish:
+        if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
+                publish_expansion_sidewalks, expansion_parent, sidewalk_plan)):
+            raise ValueError("Run river finish separately from other iteration modes.")
+        if original.get("presentation"):
+            raise ValueError("River finish from the iteration loop requires a package without reviewed presentation.")
+        from tools.city_atmosphere import build as finish_river
+        finish_river(source, output, backdrop="none")
     if publish_expansion_sidewalks:
         if terrain_sidewalks or urban or street_props or extend_street_props or tree_migration:
             raise ValueError("Run expansion sidewalk publication separately from every other iteration mode.")
@@ -128,7 +137,9 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         write_json(cfg_path, cfg)
         prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
         state = asset_path(source, prior["choices"]) if prior.get("choices") else None
-        if terrain_sidewalks or publish_expansion_sidewalks:
+        if river_finish:
+            report = dict(review_required=True)
+        elif terrain_sidewalks or publish_expansion_sidewalks:
             pass # The scoped adapter has already built the candidate; never run unrelated finishing.
         elif extend_street_props:
             from tools.city_pipeline import copy_package
@@ -141,10 +152,16 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
             raise ValueError("Requested urban surface stage failed; inspect candidate pipeline report. Selection unchanged.")
     city_path = output / "city.json"
     city = validate(city_path)
+    if river_finish:
+        from tools.scenery_materials import audit
+        finish_path = "atmosphere/scenery_finish.json"
+        write_json(output / finish_path, audit(city_path))
+        city["files"][finish_path] = digest(output / finish_path)
+        city["scenery_finish"] = finish_path
     folder = "iteration/"+source_hash[:16]
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
-                    enabled=dict(urban_surfaces=urban, street_props=street_props,
+                     enabled=dict(urban_surfaces=urban, street_props=street_props, river_finish=river_finish,
                                   terrain_sidewalks=terrain_sidewalks,
                                   publish_expansion_sidewalks=publish_expansion_sidewalks,
                                  extend_street_props=extend_street_props, tree_scale=tree_scale,
@@ -252,7 +269,15 @@ def verification(city_path, godot, output, root=ROOT):
     try:
         run_godot("import", ["--headless", "--editor", "--import", "--quit"])
         uri = "res://"+city_path.relative_to(root).as_posix()
-        if data.get("terrain", {}).get("status") == "applied":
+        river_finish = run.get("enabled", {}).get("river_finish")
+        if river_finish:
+            drive_path = output / "drive.json"
+            run_godot("drive", ["--headless", "--fixed-fps", "60", "--script", "tests/godot_generator_drive.gd",
+                                "--", uri, str(drive_path)])
+            drive = read_json(drive_path)
+            if drive.get("kind") != "MAP_GENERATOR_NATIVE_DRIVE" or drive.get("passed") is not True:
+                raise ValueError("Native drive evidence is missing or failed.")
+        elif data.get("terrain", {}).get("status") == "applied":
             run_godot("drive", ["--headless", "--script", "tests/godot_city_elevation_smoke.gd", "--", uri])
         else:
             run_godot("drive", ["--headless", "--script", "tests/godot_city_drive_smoke.gd", "--", "--city="+uri])
@@ -266,6 +291,9 @@ def verification(city_path, godot, output, root=ROOT):
             from tools.city_lamp_props import check_native_support
             check_native_support(run_godot("fixture_support", [
                 "--headless", "--script", "tests/godot_fixture_support_smoke.gd", "--", uri]), city_path, city)
+        if river_finish:
+            run_godot("river_finish", ["--headless", "--script", "tests/godot_landscape_smoke.gd", "--",
+                                       "--city="+uri])
         if any(run.get("enabled", {}).get(key) for key in ("extend_street_props", "terrain_sidewalks")):
             label = "sidewalk_preservation" if run["enabled"].get("terrain_sidewalks") else "fixture_preservation"
             added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
@@ -286,6 +314,16 @@ def verification(city_path, godot, output, root=ROOT):
         views = [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
                       target=[center[0], center[1], center[2]], fov=65)]
         views += [dict(camera, name=f"street_{i}") for i, camera in enumerate(city.get("design_views", [])[:2])]
+        if river_finish:
+            # Aim at actual water, even when the midpoint of its bounding box is dry.
+            from shapely.geometry import Polygon
+            from shapely.ops import unary_union
+            faces = data["water"]["triangles"]
+            water = unary_union([Polygon([p[::2] for p in face]) for face in faces])
+            point = water.representative_point()
+            y = min(p[1] for face in faces for p in face)
+            views.append(dict(name="river", position=[point.x+16, y+24, point.y+9],
+                              target=[point.x, y, point.y], fov=60))
         if run.get("enabled", {}).get("extend_street_props"):
             fixtures = read_json(asset_path(city_path, city["lamp_props"]))
             added = fixtures["placements"][fixtures["retained_instances"]:]
@@ -348,6 +386,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT):
     if city.get("lamp_props") and not any(
             c.get("check") == "fixture_support" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native fixture support verification is missing.")
+    if run.get("enabled", {}).get("river_finish") and not any(
+            c.get("check") == "river_finish" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native river finish verification is missing.")
     if city.get("terrain_sidewalks") and not any(
             c.get("check") == "terrain_sidewalks" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped sidewalk verification is missing.")
@@ -382,6 +423,8 @@ def main():
     parser.add_argument("--receipt", type=Path)
     parser.add_argument("--urban-surfaces", action="store_true")
     parser.add_argument("--street-props", action="store_true")
+    parser.add_argument("--river-finish", action="store_true",
+                        help="Style inherited mapped water only; keep base lighting, sky and geometry.")
     parser.add_argument("--extend-street-props", action="store_true",
                         help="Explicit street-slot continuation; retain all inherited fixture assets/records.")
     parser.add_argument("--terrain-sidewalks", action="store_true",
@@ -411,7 +454,8 @@ def main():
                         street_height=args.street_height, extend_street_props=args.extend_street_props,
                          terrain_sidewalks=args.terrain_sidewalks,
                          publish_expansion_sidewalks=args.publish_expansion_sidewalks,
-                         expansion_parent=args.expansion_parent, sidewalk_plan=args.sidewalk_plan)
+                          expansion_parent=args.expansion_parent, sidewalk_plan=args.sidewalk_plan,
+                          river_finish=args.river_finish)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:

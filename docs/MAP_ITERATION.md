@@ -71,6 +71,12 @@ Other prop families, changed fixture recipes, new source associations and
 unsupported terrain adapters remain follow-up work. Not every missing cell can
 be automatically filled.
 
+`build --river-finish` is a scoped water-only pass for a package with mapped
+water and no existing presentation profile. It refreshes the material audit
+and requires a native landscape check
+and a matched river view. It adds no geometry and keeps the default lighting and
+sky. Packages with existing presentation need separate review.
+
 `--publish-expansion-sidewalks` is a separate scoped mode for a currently selected
 preserved expansion. It requires `--expansion-parent` and a fresh `--sidewalk-plan`,
 skips unrelated finishing, and reuses complete isolated expansion/native proof.
