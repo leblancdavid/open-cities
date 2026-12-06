@@ -264,6 +264,14 @@ For an existing selected map, `city_iterate build --scenery-batch` sequences the
 supported additive passes and records which stages applied, retained existing
 layers, or need review. It does not run the older broad finishing pipeline or
 replace reviewed content. See [selected-map iteration](MAP_ITERATION.md).
+For a generic package, `tools.city_pipeline build --city <input>/city.json
+--output <candidate> --scenery-batch` runs the same additive passes as one stage
+before the final material and coverage audits. Set `stages.scenery_batch` in a
+profile to keep it enabled for repeat builds. The generic report records the
+result of each pass. Bulk mode defers the legacy street-replacement and
+street-finish stages so they cannot hide or duplicate additive work. The raw
+acquisition/export coordinator still produces the input package; neither
+command selects the candidate automatically.
 
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate
@@ -298,6 +306,11 @@ the same pass can isolate one transverse at-grade deck span. This requires a
 path or linked node with zebra marking evidence, clear endpoints off the deck,
 one road centerline, and support and clearance for every stripe on the span.
 Other marking types, split decks and ambiguous alignments still require review.
+One automatic run considers up to 2,048 remaining paths and can add up to 48
+supported crossings, within the cumulative triangle budget. Reports separate
+added, retained, skipped and unscanned work so a budget stop is visible and
+continuation can reuse the resulting package. No per-crossing input plan is
+needed for the automatic pass.
 
 `city_iterate build --mapped-paving` searches the package's mapped surface
 parking polygons for explicit asphalt or concrete. It clips visual overlays to

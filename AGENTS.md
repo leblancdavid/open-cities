@@ -24,6 +24,27 @@ changes. Reno is a private test input, **not** the framework's architecture.
   If an adapter is unfinished, record a review-required capability honestly;
   do not imply automatic support because a standalone tool exists.
 
+## Build the whole map through the pipeline
+
+* Treat a single crossing, building, or prop as a test case for a reusable
+  improvement. For every reusable improvement, wire the same implementation into
+  the location-independent offline pipeline so one build can apply it to all
+  eligible features in the requested map. A manual selection or a Reno preview
+  does not complete that integration.
+* Discover candidates across the requested area from source data. Process them
+  deterministically by stable identity, preserve reviewed results on reruns and
+  expansion, and account for applied, retained, unsupported, and budget-deferred
+  work separately. Give deferred work an actionable reason and a way to continue
+  or review it; never treat an incomplete scan as full coverage.
+* Test multiple eligible features in one run alongside unsupported examples.
+  Verify the resulting package as a batch before publishing. If the generic path
+  cannot safely run a capability yet, document the blocker and the required
+  integration. Keep one-off reconstructions and exceptions as package data.
+* Follow the [whole-map improvement pattern](docs/FRAMEWORK_ARCHITECTURE.md#whole-map-improvement-pattern).
+  The end goal is one offline build from an area and its inputs to one playable
+  map candidate, with review focused on exceptions rather than on setting up
+  each feature by hand.
+
 ## Automatic generation and reconstruction
 
 * Separate mapped/observed facts from inferred template/style choices and

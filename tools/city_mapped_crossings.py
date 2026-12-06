@@ -17,6 +17,16 @@ from tools.placement_surfaces import TriangleSurface
 from tools.reconstruct import export_gltf, read_json, write_json
 from tools.scenery_materials import audit
 
+MAX_AUTOMATIC_CANDIDATES = 2048
+MAX_AUTOMATIC_ADDITIONS = 48
+
+
+class CrossingReviewRequired(ValueError):
+    def __init__(self, reason, counts, skipped):
+        super().__init__(reason)
+        self.counts = counts
+        self.skipped = skipped
+
 
 def eligible_crossing(tags):
     return (tags.get("highway") == "footway" and tags.get("footway") == "crossing"
@@ -120,6 +130,21 @@ def paved_alignment(line, surface, roads):
     return substring(chord, *distances), road_id
 
 
+def review_views(report):
+    views = []
+    added = report["placements"][report.get("retained_crossings", 0):]
+    for index, row in enumerate(added[:MAX_AUTOMATIC_ADDITIONS]):
+        target = [(a+b)/2 for a, b in zip(row["bounds_min"], row["bounds_max"])]
+        corners = np.asarray(Polygon(row["footprint"]).minimum_rotated_rectangle.exterior.coords)
+        edges = np.diff(corners, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        short = lengths.argmin()
+        dx, dz = 11*edges[short]/lengths[short]
+        views.append(dict(name=f"crossing_{index:02}", target=target,
+                          position=[target[0]+dx, target[1]+8, target[2]+dz], fov=65))
+    return views
+
+
 def build(city_path, plan_path, output):
     city_path, output = (Path(p).resolve() for p in (city_path, output))
     city = validate(city_path)
@@ -166,9 +191,8 @@ def build(city_path, plan_path, output):
     if plan_path is None:
         ids = sorted(key for key, feature in features.items() if key not in inherited_ids
                      and eligible_crossing(feature.get("properties", {})))
-        if not 1 <= len(ids) <= 128:
-            raise ValueError("Automatic crossing search requires one to 128 remaining candidates.")
-        plan = dict(schema_version=1, source_city_sha256=source_hash, source_feature_ids=ids,
+        scanned_ids = ids[:MAX_AUTOMATIC_CANDIDATES]
+        plan = dict(schema_version=1, source_city_sha256=source_hash, source_feature_ids=scanned_ids,
                     selection="eligible_mapped_paths")
     else:
         plan = read_json(plan_path)
@@ -177,6 +201,10 @@ def build(city_path, plan_path, output):
                 or not isinstance(ids, list) or not 1 <= len(ids) <= 12
                 or any(not isinstance(key, str) for key in ids) or len(set(ids)) != len(ids)):
             raise ValueError("Use a bounded crossing plan pinned to the exact source package.")
+        scanned_ids = ids
+    counts = dict(candidate_count=len(ids), scanned_count=len(scanned_ids),
+                  unscanned_count=len(ids)-len(scanned_ids))
+    addition_limit = MAX_AUTOMATIC_ADDITIONS if plan_path is None else 12
     project = projection(data["georeference"]["origin_lon_lat"])
     surface = TriangleSurface(data["road_collision_faces"])
     protected = [footprint(b) for b in data["buildings"]]
@@ -196,13 +224,13 @@ def build(city_path, plan_path, output):
         protected.extend(shape(row["geometry"]).buffer(1) for row in report["placements"])
     reserved = unary_union(protected + [Polygon(item["footprint"]) for item in retained])
     geometry, placements, skipped = [], [], []
-    for identity in sorted(ids):
+    for identity in sorted(scanned_ids):
         feature = features.get(identity)
         tags = feature.get("properties", {}) if feature else {}
         if not eligible_crossing(tags):
             raise ValueError("A planned crossing lacks eligible mapped path evidence: "+identity)
-        if len(placements) >= 12:
-            skipped.append(dict(source_feature_id=identity, reason="Per-pass crossing limit reached."))
+        if len(placements) >= addition_limit:
+            skipped.append(dict(source_feature_id=identity, reason="Crossing addition budget reached; continuation required."))
             continue
         line = transform(project, shape(feature["geometry"]))
         try:
@@ -227,7 +255,8 @@ def build(city_path, plan_path, output):
                                basis="mapped_crossing_alignment_inferred_paint"))
         reserved = reserved.union(Polygon(record["footprint"]))
     if not placements:
-        raise ValueError("No supported planned crossings: "+str(skipped))
+        raise CrossingReviewRequired("No supported planned crossings." if ids else "No remaining mapped crossing candidates.",
+                                     counts, skipped)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".crossing-", dir=output.parent) as temp:
         staged = Path(temp)/"city"
@@ -246,7 +275,7 @@ def build(city_path, plan_path, output):
                        source_layout_sha256=city["files"][relative], placements=retained+placements, skipped=skipped,
                        retained_crossings=len(retained), added_crossings=len(placements),
                        triangles=previous_triangles+len(geometry),
-                       collision_changed=False, access_verified=False)
+                       collision_changed=False, access_verified=False, **counts)
         write_json(staged/folder/"report.json", summary)
         write_json(staged/folder/"plan.json", plan)
         for path in (staged/folder).iterdir():

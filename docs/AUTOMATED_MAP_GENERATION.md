@@ -149,6 +149,11 @@ terrain/support state, provider versions, regional profiles, generator revisions
 asset/material definitions, model weights, prompts and accepted AI outputs.
 Record source dates: the same location queried later is not the same input.
 
+For each reusable improvement, follow the [whole-map improvement pattern](FRAMEWORK_ARCHITECTURE.md#whole-map-improvement-pattern):
+integrate it into the area-wide build, verify multiple features in one run, and
+report unsupported and budget-deferred work separately. One-off previews are
+development evidence; they do not substitute for generic build integration.
+
 ### Controlled randomness and consistent scenery density
 
 Exact decorative positions are not a product requirement across independently

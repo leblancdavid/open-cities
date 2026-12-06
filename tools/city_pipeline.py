@@ -43,7 +43,7 @@ def profile(path=ROOT / "config/city_pipeline.json"):
     if p.get("backdrop") not in ("none", "basin"):
         raise ValueError("Choose an explicit backdrop policy.")
     known = set(read_json(ROOT / "config/city_pipeline.json")["stages"])
-    optional = {"terrain_sidewalks"}
+    optional = {"terrain_sidewalks", "scenery_batch"}
     if not isinstance(p.get("stages"), dict) or set(p["stages"])-known or not known-optional <= set(p["stages"]) or any(
             type(v) is not bool for v in p["stages"].values()):
         raise ValueError("Pipeline stages must explicitly enable/disable the known adapters.")
@@ -65,10 +65,13 @@ def load_choices(path, seed):
     return {row["id"]: row for row in rows}
 
 
-def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_path=None, state_path=None, overrides_path=None):
+def plan(city_path, profile_path=ROOT / "config/city_pipeline.json", registry_path=None, state_path=None,
+         overrides_path=None, *, scenery_batch=False):
     city_path = Path(city_path)
     city = validate(city_path)
     cfg = profile(profile_path)
+    if scenery_batch:
+        cfg["stages"]["scenery_batch"] = True
     catalog = registry(registry_path) if registry_path else registry()
     old = load_choices(state_path, cfg["seed"])
     overrides = read_json(overrides_path) if overrides_path else dict(schema_version=1, buildings={})
@@ -273,13 +276,13 @@ def protect_original(original_path, candidate_path, stage):
 
 
 def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", registry_path=None,
-          state_path=None, overrides_path=None, godot=None):
+          state_path=None, overrides_path=None, godot=None, *, scenery_batch=False):
     city_path, output = Path(city_path), Path(output)
     original = validate(city_path)
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Pipeline output must be new and separate.")
-    choices = plan(city_path, profile_path, registry_path, state_path, overrides_path)
+    choices = plan(city_path, profile_path, registry_path, state_path, overrides_path, scenery_batch=scenery_batch)
     cfg = choices["profile"]
     data = read_json(asset_path(city_path, original["map"]))
     stages = []
@@ -290,12 +293,16 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
     stages.append(dict(stage="terrain_elevation", status="review_required",
                        reason=("DEM terrain/collision retained. Foundation engineering, provider datum and legacy finish adapters require review."
                                if terrain_applied else "No DEM terrain applied; existing flat/inferred source profile retained.")))
-    blocked_terrain_stages = {"streets", "finish", "vegetation", "mapped_scenery", "occupancy",
-                              "street_life", "water", "bicycle_racks"} if terrain_applied else set()
-    for name in sorted(blocked_terrain_stages):
+    legacy_street_stages = {"streets", "finish", "vegetation", "mapped_scenery", "occupancy",
+                            "street_life", "water", "bicycle_racks"}
+    bulk_enabled = cfg["stages"]["scenery_batch"]
+    blocked_legacy_stages = legacy_street_stages if terrain_applied or bulk_enabled else set()
+    for name in sorted(blocked_legacy_stages):
         if cfg["stages"].get(name):
             stages.append(dict(stage=name, status="review_required",
-                               reason="Legacy flat-ground adapter deferred on DEM terrain; inherited assets retained."))
+                               reason=("Legacy street adapter deferred in additive batch mode; inherited assets retained."
+                                       if bulk_enabled else
+                                       "Legacy flat-ground adapter deferred on DEM terrain; inherited assets retained.")))
     # Python-only intermediate packages need no Godot imports. Never alter the saved selection.
     with tempfile.TemporaryDirectory(prefix="open_corners_pipeline_") as temp:
         work = Path(temp)
@@ -304,7 +311,7 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
 
         def stage(name, runner):
             nonlocal current, index
-            if name in blocked_terrain_stages:
+            if name in blocked_legacy_stages:
                 return False
             index += 1
             destination = work / f"{index:02d}_{name}"
@@ -326,7 +333,8 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         road_ids = [r["id"] for r in data["roads"] if not terrain_applied and not r.get("is_bridge") and
                     np.allclose(np.asarray(r["centerline"])[:, 1], .025, atol=.005)]
         architecture_plan = dict(schema_version=1, buildings=regular)
-        if cfg["stages"]["streets"] and not street_claimed and road_ids and Path(original["scene"]).suffix == ".gltf":
+        if (cfg["stages"]["streets"] and "streets" not in blocked_legacy_stages and not street_claimed
+                and road_ids and Path(original["scene"]).suffix == ".gltf"):
             architecture_plan["streets"] = dict(road_ids=road_ids,
                                                settings=dict(sidewalk_width_m=2, frontage_paving_m=3))
         if regular or architecture_plan.get("streets"):
@@ -415,7 +423,8 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         if cfg["stages"]["urban_surfaces"]:
             from tools.city_urban_surfaces import build as urban_surfaces
             stage("urban_surfaces", urban_surfaces)
-        if cfg["stages"]["terrain_sidewalks"] and not validate(current).get("terrain_sidewalks"):
+        if (cfg["stages"]["terrain_sidewalks"] and not bulk_enabled
+                and not validate(current).get("terrain_sidewalks")):
             from tools.city_terrain_sidewalks import build as terrain_sidewalks
             if stage("terrain_sidewalks", terrain_sidewalks):
                 stages[-1].update(status="review_required",
@@ -449,6 +458,16 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         # The existing dedicated adapters still require reviewed plans/relationships.
         stages.append(dict(stage="mapped_controls_and_entrance_connections", status="review_required",
                            reason="Existing controls/connections preserved; automatic association adapter not yet implemented."))
+        if bulk_enabled:
+            from tools.city_scenery_batch import build as build_scenery
+            destination = work / "scenery_batch"
+            passes, applied = build_scenery(current, destination)
+            if applied:
+                protect_original(city_path, destination / "city.json", "scenery_batch")
+                current = destination / "city.json"
+            stages.append(dict(stage="scenery_batch", status="review_required",
+                               reason="Review applied scenery and the evidence or budget limits of deferred passes.",
+                               passes=passes, applied=sorted(applied)))
         current = copy_package(current, work / "final")
         city = validate(current)
         run_id = choices["source_city_sha256"][:12]
@@ -510,7 +529,7 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
                        occupancy="occupancy", street_life="street_life", bicycle_racks="furniture_extension",
                        terrain_sidewalks="terrain_sidewalks")
         for name, enabled in cfg["stages"].items():
-            if name in represented:
+            if name in represented or (bulk_enabled and name == "terrain_sidewalks"):
                 continue
             already = bool(original.get(fields.get(name, "")))
             if name == "water" and original.get("presentation"):
@@ -567,16 +586,19 @@ def main():
     parser.add_argument("--state", type=Path)
     parser.add_argument("--overrides", type=Path)
     parser.add_argument("--godot", type=Path)
+    parser.add_argument("--scenery-batch", action="store_true", help="Enable all supported additive scenery passes.")
     args = parser.parse_args()
     if args.command == "plan":
         if args.output.exists():
             raise ValueError("Plan output must be new.")
-        result = plan(args.city, args.profile, args.registry, args.state, args.overrides)
+        result = plan(args.city, args.profile, args.registry, args.state, args.overrides,
+                      scenery_batch=args.scenery_batch)
         write_json(args.output, result)
         from collections import Counter
         print("Template plan:", dict(Counter(r["status"] for r in result["buildings"])))
     else:
-        result = build(args.city, args.output, args.profile, args.registry, args.state, args.overrides, args.godot)
+        result = build(args.city, args.output, args.profile, args.registry, args.state, args.overrides, args.godot,
+                       scenery_batch=args.scenery_batch)
         print("Pipeline built:", args.output, [(s["stage"], s["status"]) for s in result["stages"]])
 
 

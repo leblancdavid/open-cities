@@ -324,6 +324,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         reviewed = (read_json(asset_path(candidate, city["expansion"])).get("reviewed_preservation", {})
                     .get("instances", []) if city.get("expansion") else [])
         views = camera_plan(read_json(asset_path(candidate, city["map"])), reviewed)
+        if city.get("mapped_crossings"):
+            from tools.city_mapped_crossings import review_views
+            views.extend(review_views(read_json(asset_path(candidate, city["mapped_crossings"]))))
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
             if "expansion_publication" in active:

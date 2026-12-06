@@ -12,6 +12,7 @@
     "ground_finish": true,
     "urban_surfaces": false,
     "terrain_sidewalks": false,
+    "scenery_batch": false,
     "vegetation": true,
     "mapped_scenery": true,
     "occupancy": true,

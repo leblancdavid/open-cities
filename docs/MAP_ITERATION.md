@@ -112,6 +112,12 @@ without changing scenery, terrain, or collision. The plan uses `schema_version: 
 promote with `--keep-selection --godot` after reviewing the captures. In game,
 **F7** toggles inspection and **N** cycles through the views.
 
+To reuse a framing from visual review rather than transcribe its coordinates,
+run `plan --inspection-captures work/review/views.json --inspection-view crossing_00
+"Crossing overview" --output work/inspection.json`. Repeat `--inspection-view`
+to select more cameras. This drafts a plan pinned to the selected city's
+current manifest; it does not approve or publish the views.
+
 ### Planned frontage at a stable city path
 
 Use a local, source-pinned [wall plan](CITY_PIPELINE.md#finish-adapters-and-safety).

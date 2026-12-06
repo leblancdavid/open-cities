@@ -47,6 +47,45 @@ A convenience store, pump island, streetlight or apartment template should be
 implemented once and instantiated many times. A reconstructed unique landmark
 can remain a feature-specific asset, using the same package/override contract.
 
+## Whole-map improvement pattern
+
+The end-to-end goal is **one offline build for the requested area**: acquire
+licensed map and elevation inputs, generate the terrain and playable blockout,
+run shared templates and scenery passes in dependency order, and verify one
+portable candidate. The build should handle every eligible feature and surface
+exceptions for review. Unsupported features can remain blockouts or retain
+their reviewed assets; whole-map coverage does not imply every detail is known.
+
+Use this pattern for each reusable improvement, from crossings and fixtures to
+building templates and terrain treatments:
+
+1. **Prove the rule on a few features.** Record the evidence for eligibility,
+   support, placement, and inferred appearance. Use the same recipe on synthetic
+   data, including a case it must reject.
+2. **Wire it into the generic build.** Register the shared capability and put
+   the adapter after its evidence and geometry inputs and before its dependent
+   stages. A single build should discover and process all eligible instances
+   without a hand-authored list. Selected-map iteration should call the same
+   adapter to preview or publish improvements on an existing package.
+3. **Account for the entire candidate set.** Use stable feature/anchor IDs,
+   retain inherited results, and report what was applied, retained, rejected
+   for evidence or support, or deferred by a budget. If a pass is bounded,
+   report incomplete coverage and how to continue or review it. Never lower a
+   support check just to increase the count.
+4. **Verify and publish the batch.** Test multiple eligible features in one run,
+   changed input ordering, and preservation on rerun or expansion. Check
+   material and spatial coverage and the relevant native Godot integration,
+   driving, and matched-camera views before promotion.
+
+The [additive scenery batch](CITY_PIPELINE.md#finish-adapters-and-safety) is the
+current example: one run can add crossings, sidewalks, and supported fixtures,
+and report why other candidates were deferred. A hand-reviewed crosswalk is
+evidence that the adapter works on one case; multiple crossings in one generic
+build and a complete review report demonstrate bulk support. Per-feature plans
+remain useful for debugging, corrections, and bespoke reconstructions. If an
+improvement is only available by one-off plan, document the missing generic
+integration rather than counting it as an automated stage.
+
 ## Shared props
 
 `config/prop_kits.json` identifies the current owner of each common prop family.

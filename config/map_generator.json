@@ -6,7 +6,7 @@
       "status": "available_with_review_limits",
       "automatic_selection": false,
       "limits": [
-        "Selected-map scenery batch only. Explicit at-grade concrete pedestrian areas on exported bare ground.",
+        "Opt-in scenery batch for explicit at-grade concrete pedestrian areas on exported bare ground.",
         "Visual finish only; the overlay does not establish access or qualify as sidewalk fixture support."
       ]
     },
@@ -33,8 +33,8 @@
       "status": "available_with_review_limits",
       "automatic_selection": false,
       "limits": [
-        "Sequences supported additive scenery and fixtures from the selected package with a per-stage review record.",
-        "Eligible terrain sidewalks feed the existing fixture kit; constrained terrain, missing widths, wayfinding and storefront décor still require separate review."
+        "Shared opt-in batch for city_pipeline and selected-map iteration; records each additive pass and its review status.",
+        "Eligible terrain sidewalks can feed lamps, furniture and named street signs; constrained terrain, missing widths and unsupported placements require separate review."
       ]
     },
     "mapped_grass_finish_v1": {

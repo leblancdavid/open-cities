@@ -67,6 +67,26 @@ def plan(city_path, root=ROOT):
     return result
 
 
+def inspection_plan_from_captures(city_path, capture_path, selections):
+    """Reuse explicit capture framing; the resulting plan still needs review."""
+    city = validate(city_path)
+    captures = read_json(capture_path)
+    if not isinstance(captures, list) or any(not isinstance(row, dict) for row in captures):
+        raise ValueError("Expected a city verification views.json array.")
+    views = []
+    for capture_name, display_name in selections:
+        matches = [row for row in captures if row.get("name") == capture_name]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one verification camera named {capture_name!r}.")
+        source = matches[0]
+        views.append(dict(name=display_name, position=source.get("position"),
+                          target=source.get("target"), fov=source.get("fov")))
+    if not views:
+        raise ValueError("Select at least one capture for the inspection plan.")
+    validate_inspection_views(city.get("inspection_views", []) + views)
+    return dict(schema_version=1, source_city_sha256=digest(city_path), views=views)
+
+
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
           terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
@@ -453,18 +473,9 @@ def verification(city_path, godot, output, root=ROOT):
             views.append(dict(name="river", position=[point.x+16, y+24, point.y+9],
                               target=[point.x, y, point.y], fov=60))
         if mapped_crossings:
-            import numpy as np
-            from shapely.geometry import Polygon
+            from tools.city_mapped_crossings import review_views
             report = read_json(asset_path(city_path, city["mapped_crossings"]))
-            for index, row in enumerate(report["placements"][report["retained_crossings"]:]):
-                target = [(a+b)/2 for a, b in zip(row["bounds_min"], row["bounds_max"])]
-                corners = np.asarray(Polygon(row["footprint"]).minimum_rotated_rectangle.exterior.coords)
-                edges = np.diff(corners, axis=0)
-                lengths = np.linalg.norm(edges, axis=1)
-                index_short = lengths.argmin()
-                dx, dz = 11*edges[index_short]/lengths[index_short]
-                views.append(dict(name=f"crossing_{index:02}", target=target,
-                                  position=[target[0]+dx, target[1]+8, target[2]+dz], fov=65))
+            views.extend(review_views(report))
         for enabled, field, view_name in ((mapped_paving, "mapped_paving", "paving"),
                                           (mapped_grass, "mapped_grass", "grass"),
                                           (mapped_plaza, "mapped_plaza", "plaza")):
@@ -716,6 +727,9 @@ def main():
     parser.add_argument("--bridge-finish", action="store_true", help="Fit decorative coping to existing bridge rails.")
     parser.add_argument("--passage-plan", type=Path, help="Resolve building passages from a source-pinned local plan.")
     parser.add_argument("--inspection-plan", type=Path, help="Append named F7 views from a source-pinned local plan.")
+    parser.add_argument("--inspection-captures", type=Path, help="Plan named F7 views from a verification views.json file.")
+    parser.add_argument("--inspection-view", nargs=2, action="append", metavar=("CAPTURE_NAME", "VIEW_TITLE"),
+                        help="Select and name a capture in the inspection plan; repeat for multiple views.")
     parser.add_argument("--mapped-grass", action="store_true", help="Finish explicitly mapped grass on existing terrain.")
     parser.add_argument("--keep-selection", action="store_true",
                         help="Promote supported scenery at the existing path; requires --godot.")
@@ -735,12 +749,18 @@ def main():
     parser.add_argument("--street-height", action="store_true", help="Reduce the maximum street-tree height; preserve shorter and park trees.")
     parser.add_argument("--reviewed", action="store_true")
     args = parser.parse_args()
+    if args.inspection_captures or args.inspection_view:
+        if args.command != "plan" or not args.inspection_captures or not args.inspection_view:
+            parser.error("--inspection-captures and --inspection-view must be used together with plan")
     if args.review_report and (args.command != "build" or not args.scenery_batch or args.review_report.exists()):
         parser.error("--review-report requires a new JSON file and build --scenery-batch")
     if args.command == "plan":
         if not args.output or args.output.exists():
             parser.error("plan requires a new --output JSON file")
-        write_json(args.output, plan(args.city or selected_manifest()))
+        source = args.city or selected_manifest()
+        result = (inspection_plan_from_captures(source, args.inspection_captures, args.inspection_view)
+                  if args.inspection_captures else plan(source))
+        write_json(args.output, result)
     elif args.command == "build":
         if not args.output:
             parser.error("build requires --output")

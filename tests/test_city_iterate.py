@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.city_iterate import build, framework_state, plan, promote, publish_at_selected_path, runtime_state
+from tools.city_iterate import (build, framework_state, inspection_plan_from_captures, plan, promote,
+                                publish_at_selected_path, runtime_state)
 from tools.city_package import digest, select, selected_manifest, validate
 from tools.city_pipeline import copy_package
 from tools.reconstruct import ROOT, read_json, write_json
@@ -30,7 +31,15 @@ class IterationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inspection view"):
                 build(output, root=root, inspection_plan=request)
             self.assertFalse(output.exists())
-            write_json(request, dict(schema_version=1, source_city_sha256=digest(source), views=[view]))
+            captures = root/"views.json"
+            capture = dict(view, name="crossing_00")
+            write_json(captures, [dict(capture, name="overview"), capture])
+            with self.assertRaisesRegex(ValueError, "Expected one"):
+                inspection_plan_from_captures(source, captures, [("missing", view["name"])])
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                inspection_plan_from_captures(source, captures, [("crossing_00", view["name"]),
+                                                               ("overview", view["name"])])
+            write_json(request, inspection_plan_from_captures(source, captures, [("crossing_00", view["name"])]))
             build(output, root=root, inspection_plan=request)
             after = validate(output/"city.json")
             self.assertEqual(after["inspection_views"], [view])

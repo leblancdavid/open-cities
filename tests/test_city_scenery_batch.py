@@ -5,11 +5,36 @@ import unittest
 
 from tests import test_city_pipeline
 from tools.city_package import digest, validate
+from tools.city_pipeline import build as build_pipeline, profile
 from tools.city_scenery_batch import build
 from tools.reconstruct import read_json
 
 
 class CitySceneryBatchTests(unittest.TestCase):
+    def test_generic_pipeline_runs_multiple_additive_passes_from_one_profile(self):
+        def tag_surfaces(layout):
+            for feature in layout["features"]:
+                if feature["id"] == "fixture/parking":
+                    feature["properties"]["surface"] = "asphalt"
+                if feature["id"] == "fixture/park":
+                    feature["properties"] = {"landuse": "grass"}
+
+        from tools.reconstruct import write_json
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = test_city_pipeline.CityPipelineTests.make_city(root/"source", tag_surfaces)
+            cfg = profile()
+            cfg["stages"] = {name: name == "scenery_materials" for name in cfg["stages"]}
+            profile_path = root/"profile.json"
+            write_json(profile_path, cfg)
+            result = build_pipeline(source, root/"candidate", profile_path, scenery_batch=True)
+            stage = next(row for row in result["stages"] if row["stage"] == "scenery_batch")
+            self.assertTrue({"mapped_paving", "mapped_grass"} <= set(stage["applied"]), stage["passes"])
+            after = validate(root/"candidate/city.json")
+            self.assertTrue(validate(source)["files"].items() <= after["files"].items())
+            self.assertIn("scenery_finish", after)
+            self.assertIn("detail_coverage", after)
+
     def test_plaza_uses_explicit_polygon_and_preserves_inherited_layers(self):
         def tag_plaza(layout):
             plaza = next(row for row in layout["features"] if row["id"] == "fixture/park")

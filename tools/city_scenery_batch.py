@@ -12,7 +12,7 @@ def build(source, output, lane_profile=None):
     from tools.city_graded_wayfinding import build as wayfinding
     from tools.city_lamp_props import build as lamps, sidewalk_faces
     from tools.city_lane_markings import build as lanes
-    from tools.city_mapped_crossings import build as crossings
+    from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
     from tools.city_mapped_paving import build as ground
     from tools.city_mapped_woodland import build as woodland
     from tools.city_terrain_sidewalks import build as sidewalks, review_evidence
@@ -41,6 +41,10 @@ def build(source, output, lane_profile=None):
             target = temporary/key
             try:
                 report = adapter(current, target)
+            except CrossingReviewRequired as error:
+                stages.append(dict(stage=key, status="review_required", reason=str(error),
+                                   skipped=error.skipped, **error.counts))
+                return
             except ValueError as error:
                 if not str(error).startswith(expected):
                     raise
@@ -52,13 +56,16 @@ def build(source, output, lane_profile=None):
                 return
             current = target/"city.json"
             city = validate(current)
-            status = "applied_with_review" if report.get("skipped") else "applied"
-            stages.append(dict(stage=key, status=status, report=city[key]))
+            status = "applied_with_review" if report.get("skipped") or report.get("unscanned_count") else "applied"
+            row = dict(stage=key, status=status, report=city[key])
+            if key == "mapped_crossings":
+                row.update({name: report[name] for name in ("candidate_count", "scanned_count", "unscanned_count",
+                                                            "retained_crossings", "added_crossings")})
+            stages.append(row)
             applied.add(key)
 
         run("mapped_crossings", lambda src, dst: crossings(src, None, dst),
-            ("No supported planned crossings", "Automatic crossing search requires", "Existing crossing work",
-             "Crossing paint requires", "Crossing evidence requires"), continuation=True)
+            ("Existing crossing work", "Crossing paint requires", "Crossing evidence requires"), continuation=True)
         run("lane_markings", lambda src, dst: lanes(src, dst, lane_profile),
             ("No supported mapped lane dividers", "Lane paint needs", "Existing road visuals"),
             unavailable=None if lane_profile else "Select a regional lane paint profile explicitly.")

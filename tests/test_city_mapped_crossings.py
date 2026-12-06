@@ -1,6 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from shapely.geometry import LineString, MultiLineString, Polygon, box
 
@@ -13,6 +14,44 @@ from tools.reconstruct import ROOT, read_json, write_json
 
 
 class MappedCrossingTests(unittest.TestCase):
+    def test_bulk_crossings_past_old_limits_and_preserve_earlier_batches(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = copy_package(ROOT/"examples/demo_city/city.json", root/"source")
+            city = read_json(source)
+            map_path = source.parent/city["map"]
+            data = read_json(map_path)
+            a, b, c, d = [-6, 0, -40], [6, 0, -40], [6, 0, 40], [-6, 0, 40]
+            data.update(buildings=[], roads=[], road_collision_faces=[[a, b, c], [a, c, d]])
+            write_json(map_path, data)
+            unproject = projection(data["georeference"]["origin_lon_lat"], inverse=True)
+            layout = "sources/source_layout.geojson"
+            rows = []
+            for index in range(145):
+                z = -35+index*4.5 if index < 16 else 60+index
+                rows.append(dict(id=f"fixture/{index:03}", properties=dict(highway="footway", footway="crossing"),
+                                 geometry=dict(type="LineString", coordinates=[unproject(-5, z), unproject(5, z)])))
+            write_json(source.parent/layout, dict(type="FeatureCollection", features=rows[::-1]))
+            city["files"][layout] = digest(source.parent/layout)
+            city["files"][city["map"]] = digest(map_path)
+            write_json(source, city)
+
+            first = root/"first"
+            with (patch("tools.city_mapped_crossings.MAX_AUTOMATIC_ADDITIONS", 14),
+                  patch("tools.city_mapped_crossings.MAX_AUTOMATIC_CANDIDATES", 140)):
+                report = build(source, None, first)
+            self.assertEqual((report["candidate_count"], report["scanned_count"], report["added_crossings"]),
+                             (145, 140, 14))
+            self.assertEqual(report["unscanned_count"], 5)
+            self.assertTrue(any("budget reached" in row["reason"] for row in report["skipped"]))
+            prior = validate(first/"city.json")
+            second = root/"second"
+            result = build(first/"city.json", None, second)
+            self.assertEqual((result["retained_crossings"], result["added_crossings"]), (14, 2))
+            self.assertEqual(result["unscanned_count"], 0)
+            self.assertEqual(result["placements"][:14], read_json(first/prior["mapped_crossings"])["placements"])
+            self.assertTrue(prior["files"].items() <= validate(second/"city.json")["files"].items())
+
     def test_automatic_search_preserves_legacy_paint_and_skips_unmarked_ways(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
