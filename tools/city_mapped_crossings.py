@@ -1,11 +1,12 @@
 """Add inferred paint to explicit mapped crossings on existing exported road decks."""
 import argparse
+from collections import defaultdict
 from pathlib import Path
 import tempfile
 
 import numpy as np
-from shapely.geometry import LineString, Polygon, shape
-from shapely.ops import transform, unary_union
+from shapely.geometry import LineString, Point, Polygon, shape
+from shapely.ops import substring, transform, unary_union
 
 from tools.city_coverage import publish
 from tools.city_design import footprint, supported_paving_faces
@@ -24,9 +25,29 @@ def eligible_crossing(tags):
             and tags.get("crossing") != "unmarked")
 
 
-def crossing_faces(line, surface, reserved):
+def mapped_zebra(tags, linked_nodes):
+    evidence = [tags, *linked_nodes]
+    if any(row.get("crossing") == "unmarked"
+           or row.get("crossing:markings") not in (None, "yes", "zebra")
+           or row.get("crossing_ref") not in (None, "zebra")
+           or any(row.get(key) not in (None, "yes", "permissive", "designated") for key in ("access", "foot"))
+           for row in evidence):
+        return False
+    return any(row.get("crossing:markings") == "zebra" or row.get("crossing_ref") == "zebra" for row in evidence)
+
+
+class InsufficientPathCoverage(ValueError):
+    """Only a fraction of the mapped path fits on the exported road."""
+
+
+def single_line(line):
     if line.geom_type == "MultiLineString" and len(line.geoms) == 1:
-        line = line.geoms[0]
+        return line.geoms[0]
+    return line
+
+
+def crossing_faces(line, surface, reserved, *, require_full_span=False):
+    line = single_line(line)
     if line.geom_type != "LineString" or not line.is_simple or not 4 <= line.length <= 32:
         raise ValueError("Crossing must be a single bounded mapped line.")
     start, end = np.asarray(line.coords)[[0, -1]]
@@ -51,16 +72,52 @@ def crossing_faces(line, surface, reserved):
             continue
         rows.append((stripe, support))
     supported = [i for i, row in enumerate(rows) if row]
+    if require_full_span and len(supported) != len(rows):
+        raise ValueError("An obstacle or unsupported stripe interrupts the paved crossing span.")
     if len(supported) < 4 or supported != list(range(supported[0], supported[-1]+1)):
         raise ValueError("No contiguous set of fully supported crossing stripes.")
     if len(supported)*.9 < chord.length*.55:
-        raise ValueError("Too much of the mapped crossing lacks usable road support.")
+        raise InsufficientPathCoverage("Too much of the mapped crossing lacks usable road support.")
     shapes = [rows[i][0] for i in supported]
     faces = [face for stripe in shapes for face in supported_paving_faces(surface, stripe, .018, "white")]
     points = np.asarray([p for _, triangle, _, _ in faces for p in triangle])
     return faces, dict(stripes=len(shapes), footprint=list(unary_union(shapes).convex_hull.exterior.coords),
                        bounds_min=points.min(axis=0).tolist(), bounds_max=points.max(axis=0).tolist(),
                        support_sha256=[rows[i][1]["support_sha256"] for i in supported])
+
+
+def paved_alignment(line, surface, roads):
+    """Isolate one complete transverse road-deck span from a mapped path."""
+    failure = "Long crossing approaches need one unambiguous transverse paved span."
+    line = single_line(line)
+    if line.geom_type != "LineString" or not line.is_simple or not 4 <= line.length <= 32:
+        raise ValueError(failure)
+    start, end = sorted([line.coords[0], line.coords[-1]])
+    chord = LineString([start, end])
+    if chord.length < 4 or line.hausdorff_distance(chord) > .25:
+        raise ValueError(failure)
+    deck = chord.intersection(surface.coverage)
+    if deck.geom_type != "LineString" or deck.is_empty or not 4 <= deck.length <= 20:
+        raise ValueError(failure)
+    distances = sorted(chord.project(Point(p)) for p in (deck.coords[0], deck.coords[-1]))
+    if distances[0] < .5 or chord.length-distances[-1] < .5:
+        raise ValueError(failure)
+    matches = [(road_id, axis, axis.intersection(deck)) for road_id, axis in roads if axis.intersects(deck)]
+    if len(matches) != 1 or matches[0][2].geom_type != "Point":
+        raise ValueError(failure)
+    road_id, axis, center = matches[0]
+    center_distance = chord.project(center)
+    if min(center_distance-distances[0], distances[-1]-center_distance) < 1.5:
+        raise ValueError(failure)
+    along = axis.project(center)
+    if not 2 <= along <= axis.length-2:
+        raise ValueError(failure)
+    tangent = np.asarray(axis.interpolate(along+1).coords[0])-np.asarray(axis.interpolate(along-1).coords[0])
+    tangent_length = np.linalg.norm(tangent)
+    crossing_direction = (np.asarray(end)-start)/chord.length
+    if tangent_length < 1 or abs(np.dot(tangent/tangent_length, crossing_direction)) > .5:
+        raise ValueError(failure)
+    return substring(chord, *distances), road_id
 
 
 def build(city_path, plan_path, output):
@@ -99,6 +156,12 @@ def build(city_path, plan_path, output):
     if relative not in city["files"]:
         raise ValueError("Crossing evidence requires the package's hashed source layout.")
     features = {f["id"]: f for f in read_json(asset_path(city_path, relative))["features"]}
+    linked_nodes = defaultdict(list)
+    for feature in features.values():
+        tags = feature.get("properties", {})
+        if (feature.get("geometry") or {}).get("type") == "Point" and tags.get("highway") == "crossing":
+            for way_id in tags.get("source_way_ids") or []:
+                linked_nodes[way_id].append(tags)
     inherited_ids = {item["source_feature_id"] for item in retained}
     if plan_path is None:
         ids = sorted(key for key, feature in features.items() if key not in inherited_ids
@@ -118,11 +181,16 @@ def build(city_path, plan_path, output):
     surface = TriangleSurface(data["road_collision_faces"])
     protected = [footprint(b) for b in data["buildings"]]
     protected.extend(Polygon([p[::2] for p in face]) for face in data.get("water", {}).get("triangles", []))
+    protected.extend(Polygon(row["footprint"]) for row in data.get("building_passages", []))
+    road_axes = []
     for road in data["roads"]:
         tags = road.get("properties", {})
+        axis = LineString([p[::2] for p in road["centerline"]])
         if (road.get("is_bridge") or road.get("is_tunnel") or tags.get("bridge") not in (None, "no")
                 or tags.get("tunnel") not in (None, "no") or str(tags.get("layer", 0)) != "0"):
-            protected.append(LineString([p[::2] for p in road["centerline"]]).buffer(road["width_m"]/2+5))
+            protected.append(axis.buffer(road["width_m"]/2+5))
+        else:
+            road_axes.append((road["id"], axis))
     if city.get("lane_markings"):
         report = read_json(asset_path(city_path, city["lane_markings"]))
         protected.extend(shape(row["geometry"]).buffer(1) for row in report["placements"])
@@ -136,8 +204,18 @@ def build(city_path, plan_path, output):
         if len(placements) >= 12:
             skipped.append(dict(source_feature_id=identity, reason="Per-pass crossing limit reached."))
             continue
+        line = transform(project, shape(feature["geometry"]))
         try:
-            faces, record = crossing_faces(transform(project, shape(feature["geometry"])), surface, reserved)
+            try:
+                faces, record = crossing_faces(line, surface, reserved)
+            except InsufficientPathCoverage:
+                if not mapped_zebra(tags, linked_nodes[identity]):
+                    raise ValueError("Clipping long approaches requires explicit, compatible zebra marking evidence.")
+                deck, road_id = paved_alignment(line, surface, road_axes)
+                faces, record = crossing_faces(deck, surface, reserved, require_full_span=True)
+                record.update(source_road_id=road_id, painted_alignment="mapped_path_clipped_to_single_road_deck",
+                              marking_evidence="mapped_zebra", source_path_length_m=line.length,
+                              paved_span_length_m=deck.length)
         except ValueError as error:
             skipped.append(dict(source_feature_id=identity, reason=str(error)))
             continue

@@ -293,6 +293,11 @@ The explicit `city_iterate build --mapped-crossings` mode searches the package's
 hashed mapped paths automatically, preserves existing paint, and queues
 unsupported paths. It skips crossings with explicitly incompatible markings or
 restricted access. Review native integration and matched views before promotion.
+When an explicitly mapped zebra crossing includes long off-road approaches,
+the same pass can isolate one transverse at-grade deck span. This requires a
+path or linked node with zebra marking evidence, clear endpoints off the deck,
+one road centerline, and support and clearance for every stripe on the span.
+Other marking types, split decks and ambiguous alignments still require review.
 
 `city_iterate build --mapped-paving` searches the package's mapped surface
 parking polygons for explicit asphalt or concrete. It clips visual overlays to
