@@ -7,7 +7,7 @@ import numpy as np
 from shapely.geometry import Polygon, box
 from shapely.strtree import STRtree
 
-from tools.city_blockout_frontage import build as build_blockout, wall_panels
+from tools.city_blockout_frontage import automatic_rows, build as build_blockout, wall_panels
 from tools.city_design import run as design_city
 from tools.city_frontage import frontage_geometry, run, street_edges, validate_style
 from tools.city_package import digest, validate
@@ -16,6 +16,22 @@ from tools.regularized_building import build, validate_config, wall_features
 
 
 class BlockoutWallTests(unittest.TestCase):
+    def test_automatic_plan_skips_occlusion_and_is_stable_across_input_order(self):
+        def building(x, low=0, high=8):
+            return dict(height_m=9, properties={"building": "commercial"},
+                        footprint=[[x, 0, low], [x+14, 0, low], [x+14, 0, high], [x, 0, high]])
+
+        buildings = {"fixture/a": building(0), "fixture/b": building(30)}
+        road = dict(width_m=7, properties={"name": "Fixture Street", "highway": "secondary"},
+                    centerline=[[-10, 0, -11], [54, 0, -11]])
+        roads = {"fixture/road": road}
+        styles = {"commercial": ["cream_gallery", "office_lobby"]}
+        rows = list(automatic_rows(buildings, roads, [], styles, []))
+        self.assertEqual([(r["building_id"], r["edge"]) for r in rows], [("fixture/a", 0), ("fixture/b", 0)])
+        self.assertEqual(rows, list(automatic_rows(dict(reversed(list(buildings.items()))), roads, [], styles, [])))
+        buildings["fixture/obstacle"] = dict(building(0, -6, -3), properties={"building": "yes"})
+        self.assertEqual([r["building_id"] for r in automatic_rows(buildings, roads, [], styles, [])], ["fixture/b"])
+
     def test_append_keeps_existing_walls_and_rejects_duplicates(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)

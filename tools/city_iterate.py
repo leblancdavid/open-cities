@@ -70,7 +70,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
           terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
           river_finish=False, frontage_plan=None, mapped_crossings=False, mapped_paving=False, mapped_woodland=False,
-          lane_markings=None, bridge_finish=False, mapped_grass=False):
+          lane_markings=None, bridge_finish=False, mapped_grass=False, auto_frontage=False):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -80,16 +80,16 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
-    planned_scenery = (frontage_plan, mapped_crossings, mapped_paving, mapped_woodland, lane_markings, bridge_finish,
+    planned_scenery = (frontage_plan, auto_frontage, mapped_crossings, mapped_paving, mapped_woodland, lane_markings, bridge_finish,
                        mapped_grass)
     if any(planned_scenery):
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)) or (
                 sum(map(bool, planned_scenery)) > 1):
             raise ValueError("Run planned scenery separately from other iteration modes.")
-        if frontage_plan:
+        if frontage_plan or auto_frontage:
             from tools.city_blockout_frontage import build as finish_frontage
-            finish_frontage(source, frontage_plan, output)
+            finish_frontage(source, frontage_plan, output, automatic=auto_frontage)
         elif mapped_crossings:
             from tools.city_mapped_crossings import build as paint_crossings
             paint_crossings(source, None, output)
@@ -190,7 +190,8 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
                      enabled=dict(urban_surfaces=urban, street_props=street_props, river_finish=river_finish,
-                                  frontage=bool(frontage_plan), mapped_crossings=mapped_crossings,
+                                  frontage=bool(frontage_plan or auto_frontage), auto_frontage=auto_frontage,
+                                  mapped_crossings=mapped_crossings,
                                   mapped_paving=mapped_paving, mapped_woodland=mapped_woodland,
                                   lane_markings=lane_markings, bridge_finish=bridge_finish, mapped_grass=mapped_grass,
                                   terrain_sidewalks=terrain_sidewalks,
@@ -335,7 +336,8 @@ def verification(city_path, godot, output, root=ROOT):
                                        "--city="+uri])
         for enabled, check in ((mapped_crossings, "crossing_integration"), (mapped_paving, "paving_integration"),
                                (mapped_woodland, "woodland_integration"), (lane_markings, "lane_integration"),
-                               (bridge_finish, "bridge_finish_integration"), (mapped_grass, "grass_integration")):
+                               (bridge_finish, "bridge_finish_integration"), (mapped_grass, "grass_integration"),
+                               (run.get("enabled", {}).get("auto_frontage"), "frontage_integration")):
             if not enabled:
                 continue
             run_godot(check, ["--headless", "--script",
@@ -564,6 +566,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("mapped_grass") and not any(
             c.get("check") == "grass_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped grass verification is missing.")
+    if run.get("enabled", {}).get("auto_frontage") and not any(
+            c.get("check") == "frontage_integration" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native automatic frontage integration verification is missing.")
     if city.get("terrain_sidewalks") and not any(
             c.get("check") == "terrain_sidewalks" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped sidewalk verification is missing.")
@@ -609,6 +614,7 @@ def main():
     parser.add_argument("--river-finish", action="store_true",
                         help="Style inherited mapped water only; keep base lighting, sky and geometry.")
     parser.add_argument("--frontage-plan", type=Path, help="Build a reviewed-plan frontage candidate only.")
+    parser.add_argument("--auto-frontage", action="store_true", help="Find a bounded batch of commercial facade candidates.")
     parser.add_argument("--mapped-crossings", action="store_true", help="Find and paint supported mapped crossings.")
     parser.add_argument("--mapped-paving", action="store_true", help="Finish mapped parking with explicit surface material.")
     parser.add_argument("--mapped-woodland", action="store_true", help="Place inferred trees within mapped woodland.")
@@ -650,7 +656,8 @@ def main():
                            river_finish=args.river_finish, frontage_plan=args.frontage_plan,
                            mapped_crossings=args.mapped_crossings, mapped_paving=args.mapped_paving,
                            mapped_woodland=args.mapped_woodland, lane_markings=args.lane_markings,
-                           bridge_finish=args.bridge_finish, mapped_grass=args.mapped_grass)
+                           bridge_finish=args.bridge_finish, mapped_grass=args.mapped_grass,
+                           auto_frontage=args.auto_frontage)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:

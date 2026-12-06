@@ -248,8 +248,10 @@ the scenery-material and spatial-coverage reports. A new source-pinned plan can
 set `continue_existing: true` to append untouched walls within the cumulative
 triangle budget. Existing wall identities, scene assets and placement records
 are retained. `city_iterate build --frontage-plan` runs the same adapter from
-the selected package. It requires a local wall plan; automatic wall selection
-remains review-required.
+the selected package. `--auto-frontage` instead finds up to four new commercial,
+office, or retail blockouts facing named roads, preferring nearby unfinished
+buildings and rejecting blocked views. It selects shared styles by mapped
+building type and stable ID. Native tests and visual review still gate promotion.
 
 `tools.city_mapped_crossings --city ... --plan ... --output ...` can add paint
 to explicitly selected mapped `footway=crossing` ways. Its local plan contains

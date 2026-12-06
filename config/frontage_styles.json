@@ -1,6 +1,11 @@
 {
   "schema_version": 1,
   "description": "Original artist-designed frontage kits; no surveyed entrances, real brands or image-derived detail.",
+  "automatic_blockout_styles": {
+    "commercial": ["cream_gallery", "office_lobby"],
+    "office": ["office_lobby"],
+    "retail": ["terracotta_shop", "ochre_shop"]
+  },
   "styles": {
     "terracotta_shop": {
       "layout": "retail", "canopy": "striped", "canopy_depth_m": 0.85,

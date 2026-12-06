@@ -75,7 +75,7 @@
         "Explicit package-pinned plan for existing unobstructed level blockout walls facing mapped roads.",
         "Shared bay spacing and palette; opaque inferred panels only, with no openings, access, imagery or collision.",
         "Explicit continuation retains inherited walls and rejects duplicate anchors within a cumulative triangle budget.",
-        "Explicit selected-map iteration with matched wall captures and stable-path promotion after review; automatic wall selection is not supported."
+        "Explicit plans or opt-in automatic selection of up to four new unobstructed commercial facades, with native verification and stable-path promotion after review."
       ]
     },
     "at_grade_road_bevel_joins_v1": {

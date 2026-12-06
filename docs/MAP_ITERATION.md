@@ -103,6 +103,10 @@ python -m tools.city_iterate promote --city cities\_frontage_review\city.json --
 `--keep-selection` imports the added assets before replacing the manifest. The
 scratch candidate is disposable once the selected map has been checked.
 
+Use `--auto-frontage` in place of `--frontage-plan work\walls.json` for
+automatic discovery of up to four new commercial facades. The selected wall
+plan travels with the candidate; existing finished walls are preserved.
+
 For crossings, replace `--frontage-plan work\walls.json` with
 `--mapped-crossings`. The package's mapped paths provide the candidates; there
 is no manual crossing list. Existing paint stays in place, and the verification

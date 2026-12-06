@@ -1,17 +1,18 @@
 """Apply planned shallow window and trim overlays to retained level blockout walls."""
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import tempfile
 
 import numpy as np
-from shapely.geometry import LineString, Polygon
-from shapely.ops import unary_union
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import substring, unary_union
 from shapely.strtree import STRtree
 
 from tools.building_templates import classify
 from tools.city_coverage import publish
-from tools.city_design import footprint
+from tools.city_design import footprint, street_camera
 from tools.city_frontage import street_edges, validate_style
 from tools.city_package import asset_path, digest, validate
 from tools.city_pipeline import copy_package
@@ -83,21 +84,70 @@ def wall_panels(building, edge, style, recipe, obstructions):
                           panels=len(surfaces))
 
 
-def build(city_path, plan_path, output):
-    city_path, plan_path, output = (Path(p).resolve() for p in (city_path, plan_path, output))
+def automatic_rows(buildings, roads, retained, styles, water):
+    """Rank one inferred facade per new low- or mid-rise commercial building."""
+    road_lines = {}
+    for key, road in roads.items():
+        tags = road["properties"]
+        if (tags.get("name") and tags.get("highway") in ("primary", "secondary", "tertiary", "residential", "unclassified")
+                and not (road.get("is_bridge") or road.get("is_tunnel"))
+                and tags.get("bridge") in (None, "no") and tags.get("tunnel") in (None, "no")
+                and str(tags.get("layer", 0)) == "0"):
+            road_lines[key] = LineString([p[::2] for p in road["centerline"]])
+    inherited = {row["building_id"] for row in retained}
+    existing = unary_union([Polygon(row["footprint"]) for row in retained])
+    polygons = {key: footprint(b) for key, b in buildings.items()}
+    for identity, building in sorted(buildings.items(), key=lambda pair: (
+            polygons[pair[0]].distance(existing) if not existing.is_empty else 0, pair[0])):
+        choices = styles.get(building["properties"].get("building"))
+        if (identity in inherited or not choices or not 6 <= building["height_m"] <= 30
+                or building["properties"].get("amenity") == "parking"
+                or building["properties"].get("parking") not in (None, "no")):
+            continue
+        nearby = [key for key, line in road_lines.items() if line.distance(polygons[identity]) < 24]
+        obstructions = STRtree([other for key, other in polygons.items() if key != identity]+water)
+        ring = np.asarray(building["footprint"])[:, [0, 2]]
+        style_index = int.from_bytes(hashlib.sha256(identity.encode()).digest()[:4])
+        qualified = []
+        for key in sorted(nearby):
+            for edge in street_edges(building, [roads[key]], None):
+                a, b = ring[edge], ring[(edge+1) % len(ring)]
+                length = np.linalg.norm(b-a)
+                if not 8 <= length <= 58:
+                    continue
+                midpoint = Point((a+b)*.5)
+                axis = road_lines[key]
+                nearest = axis.interpolate(axis.project(midpoint))
+                sightline = LineString([midpoint, nearest])
+                if sightline.length <= .2 or len(obstructions.query(
+                        substring(sightline, .2, sightline.length).buffer(.1), predicate="intersects")):
+                    continue
+                qualified.append((round(midpoint.distance(nearest), 3), -length, edge, key))
+        seen_edges = set()
+        for _, _, edge, key in sorted(qualified):
+            if edge not in seen_edges:
+                seen_edges.add(edge)
+                yield dict(building_id=identity, edge=edge, road_id=key, style=choices[style_index % len(choices)])
+
+
+def build(city_path, plan_path, output, *, automatic=False):
+    city_path, output = (Path(p).resolve() for p in (city_path, output))
     city = validate(city_path)
     inherited_scenes = set(city["files"])
     if output.exists() or output.is_relative_to(city_path.parent) or city_path.parent.is_relative_to(output):
         raise ValueError("Choose a new separate frontage output.")
-    plan = read_json(plan_path)
+    source_hash = digest(city_path)
+    previous = city.get("frontage")
+    plan = (dict(schema_version=1, source_city_sha256=source_hash, continue_existing=bool(previous),
+                 selection="auto_commercial_blockout_v1", walls=[])
+            if automatic else read_json(plan_path))
     if (plan.get("schema_version") != 1 or plan.get("source_city_sha256") != digest(city_path)
-            or not isinstance(plan.get("walls"), list) or not 1 <= len(plan["walls"]) <= 12):
+            or not isinstance(plan.get("walls"), list) or (not automatic and not 1 <= len(plan["walls"]) <= 12)):
         raise ValueError("Use a bounded frontage plan pinned to the exact source package.")
     if any(not isinstance(row, dict) or type(row.get("edge")) is not int or
            any(not isinstance(row.get(key), str) for key in ("building_id", "road_id", "style"))
            for row in plan["walls"]):
         raise ValueError("Each wall must name a building, edge index, road and style.")
-    previous = city.get("frontage")
     if ("continue_existing" in plan and type(plan["continue_existing"]) is not bool
             or bool(previous) != plan.get("continue_existing", False)):
         raise ValueError("Existing frontage is protected; explicitly opt into an append-only plan.")
@@ -116,17 +166,27 @@ def build(city_path, plan_path, output):
     protected = {entry.get("building_id") for entry in city["visual_overrides"]}
     buildings = {b["id"]: b for b in data["buildings"]}
     roads = {r["id"]: r for r in data["roads"]}
-    paving = [Polygon([p[::2] for p in face]) for face in [*data.get("road_collision_faces", []),
-              *data.get("water", {}).get("triangles", [])]]
-    styles = read_json(ROOT / "config/frontage_styles.json")["styles"]
+    water = [Polygon([p[::2] for p in face]) for face in data.get("water", {}).get("triangles", [])]
+    paving = [Polygon([p[::2] for p in face]) for face in data.get("road_collision_faces", [])]+water
+    catalog = read_json(ROOT / "config/frontage_styles.json")
+    styles = catalog["styles"]
     recipe = read_json(ROOT / "config/regularized_building.json")
     placements, geometry = list(retained), []
     seen = {(row["building_id"], row["edge"]) for row in retained}
     if len(seen) != len(retained):
         raise ValueError("Existing frontage contains duplicate walls; review required.")
     envelopes = [Polygon(row["footprint"]) for row in retained]
-    for row in sorted(plan["walls"], key=lambda wall: (wall["building_id"], wall["edge"])):
+    if automatic and (len(buildings) > 1024 or len(roads) > 2048):
+        raise ValueError("Automatic frontage review requires a bounded package.")
+    rows = (automatic_rows(buildings, roads, retained, catalog["automatic_blockout_styles"], water) if automatic
+            else sorted(plan["walls"], key=lambda wall: (wall["building_id"], wall["edge"])))
+    detailed = set()
+    skipped = []
+    total = 2*sum(row["panels"] for row in retained)
+    for row in rows:
         identity, edge = row["building_id"], row["edge"]
+        if automatic and identity in detailed:
+            continue
         building, road = buildings[identity], roads[row["road_id"]]
         node = re.sub(r"[^A-Za-z0-9_]", "_", identity)+f"_inferred_wall_{edge}"
         if ((identity, edge) in seen or node not in nodes or node in claimed or
@@ -134,22 +194,46 @@ def build(city_path, plan_path, output):
                 or classify(building["properties"])[0] == "roof_only"
                 or road.get("is_bridge") or road.get("is_tunnel")
                 or edge not in street_edges(building, [road], None)):
+            if automatic:
+                skipped.append(dict(**row, reason="Source wall is protected or unsupported."))
+                continue
             raise ValueError("Frontage must identify an unclaimed ground-level mapped road-facing wall: "+identity)
         seen.add((identity, edge))
         style = styles[row["style"]]
         validate_style(style)
         obstructions = STRtree(paving + envelopes +
                                [footprint(other) for key, other in buildings.items() if key != identity])
-        surfaces, record = wall_panels(building, edge, style, recipe, obstructions)
+        try:
+            surfaces, record = wall_panels(building, edge, style, recipe, obstructions)
+            if automatic and (not any(name.startswith("window_") for name, *_ in surfaces)
+                              or not street_camera(building, edge, data["buildings"])):
+                raise ValueError("No visible window panels or clear review camera.")
+        except ValueError as error:
+            if not automatic:
+                raise
+            skipped.append(dict(**row, reason=str(error)))
+            continue
+        if total+2*len(surfaces) > 5000:
+            if not automatic:
+                raise ValueError("Frontage exceeds its explicit 5,000 triangle budget.")
+            skipped.append(dict(**row, reason="Cumulative triangle budget reached."))
+            continue
         geometry.append((surfaces, record, row))
         envelopes.append(Polygon(record["footprint"]))
-    if 2*(sum(row["panels"] for row in retained) + sum(len(surfaces) for surfaces, _, _ in geometry)) > 5000:
-        raise ValueError("Frontage exceeds its explicit 5,000 triangle budget.")
+        total += 2*len(surfaces)
+        detailed.add(identity)
+        if automatic and len(geometry) == 4:
+            break
+    if not geometry:
+        raise ValueError("No supported frontage walls: "+str(skipped))
+    if automatic:
+        plan["walls"] = [row for _, _, row in geometry]
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".frontage-", dir=output.parent) as temp:
         staged = Path(temp)/"city"
         candidate = copy_package(city_path, staged)
-        folder = "blockout_frontage/"+digest(plan_path)[:16]
+        plan_hash = hashlib.sha256((source_hash+"/auto-frontage-v1").encode()).hexdigest() if automatic else digest(plan_path)
+        folder = "blockout_frontage/"+plan_hash[:16]
         (staged/folder).mkdir(parents=True)
         credit = folder+"/ATTRIBUTION.md"
         (staged/credit).write_text("Original inferred frontage panels on retained source walls. "
@@ -166,7 +250,7 @@ def build(city_path, plan_path, output):
         summary = dict(kind="BLOCKOUT_WALL_FRONTAGE", schema_version=1,
                         source_city_sha256=plan["source_city_sha256"], placements=placements,
                         retained_walls=len(retained), added_walls=len(geometry),
-                        collision_changed=False, imagery_used=False)
+                        collision_changed=False, imagery_used=False, skipped=skipped)
         write_json(staged/folder/"report.json", summary)
         write_json(staged/folder/"plan.json", plan)
         for path in (staged/folder).iterdir():
