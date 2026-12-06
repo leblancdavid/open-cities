@@ -43,12 +43,15 @@ func run() -> void:
 			for surface in range(mesh.mesh.get_surface_count()):
 				layer_triangles += mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size() / 3
 	if not world.presentation_data.is_empty():
-		check(not world.material_edits.is_empty(), "procedural surface materials applied")
+		if not world.presentation_data.get("materials", {}).is_empty():
+			check(not world.material_edits.is_empty(), "procedural surface materials applied")
 		check(world.material_edits.all(func(edit: Dictionary) -> bool:
 			return edit.mesh.get_surface_override_material(edit.surface) == edit.styled),
 			"all styled surfaces use cached presentation materials")
-		check(is_equal_approx(world.presentation_sun.light_energy, float(world.presentation_data.lighting.sun_energy)),
-			"package lighting preset applied")
+		var lighting: Dictionary = world.presentation_data.get("lighting", {})
+		check(is_equal_approx(world.presentation_sun.light_energy,
+			float(lighting.get("sun_energy", world.baseline_lighting.sun_energy))),
+			"package lighting applied or baseline preserved")
 		check(world.presentation_sun.directional_shadow_pancake_size >= world.shadow_caster_depth and
 			world.presentation_sun.directional_shadow_max_distance >= world.minimum_shadow_distance and
 			world.presentation_sun.directional_shadow_blend_splits,

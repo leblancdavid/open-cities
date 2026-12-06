@@ -1,7 +1,9 @@
 """Selected-map iteration: offline build, native verification, explicit reviewed promotion."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -67,7 +69,7 @@ def plan(city_path, root=ROOT):
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
           terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
-          river_finish=False):
+          river_finish=False, frontage_plan=None):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -77,6 +79,12 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
+    if frontage_plan:
+        if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
+                publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)):
+            raise ValueError("Run a frontage plan separately from other iteration modes.")
+        from tools.city_blockout_frontage import build as finish_frontage
+        finish_frontage(source, frontage_plan, output)
     if river_finish:
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan)):
@@ -137,7 +145,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         write_json(cfg_path, cfg)
         prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
         state = asset_path(source, prior["choices"]) if prior.get("choices") else None
-        if river_finish:
+        if river_finish or frontage_plan:
             report = dict(review_required=True)
         elif terrain_sidewalks or publish_expansion_sidewalks:
             pass # The scoped adapter has already built the candidate; never run unrelated finishing.
@@ -162,6 +170,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
                      enabled=dict(urban_surfaces=urban, street_props=street_props, river_finish=river_finish,
+                                  frontage=bool(frontage_plan),
                                   terrain_sidewalks=terrain_sidewalks,
                                   publish_expansion_sidewalks=publish_expansion_sidewalks,
                                  extend_street_props=extend_street_props, tree_scale=tree_scale,
@@ -270,7 +279,8 @@ def verification(city_path, godot, output, root=ROOT):
         run_godot("import", ["--headless", "--editor", "--import", "--quit"])
         uri = "res://"+city_path.relative_to(root).as_posix()
         river_finish = run.get("enabled", {}).get("river_finish")
-        if river_finish:
+        frontage = run.get("enabled", {}).get("frontage")
+        if river_finish or frontage:
             drive_path = output / "drive.json"
             run_godot("drive", ["--headless", "--fixed-fps", "60", "--script", "tests/godot_generator_drive.gd",
                                 "--", uri, str(drive_path)])
@@ -314,6 +324,20 @@ def verification(city_path, godot, output, root=ROOT):
         views = [dict(name="overview", position=[center[0], center[1]+extent*.7, center[2]+extent*.6],
                       target=[center[0], center[1], center[2]], fov=65)]
         views += [dict(camera, name=f"street_{i}") for i, camera in enumerate(city.get("design_views", [])[:2])]
+        if frontage:
+            from tools.city_design import street_camera
+            report = read_json(asset_path(city_path, city["frontage"]))
+            buildings = {b["id"]: b for b in data["buildings"]}
+            for row in report["placements"][report["retained_walls"]:]:
+                building = buildings[row["building_id"]]
+                camera = street_camera(building, row["edge"], data["buildings"])
+                if camera:
+                    base = building["footprint"][row["edge"]][1]
+                    camera["position"][1] = base+2.6
+                    camera["target"][1] += base
+                    views.append(dict(camera, name=f"frontage_{len(views):02}"))
+            if len(views) == 1+min(2, len(city.get("design_views", []))):
+                raise ValueError("No clear review camera for the new frontage.")
         if river_finish:
             # Aim at actual water, even when the midpoint of its bounding box is dry.
             from shapely.geometry import Polygon
@@ -362,7 +386,45 @@ def verification(city_path, godot, output, root=ROOT):
     return receipt
 
 
-def promote(city_path, receipt_path, reviewed=False, root=ROOT):
+def publish_at_selected_path(source, city_path, city, receipt, godot, root):
+    """Stage only new assets, import them, then publish the manifest at the original URI."""
+    original = validate(source)
+    layers = original.get("visual_layers", [])
+    if not original["files"].items() <= city["files"].items() or any(
+            original.get(key) != city.get(key) for key in ("map", "scene", "visual_overrides", "presentation")) or (
+            city.get("visual_layers", [])[:len(layers)] != layers):
+        raise ValueError("Stable-path publication only supports additive updates.")
+    for relative in sorted(city["files"].keys() - original["files"].keys()):
+        target = source.parent / relative
+        if not target.resolve().is_relative_to(source.parent):
+            raise ValueError("New asset would escape the selected package: "+relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".asset-", dir=target.parent) as directory:
+            staged_asset = Path(directory) / target.name
+            shutil.copyfile(asset_path(city_path, relative), staged_asset)
+            try:
+                os.link(staged_asset, target)
+            except FileExistsError:
+                if digest(target) != city["files"][relative]:
+                    raise ValueError("Conflicting local asset: "+relative) from None
+    result = subprocess.run([str(Path(godot).resolve()), "--path", str(root), "--headless", "--editor",
+                             "--import", "--quit"], cwd=root, capture_output=True, text=True, timeout=240)
+    if result.returncode or "ERROR:" in result.stdout+result.stderr:
+        raise ValueError("Import at the selected path failed:\n"+(result.stdout+result.stderr)[-5000:])
+    for relative, sha in city["files"].items():
+        if digest(asset_path(source, relative)) != sha:
+            raise ValueError("Installed asset changed during promotion: "+relative)
+    with tempfile.TemporaryDirectory(prefix=".promote-", dir=source.parent) as directory:
+        staged = Path(directory) / "city.json"
+        staged.write_bytes(city_path.read_bytes())
+        if (selected_manifest(root) != source or digest(source) != receipt["source_city_sha256"] or
+                digest(staged) != receipt["candidate_sha256"] or runtime_state(root) != receipt["runtime_sha256"]):
+            raise ValueError("Selection, candidate or runtime changed during promotion.")
+        os.replace(staged, source)
+    validate(source)
+
+
+def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=False, godot=None):
     if not reviewed:
         raise ValueError("Inspect identical-camera baseline/candidate captures, then pass --reviewed.")
     city_path = Path(city_path).resolve()
@@ -409,8 +471,14 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT):
     # Recheck directly before switching. Concurrent generation never chooses a stale candidate.
     if selected_manifest(root) != source or digest(source) != run["source_city_sha256"]:
         raise ValueError("Selection changed during promotion.")
-    select(city_path, root)
-    receipt.update(visual_review="explicitly_reviewed", promoted_selection="res://"+city_path.relative_to(root).as_posix())
+    if keep_selection:
+        if not godot or not run.get("enabled", {}).get("frontage"):
+            raise ValueError("--keep-selection currently requires a frontage iteration and --godot.")
+        publish_at_selected_path(source, city_path, city, receipt, godot, root)
+    else:
+        select(city_path, root)
+    installed = source if keep_selection else city_path
+    receipt.update(visual_review="explicitly_reviewed", promoted_selection="res://"+installed.relative_to(root).as_posix())
     write_json(receipt_path, receipt)
 
 
@@ -425,6 +493,9 @@ def main():
     parser.add_argument("--street-props", action="store_true")
     parser.add_argument("--river-finish", action="store_true",
                         help="Style inherited mapped water only; keep base lighting, sky and geometry.")
+    parser.add_argument("--frontage-plan", type=Path, help="Build a reviewed-plan frontage candidate only.")
+    parser.add_argument("--keep-selection", action="store_true",
+                        help="Promote additive frontage assets at the existing city path; requires --godot.")
     parser.add_argument("--extend-street-props", action="store_true",
                         help="Explicit street-slot continuation; retain all inherited fixture assets/records.")
     parser.add_argument("--terrain-sidewalks", action="store_true",
@@ -455,7 +526,7 @@ def main():
                          terrain_sidewalks=args.terrain_sidewalks,
                          publish_expansion_sidewalks=args.publish_expansion_sidewalks,
                           expansion_parent=args.expansion_parent, sidewalk_plan=args.sidewalk_plan,
-                          river_finish=args.river_finish)
+                          river_finish=args.river_finish, frontage_plan=args.frontage_plan)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:
@@ -465,8 +536,8 @@ def main():
     else:
         if not args.city or not args.receipt:
             parser.error("promote requires --city and --receipt")
-        promote(args.city, args.receipt, args.reviewed)
-        print("Selected reviewed candidate. Reload/restart the game.")
+        promote(args.city, args.receipt, args.reviewed, keep_selection=args.keep_selection, godot=args.godot)
+        print("Published reviewed iteration. Reload/restart the game.")
 
 
 if __name__ == "__main__":

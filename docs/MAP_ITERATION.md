@@ -85,6 +85,24 @@ and a current bound native receipt. See
 [SIDEWALK_PUBLICATION_ITERATION.md](SIDEWALK_PUBLICATION_ITERATION.md).
 This permits one bound metadata report, not general iteration/fixture migration.
 
+### Planned frontage at a stable city path
+
+Use a local, source-pinned [wall plan](CITY_PIPELINE.md#finish-adapters-and-safety).
+The build generates the layer, refreshes material and spatial coverage, and
+records framework changes. Verification runs native driving checks and captures
+the new walls from matching cameras. After reviewing the images, publish the
+addition at the existing selected URI:
+
+```powershell
+python -m tools.city_iterate build --frontage-plan work\walls.json --output cities\_frontage_review
+python -m tools.city_iterate verify --city cities\_frontage_review\city.json --godot $Godot --output work\frontage_review
+python -m tools.city_iterate promote --city cities\_frontage_review\city.json --godot $Godot `
+  --receipt work\frontage_review\verification.json --reviewed --keep-selection
+```
+
+`--keep-selection` imports the added assets before replacing the manifest. The
+scratch candidate is disposable once the selected map has been checked.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:

@@ -244,9 +244,12 @@ a version-1 plan with `source_city_sha256` and `walls` entries naming a
 `style`. It adds shallow, opaque window and trim panels on unobstructed
 road-facing level blockout walls, including elevated walls. Source geometry,
 collision and reviewed facades stay in place. The resulting visual layer uses
-the scenery-material and spatial-coverage reports. These are standalone
-offline work steps; automatic finishing and selected-map iteration integration
-are still review-required.
+the scenery-material and spatial-coverage reports. A new source-pinned plan can
+set `continue_existing: true` to append untouched walls within the cumulative
+triangle budget. Existing wall identities, scene assets and placement records
+are retained. `city_iterate build --frontage-plan` runs the same adapter from
+the selected package. It requires a local wall plan; automatic wall selection
+remains review-required.
 
 `tools.city_mapped_crossings --city ... --plan ... --output ...` can add paint
 to explicitly selected mapped `footway=crossing` ways. Its local plan contains

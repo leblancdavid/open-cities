@@ -7,15 +7,44 @@ import numpy as np
 from shapely.geometry import Polygon, box
 from shapely.strtree import STRtree
 
-from tools.city_blockout_frontage import wall_panels
+from tools.city_blockout_frontage import build as build_blockout, wall_panels
 from tools.city_design import run as design_city
 from tools.city_frontage import frontage_geometry, run, street_edges, validate_style
 from tools.city_package import digest, validate
-from tools.reconstruct import ROOT, read_json
+from tools.reconstruct import ROOT, read_json, write_json
 from tools.regularized_building import build, validate_config, wall_features
 
 
 class BlockoutWallTests(unittest.TestCase):
+    def test_append_keeps_existing_walls_and_rejects_duplicates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            source = ROOT / "examples/demo_city/city.json"
+            east_west = dict(building_id="demo/building/concave", edge=0,
+                             road_id="demo/road/east_west/line/0", style="cream_gallery")
+            north_south = dict(east_west, edge=5, road_id="demo/road/north_south/line/0")
+            west_building = dict(east_west, building_id="demo/building/west")
+            plan = folder / "plan.json"
+            write_json(plan, dict(schema_version=1, source_city_sha256=digest(source), walls=[east_west]))
+            build_blockout(source, plan, folder / "first")
+            source = folder / "first/city.json"
+            before = validate(source)
+            first = read_json(source.parent / before["frontage"])
+            continuation = dict(schema_version=1, source_city_sha256=digest(source), continue_existing=True)
+            write_json(plan, dict(continuation, walls=[east_west]))
+            with self.assertRaisesRegex(ValueError, "unclaimed"):
+                build_blockout(source, plan, folder / "duplicate")
+            for index, walls in enumerate(([west_building, north_south], [north_south, west_building])):
+                write_json(plan, dict(continuation, walls=walls))
+                output = folder / f"continued_{index}"
+                extended = build_blockout(source, plan, output)
+                self.assertEqual(extended["placements"][:1], first["placements"])
+                self.assertEqual(extended["added_walls"], 2)
+                after = validate(output / "city.json")
+                self.assertEqual(after["visual_layers"][:1], before["visual_layers"])
+                self.assertTrue(before["files"].items() <= after["files"].items())
+                self.assertEqual([p["edge"] for p in extended["placements"]], [0, 5, 0])
+
     def test_panels_keep_elevation_and_clear_obstructions(self):
         building = dict(footprint=[[0, 12, 0], [18, 12, 0], [18, 12, 7], [0, 12, 7]],
                         height_m=9, properties={"building:levels": "2"})

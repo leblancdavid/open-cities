@@ -1,9 +1,10 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from tools.city_iterate import framework_state, plan, promote, runtime_state
-from tools.city_package import digest, select
+from tools.city_iterate import framework_state, plan, promote, publish_at_selected_path, runtime_state
+from tools.city_package import digest, select, selected_manifest, validate
 from tools.city_pipeline import copy_package
 from tools.reconstruct import ROOT, read_json, write_json
 
@@ -89,6 +90,31 @@ class IterationTests(unittest.TestCase):
             write_json(path, receipt)
             with self.assertRaisesRegex(ValueError, "double-width tree"):
                 promote(candidate, path, True, root)
+
+    def test_stable_path_publishes_only_after_import_and_can_retry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = copy_package(ROOT / "examples/demo_city/city.json", root / "cities/source")
+            select(source, root)
+            candidate = copy_package(source, root / "cities/review")
+            city = validate(candidate)
+            relative = "iteration/review.json"
+            write_json(candidate.parent / relative, {"test": "additive"})
+            city["files"][relative] = digest(candidate.parent / relative)
+            city["iteration"] = relative
+            write_json(candidate, city)
+            receipt = dict(source_city_sha256=digest(source), candidate_sha256=digest(candidate),
+                           runtime_sha256=runtime_state(root))
+            with patch("tools.city_iterate.subprocess.run") as run:
+                run.return_value.returncode = 1
+                run.return_value.stdout = run.return_value.stderr = ""
+                with self.assertRaisesRegex(ValueError, "Import at the selected path failed"):
+                    publish_at_selected_path(source, candidate, city, receipt, "godot", root)
+                self.assertEqual(digest(source), receipt["source_city_sha256"])
+                run.return_value.returncode = 0
+                publish_at_selected_path(source, candidate, city, receipt, "godot", root)
+            self.assertEqual(selected_manifest(root), source)
+            self.assertEqual(validate(source), city)
 
     def test_fixture_report_requires_native_support_gate_before_promotion(self):
         with tempfile.TemporaryDirectory() as temp:
