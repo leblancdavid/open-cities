@@ -36,6 +36,9 @@ func run() -> void:
 	check(world.original_building_meshes.size() == selected.size(), "only manifest-selected render nodes overridden")
 	check(world.replacements.size() == manifest.visual_overrides.size(), "every package override loaded")
 	check(world.detail_layers.size() == manifest.get("visual_layers", []).size(), "every additive visual layer loaded")
+	if not world.detail_layers.is_empty():
+		check("F6 original / detailed" in world.city_label.text and " / DETAILED" in world.city_label.text,
+			"HUD shows when additive scenery is visible")
 	var layer_triangles := 0
 	for model: Node3D in world.detail_layers:
 		check(model.find_children("*", "CollisionObject3D", true, false).is_empty(), "additive layer imports no collision")
@@ -151,6 +154,8 @@ func run() -> void:
 			for surface in range(mesh.mesh.get_surface_count()):
 				triangle_count += mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX].size() / 3
 	world.set_replacement_enabled(false)
+	if not world.detail_layers.is_empty():
+		check(" / ORIGINAL" in world.city_label.text, "HUD shows when additive scenery is hidden")
 	check(world.replacements.all(func(model: Node3D) -> bool: return not model.visible), "comparison hides replacements")
 	check(world.detail_layers.all(func(model: Node3D) -> bool: return not model.visible), "comparison hides additive furniture")
 	if not world.presentation_data.is_empty():
@@ -174,6 +179,7 @@ func run() -> void:
 		check(not world.finish_enabled and world.replacements.all(func(model: Node3D) -> bool: return model.visible),
 			"F9 compares finish without hiding designed buildings/streets")
 		check(world.detail_layers.all(func(model: Node3D) -> bool: return not model.visible), "F9 hides only additive furniture")
+		check("F9 finish OFF" in world.city_label.text, "HUD shows when finish is off")
 		check(is_equal_approx(world.presentation_sun.light_energy, float(world.baseline_lighting.sun_energy)),
 			"F9 restores previous-pass lighting")
 		check(world.material_edits.all(func(edit: Dictionary) -> bool:
@@ -186,6 +192,7 @@ func run() -> void:
 		Input.action_release("city_finish_compare")
 		check(world.finish_enabled and world.detail_layers.all(func(model: Node3D) -> bool: return model.visible),
 			"F9 restores finish")
+		check("F9 finish ON" in world.city_label.text, "HUD shows when finish is on")
 		check(collision_signature(world) == baseline_collision, "F9 comparison preserves collision")
 	var result := {"kind": "CITY_PACKAGE_INTEGRATION", "city_id": manifest.id,
 		"failures": failures, "passed": failures.is_empty(), "godot": Engine.get_version_info().string,

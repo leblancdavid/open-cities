@@ -236,6 +236,11 @@ glazing on **new** templates and water shading. It preserves already applied
 stages rather than doubling them. Optional adapters that cannot satisfy their
 contracts produce review records and do not publish partial output.
 
+For an existing selected map, `city_iterate build --scenery-batch` sequences the
+supported additive passes and records which stages applied, retained existing
+layers, or need review. It does not run the older broad finishing pipeline or
+replace reviewed content. See [selected-map iteration](MAP_ITERATION.md).
+
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate
 `tools.city_blockout_frontage --city ... --plan ... --output ...` adapter accepts

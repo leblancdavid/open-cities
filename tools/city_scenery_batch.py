@@ -1,0 +1,98 @@
+"""Run supported additive scenery adapters in dependency order."""
+from pathlib import Path
+import tempfile
+
+from tools.city_package import asset_path, validate
+from tools.reconstruct import read_json
+
+
+def build(source, output, lane_profile=None):
+    from tools.city_blockout_frontage import build as frontage
+    from tools.city_bridge_finish import build as bridges
+    from tools.city_lamp_props import build as lamps, sidewalk_faces
+    from tools.city_lane_markings import build as lanes
+    from tools.city_mapped_crossings import build as crossings
+    from tools.city_mapped_paving import build as ground
+    from tools.city_mapped_woodland import build as woodland
+
+    stages = []
+    applied = set()
+    current = source
+    city = validate(source)
+
+    output = Path(output).resolve()
+    source_root = Path(source).resolve().parent
+    if output.exists() or output.is_relative_to(source_root) or source_root.is_relative_to(output):
+        raise ValueError("Choose a new separate scenery batch output.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".scenery-batch-", dir=output.parent) as folder:
+        temporary = Path(folder)
+
+        def run(key, adapter, expected, *, continuation=False, unavailable=None):
+            nonlocal city, current
+            if city.get(key) and not continuation:
+                stages.append(dict(stage=key, status="retained", report=city[key]))
+                return
+            if unavailable:
+                stages.append(dict(stage=key, status="review_required", reason=unavailable))
+                return
+            target = temporary/key
+            try:
+                report = adapter(current, target)
+            except ValueError as error:
+                if not str(error).startswith(expected):
+                    raise
+                stages.append(dict(stage=key, status="review_required", reason=str(error)))
+                return
+            current = target/"city.json"
+            city = validate(current)
+            status = "applied_with_review" if report.get("skipped") else "applied"
+            stages.append(dict(stage=key, status=status, report=city[key]))
+            applied.add(key)
+
+        run("mapped_crossings", lambda src, dst: crossings(src, None, dst),
+            ("No supported planned crossings", "Automatic crossing search requires", "Existing crossing work",
+             "Crossing paint requires", "Crossing evidence requires"), continuation=True)
+        run("lane_markings", lambda src, dst: lanes(src, dst, lane_profile),
+            ("No supported mapped lane dividers", "Lane paint needs", "Existing road visuals"),
+            unavailable=None if lane_profile else "Select a regional lane paint profile explicitly.")
+        run("mapped_paving", ground, ("No supported mapped ground", "Mapped ground finish requires",
+                                     "No inspectable shared bare ground"))
+        run("mapped_grass", lambda src, dst: ground(src, dst, cover="grass"),
+            ("No supported mapped ground", "Mapped ground finish requires", "No inspectable shared bare ground"))
+        run("mapped_woodland", woodland,
+            ("No supported woodland trees", "Choose a map with one to", "Woodland requires",
+             "Inherited woodland or reviewed scenery", "No inspectable shared bare ground"))
+        run("frontage", lambda src, dst: frontage(src, None, dst, automatic=True),
+            ("No supported frontage walls", "Only existing blockout wall frontage can be extended",
+             "Automatic frontage review requires"), continuation=True)
+        run("bridge_finish", bridges, ("No supported existing bridges", "Bridge finish requires",
+                                       "No shared exported bridge rail", "Reviewed bridge rail visuals"))
+        run("lamp_props", lamps, ("No new safe fixture placements",),
+            unavailable=("Street lights need exported sidewalk support; wall fittings need reviewed openings."
+                         if not city.get("lamp_props") and not city.get("visual_overrides")
+                         and not len(sidewalk_faces(current, city)) else None))
+
+        for key, reason in (
+            ("terrain_sidewalks", "Sidewalk creation is a separate evidence and support review."),
+            ("wayfinding", "Sign supports and street associations still require review."),
+            ("street_life", "Storefront décor needs authored or template opening data."),
+            ("furniture_extension", "Benches, bins and planters need reviewed walking space and support."),
+            ("presentation", "River and lighting presentation are handled in separate review passes."),
+        ):
+            entry = city.get(key)
+            if key == "furniture_extension" and not entry and "finish/report.json" in city["files"]:
+                if read_json(asset_path(current, "finish/report.json")).get("instances_data"):
+                    entry = "finish/report.json"
+            stages.append(dict(stage=key, status="retained", report=entry) if entry else
+                          dict(stage=key, status="review_required", reason=reason))
+        if not applied:
+            return stages, applied
+        final = Path(current).parent
+        original = validate(source)
+        if (not original["files"].items() <= city["files"].items()
+                or any(original.get(key) != city.get(key) for key in ("map", "scene", "presentation", "visual_overrides"))
+                or city.get("visual_layers", [])[:len(original.get("visual_layers", []))] != original.get("visual_layers", [])):
+            raise ValueError("Scenery batch would replace inherited content.")
+        final.rename(output)
+    return stages, applied

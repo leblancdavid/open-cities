@@ -87,6 +87,14 @@ This permits one bound metadata report, not general iteration/fixture migration.
 
 ### Planned frontage at a stable city path
 
+`build --scenery-batch` runs the supported additive passes in order: crossings,
+regional lane paint when explicitly requested, mapped ground finishes, woodland,
+commercial frontage, bridge rails and eligible unlit fixtures. It preserves
+prior placements, reports deferred stages, and produces no candidate if nothing
+can be added. Its output uses the same `verify` and reviewed `promote
+--keep-selection --godot` workflow below. Sidewalk creation, signs, storefront
+décor and other unsupported placement still need separate review.
+
 Use a local, source-pinned [wall plan](CITY_PIPELINE.md#finish-adapters-and-safety).
 The build generates the layer, refreshes material and spatial coverage, and
 records framework changes. Verification runs native driving checks and captures

@@ -70,7 +70,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
           tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
           terrain_sidewalks=False, publish_expansion_sidewalks=False, expansion_parent=None, sidewalk_plan=None,
           river_finish=False, frontage_plan=None, mapped_crossings=False, mapped_paving=False, mapped_woodland=False,
-          lane_markings=None, bridge_finish=False, mapped_grass=False, auto_frontage=False):
+          lane_markings=None, bridge_finish=False, mapped_grass=False, auto_frontage=False, scenery_batch=False):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -80,8 +80,17 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
-    planned_scenery = (frontage_plan, auto_frontage, mapped_crossings, mapped_paving, mapped_woodland, lane_markings, bridge_finish,
-                       mapped_grass)
+    planned_scenery = (frontage_plan, auto_frontage, mapped_crossings, mapped_paving, mapped_woodland,
+                       lane_markings if not scenery_batch else None, bridge_finish, mapped_grass)
+    batch_stages, applied = [], set()
+    if scenery_batch:
+        if any((*planned_scenery, urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
+                publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)):
+            raise ValueError("Run the scenery batch separately; only its optional lane profile can be combined with it.")
+        from tools.city_scenery_batch import build as finish_scenery
+        batch_stages, applied = finish_scenery(source, output, lane_markings)
+        if not applied:
+            return dict(candidate_created=False, scenery_stages=batch_stages, build_review_required=True)
     if any(planned_scenery):
         if any((urban, street_props, extend_street_props, tree_migration, terrain_sidewalks,
                 publish_expansion_sidewalks, expansion_parent, sidewalk_plan, river_finish)) or (
@@ -165,7 +174,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         write_json(cfg_path, cfg)
         prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
         state = asset_path(source, prior["choices"]) if prior.get("choices") else None
-        if river_finish or any(planned_scenery):
+        if river_finish or any(planned_scenery) or scenery_batch:
             report = dict(review_required=True)
         elif terrain_sidewalks or publish_expansion_sidewalks:
             pass # The scoped adapter has already built the candidate; never run unrelated finishing.
@@ -189,6 +198,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     folder = "iteration/"+source_hash[:16]
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
+                     candidate_created=True,
                      enabled=dict(urban_surfaces=urban, street_props=street_props, river_finish=river_finish,
                                   frontage=bool(frontage_plan or auto_frontage), auto_frontage=auto_frontage,
                                   mapped_crossings=mapped_crossings,
@@ -201,7 +211,13 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
                                    tree_anatomy=tree_anatomy, street_height=street_height),
                   build_review_required=report["review_required"],
                   selection_changed_during_build=selected_manifest(root) != source or digest(source) != source_hash,
-                   verification="pending", visual_review="pending")
+                    verification="pending", visual_review="pending")
+    if scenery_batch:
+        recipe["scenery_stages"] = batch_stages
+        recipe["enabled"].update(scenery_batch=True, auto_frontage="frontage" in applied,
+                                 **{key: key in applied for key in ("frontage", "mapped_crossings", "mapped_paving",
+                                                                     "mapped_woodland", "bridge_finish", "mapped_grass")})
+        recipe["enabled"]["lane_markings"] = lane_markings if "lane_markings" in applied else None
     if publish_expansion_sidewalks:
         recipe.update(expansion_parent_selection="res://"+expansion_parent.relative_to(root.resolve()).as_posix(),
                       expansion_parent_sha256=digest(expansion_parent), sidewalk_plan_sha256=digest(sidewalk_plan))
@@ -309,8 +325,9 @@ def verification(city_path, godot, output, root=ROOT):
         lane_markings = run.get("enabled", {}).get("lane_markings")
         bridge_finish = run.get("enabled", {}).get("bridge_finish")
         mapped_grass = run.get("enabled", {}).get("mapped_grass")
+        scenery_batch = run.get("enabled", {}).get("scenery_batch")
         if any((river_finish, frontage, mapped_crossings, mapped_paving, mapped_woodland, lane_markings, bridge_finish,
-                mapped_grass)):
+                mapped_grass, scenery_batch)):
             drive_path = output / "drive.json"
             run_godot("drive", ["--headless", "--fixed-fps", "60", "--script", "tests/godot_generator_drive.gd",
                                 "--", uri, str(drive_path)])
@@ -399,10 +416,11 @@ def verification(city_path, godot, output, root=ROOT):
                 dx, dz = 11*edges[index_short]/lengths[index_short]
                 views.append(dict(name=f"crossing_{index:02}", target=target,
                                   position=[target[0]+dx, target[1]+8, target[2]+dz], fov=65))
-        if mapped_paving or mapped_grass:
+        for enabled, field, view_name in ((mapped_paving, "mapped_paving", "paving"),
+                                          (mapped_grass, "mapped_grass", "grass")):
+            if not enabled:
+                continue
             from math import atan, degrees
-            field = "mapped_grass" if mapped_grass else "mapped_paving"
-            view_name = "grass" if mapped_grass else "paving"
             report = read_json(asset_path(city_path, city[field]))
             roof = max((max(p[1] for p in b["footprint"])+b["height_m"] for b in data["buildings"]),
                        default=center[1])
@@ -445,7 +463,9 @@ def verification(city_path, godot, output, root=ROOT):
                 position = aim+side*span*.75+axis*.28+np.array([0, max(8, span*.25), 0])
                 views.append(dict(name=f"bridge_{index:02}", target=aim.tolist(),
                                   position=position.tolist(), fov=61))
-        if run.get("enabled", {}).get("extend_street_props"):
+        if run.get("enabled", {}).get("extend_street_props") or any(
+                row["stage"] == "lamp_props" and row["status"].startswith("applied")
+                for row in run.get("scenery_stages", [])):
             fixtures = read_json(asset_path(city_path, city["lamp_props"]))
             added = fixtures["placements"][fixtures["retained_instances"]:]
             for index, item in enumerate(added[:2]):
@@ -592,7 +612,7 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if keep_selection:
         if not godot or not any(run.get("enabled", {}).get(key)
                                 for key in ("frontage", "mapped_crossings", "mapped_paving", "mapped_woodland",
-                                            "lane_markings", "bridge_finish", "mapped_grass")):
+                                            "lane_markings", "bridge_finish", "mapped_grass", "scenery_batch")):
             raise ValueError("--keep-selection requires a supported additive iteration and --godot.")
         publish_at_selected_path(source, city_path, city, receipt, godot, root)
     else:
@@ -615,6 +635,7 @@ def main():
                         help="Style inherited mapped water only; keep base lighting, sky and geometry.")
     parser.add_argument("--frontage-plan", type=Path, help="Build a reviewed-plan frontage candidate only.")
     parser.add_argument("--auto-frontage", action="store_true", help="Find a bounded batch of commercial facade candidates.")
+    parser.add_argument("--scenery-batch", action="store_true", help="Run supported additive scenery passes in order.")
     parser.add_argument("--mapped-crossings", action="store_true", help="Find and paint supported mapped crossings.")
     parser.add_argument("--mapped-paving", action="store_true", help="Finish mapped parking with explicit surface material.")
     parser.add_argument("--mapped-woodland", action="store_true", help="Place inferred trees within mapped woodland.")
@@ -657,8 +678,14 @@ def main():
                            mapped_crossings=args.mapped_crossings, mapped_paving=args.mapped_paving,
                            mapped_woodland=args.mapped_woodland, lane_markings=args.lane_markings,
                            bridge_finish=args.bridge_finish, mapped_grass=args.mapped_grass,
-                           auto_frontage=args.auto_frontage)
-        print("Candidate built; review required:", result["build_review_required"])
+                           auto_frontage=args.auto_frontage, scenery_batch=args.scenery_batch)
+        for stage in result.get("scenery_stages", []):
+            reason = stage.get("reason", "").split(": [", 1)[0]
+            print(f"{stage['stage']}: {stage['status']}" + (f" — {reason}" if reason else ""))
+        if result["candidate_created"]:
+            print("Candidate built; review required:", result["build_review_required"])
+        else:
+            print("No candidate needed: no new supported scenery was found.")
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:
             parser.error("verify requires --city, --godot and --output")

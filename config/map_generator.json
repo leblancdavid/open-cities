@@ -1,6 +1,15 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "selected_map_scenery_batch_v1": {
+      "owner": "tools/city_scenery_batch.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Sequences supported additive scenery and fixtures from the selected package with a per-stage review record.",
+        "Uses existing evidence and placement bounds; sidewalks, wayfinding and storefront décor still require separate review."
+      ]
+    },
     "mapped_grass_finish_v1": {
       "owner": "tools/city_mapped_paving.py",
       "status": "available_with_review_limits",

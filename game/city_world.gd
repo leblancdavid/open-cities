@@ -146,11 +146,13 @@ func set_replacement_enabled(enabled: bool) -> void:
 	set_presentation_enabled(enabled and finish_enabled)
 	if city_label:
 		city_label.text = str(city_manifest.name)
-		if not replacements.is_empty():
+		if not replacements.is_empty() or not detail_layers.is_empty():
 			city_label.text += " / " + ("DETAILED" if enabled else "ORIGINAL")
-			city_label.text += "\nF6 original / detailed  ·  F7 street view  ·  N next view"
-			if not presentation_data.is_empty():
-				city_label.text += "  ·  F9 finish " + ("ON" if finish_enabled else "OFF")
+			city_label.text += "\nF6 original / detailed"
+		if not inspection_cameras.is_empty():
+			city_label.text += "\nF7 street view  ·  N next view"
+		if not presentation_data.is_empty():
+			city_label.text += "\nF9 finish " + ("ON" if enabled and finish_enabled else "OFF")
 		city_label.text += "\n" + str(city_manifest.get("credits", ""))
 		city_label.text += "\nCredits / rights: " + CityPackage.asset_path(city_manifest_path, city_manifest.attribution)
 
