@@ -60,6 +60,13 @@ street props, urban surfaces or tree migration. Both `fixture_support` and
 native `fixture_preservation` evidence are required before promotion.
 See [LAMP_PROPS.md](LAMP_PROPS.md#explicit-street-slot-continuation) for limits;
 legacy fixture and general street-replacement expansion migration remain blocked.
+
+`--terrain-sidewalks` is another separate scoped mode: mapped sides and mapped
+widths on actual exported unconstrained DEM ground, preserving all original
+content without running unrelated finishing. It cannot be combined with urban,
+fixture or tree modes. Native `terrain_sidewalks` support evidence and
+`sidewalk_preservation` are required before promotion. It does not invent
+sidewalks, ramps, crossings or access. See [TERRAIN_SIDEWALKS.md](TERRAIN_SIDEWALKS.md).
 Other prop families, changed fixture recipes, new source associations and
 unsupported terrain adapters remain follow-up work. Not every missing cell can
 be automatically filled.

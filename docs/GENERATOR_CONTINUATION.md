@@ -46,6 +46,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
 | Exported prop support | Shared whole-base clipped-triangle coverage/grade/relief/height checks, local support fingerprints and native imported-base gate; consumed by explicit street-fixture placement | Requires real exported paving; no automatic sidewalk creation, DEM substitution or complete persistent prop migration |
 | Street-fixture continuation | Explicit qualified-state street slots, frozen inherited rows/assets/supports and cumulative budgets; existing iteration loop plus native additive preservation | New street slots only; no legacy migration, new wall attachments, general street-replacement expansion or other prop-family state |
+| Mapped terrain sidewalks | Opt-in pipeline/iteration adapter with mapped side/width evidence, full-width straight tiles, actual exported DEM support, exclusions, coverage and native vertex checks | Visual-only; no inferred widths, access, ramps, crossings, constrained terrain or automatic continuation/expansion migration |
 
 Related shared work is also committed: selected-map iteration
 (`tools.city_iterate`), explicit additive lamp fixtures, opt-in urban mineral
@@ -93,6 +94,9 @@ completed all 699 Python tests: 672 passed, 27 skips. Fixture continuation
 `4053ca1` is now also integrated on `main`, with 91 passing focused tests,
 one Windows symlink-privilege skip and separate synthetic/iteration/native
 preservation evidence. The 699-test result does not cover that later change.
+The later integrated `816eba7` suite completed all 711 tests: 684 passed,
+27 optional/private/platform skips. Terrain sidewalks are a subsequent isolated
+slice and must not be included in that earlier full-suite claim.
 
 ### Recommended next slices
 

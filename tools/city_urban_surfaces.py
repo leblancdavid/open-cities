@@ -62,6 +62,9 @@ def reservations(city_path, city, data):
     shapes.extend(Polygon(np.asarray(b["footprint"])[:, [0, 2]]).buffer(.08) for b in data["buildings"])
     shapes.extend(LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(
         r["width_m"]/2+(5 if r.get("is_bridge") else .3)) for r in data["roads"])
+    # Imported junction flares can extend beyond nominal centerline widths.
+    shapes.extend(Polygon(np.asarray(face)[:, [0, 2]]).buffer(.3)
+                  for face in data.get("road_collision_faces", []))
     shapes.extend(Polygon(np.asarray(t)[:, [0, 2]]).buffer(2) for t in data.get("water", {}).get("triangles", []))
     shapes.extend(Polygon(f[:, [0, 2]]).buffer(.04) for f in sidewalk_faces(city_path, city))
     # Protect ALL mapped/reviewed scenery, including approved green parcels and parking.
@@ -76,7 +79,9 @@ def reservations(city_path, city, data):
         current = read_json(asset_path(city_path, city["natural_planting"]))
         shapes.extend(Polygon(r["footprint"]).buffer(.2) for key in ("trees", "clusters")
                       for r in current.get(key, []) if r.get("footprint"))
-    relative = "sources/source_layout.geojson"
+    relative = city.get("generation_sources", {}).get("layout", "sources/source_layout.geojson")
+    if city.get("generation_sources") and relative not in city["files"]:
+        raise ValueError("Active source layout must be hashed before reserving mapped greenery.")
     if relative in city["files"]:
         origin = city.get("georeference", {}).get("origin_lon_lat")
         if not origin:

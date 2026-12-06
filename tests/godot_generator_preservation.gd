@@ -100,7 +100,7 @@ func inspect_world(world: Node3D) -> Dictionary:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() not in [3, 4] or (args.size() == 4 and args[3] != "additive_fixtures"):
+	if args.size() not in [3, 4] or (args.size() == 4 and args[3] not in ["additive_fixtures", "additive_surfaces"]):
 		quit(1)
 		return
 	var snapshots: Array = []

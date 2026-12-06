@@ -13,13 +13,15 @@ from tools.reconstruct import ROOT, read_json
 
 SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
-           "godot_fixture_support_smoke.gd")
+           "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/terrain_elevation.py", "tools/map_generator.py", "tools/city_package.py",
                   "tools/map_reviewed_preservation.py", "tools/city_elevation.py",
                   "tools/map_finish_preservation.py", "tools/city_pipeline.py", "tools/surface_policy.py",
                   "tools/city_finish.py", "tools/city_lamp_props.py", "tools/placement_surfaces.py",
                   "tools/fixture_continuation.py",
+                  "tools/city_terrain_sidewalks.py", "tools/city_design.py", "tools/city_urban_surfaces.py",
+                  "config/terrain_sidewalks.json",
                   "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json")
 
@@ -244,6 +246,11 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if len(reports) != 1 or reports[0].get("passed") is not True:
             raise ValueError("Missing or failed native integration report.")
         receipt["integration"] = reports[0]
+        if city.get("terrain_sidewalks"):
+            from tools.city_terrain_sidewalks import check_native
+            receipt["terrain_sidewalks"] = check_native(run("terrain_sidewalks", [
+                "--headless", "--fixed-fps", "60", "--script",
+                "res://tests/godot_terrain_sidewalks_smoke.gd", "--", uri]), candidate, city)
         if city.get("lamp_props"):
             from tools.city_lamp_props import check_native_support
             receipt["fixture_support"] = check_native_support(run("fixture_support", [
@@ -324,6 +331,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         {"baseline", "seam_drive"} if parent else set())
     if city.get("lamp_props"):
         required.add("fixture_support")
+    if city.get("terrain_sidewalks"):
+        required.add("terrain_sidewalks")
     if parent:
         old = validate(parent)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):

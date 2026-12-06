@@ -64,6 +64,9 @@ def sidewalk_faces(city_path, city):
         name == "mapped_roads" or name.startswith("road_") for name in entry.get("original_visual_names", []))]
     entries += [entry for entry in city.get("visual_layers", []) if
                 entry.get("kind") == "authored_sidewalk_support" and entry.get("reviewed") is True]
+    if city.get("terrain_sidewalks"):
+        from tools.city_terrain_sidewalks import support_entries
+        entries += support_entries(city_path, city)
     for entry in entries:
         gltf, buffers = load_scene(asset_path(city_path, entry["scene"]))
         offsets = node_offsets(gltf)

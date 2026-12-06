@@ -19,6 +19,26 @@ from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.regularized_building import build, export
 from tools.river_layout import network, polygons, triangles, upward
 
+STREET_PALETTE = dict(asphalt=[0.24, 0.26, 0.27], sidewalk=[0.67, 0.65, 0.59],
+                      curb=[0.79, 0.78, 0.71], white=[0.87, 0.86, 0.76], yellow=[0.91, 0.69, 0.28])
+
+
+def supported_paving_faces(surface, area, offset_m, material="sidewalk", color=None):
+    """Shared paving visual on clipped exported planes; no new support/collision."""
+    if material not in STREET_PALETTE or not math.isfinite(offset_m) or not .01 <= offset_m <= .025:
+        raise ValueError("Unsupported terrain paving finish or rendering offset.")
+    color = np.asarray(STREET_PALETTE[material] if color is None else color, dtype=float)
+    if color.shape != (3,) or not np.isfinite(color).all() or (color < 0).any() or (color > 1).any():
+        raise ValueError("Invalid terrain paving palette.")
+    parts = []
+    for index in sorted(surface.tree.query(area, predicate="intersects")):
+        clipped = surface.polygons[index].intersection(area)
+        sx, sz, y0 = surface.planes[index]
+        for triangle in triangles(clipped):
+            face = upward([[x, float(sx*x+sz*z+y0)+offset_m, z] for x, z in triangle])
+            parts.append((material+"_"+str(len(parts)), face, color.tolist(), True))
+    return parts
+
 
 def footprint(building):
     return Polygon(np.asarray(building["footprint"])[:, [0, 2]])
@@ -118,8 +138,7 @@ def street_camera(building, front, buildings):
 def street_design(map_data, road_ids, settings=None):
     """Visual streets: exact existing road faces plus clipped flat-ground details."""
     cfg = dict(sidewalk_width_m=2.0, frontage_paving_m=0.0, curb_height_m=0.12, marking_width_m=0.10,
-               asphalt=[0.24, 0.26, 0.27], sidewalk=[0.67, 0.65, 0.59],
-               curb=[0.79, 0.78, 0.71], white=[0.87, 0.86, 0.76], yellow=[0.91, 0.69, 0.28])
+               **{name: list(color) for name, color in STREET_PALETTE.items()})
     cfg.update(settings or {})
     for name, low, high in (("sidewalk_width_m", 0.8, 3), ("frontage_paving_m", 0, 4), ("curb_height_m", 0.04, 0.16),
                             ("marking_width_m", 0.06, 0.18)):

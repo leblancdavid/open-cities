@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "version": 1,
+  "tile_length_m": 16,
+  "end_clearance_m": 10,
+  "road_gap_m": 0.35,
+  "surface_offset_m": 0.015,
+  "sidewalk_color": [0.36, 0.36, 0.34],
+  "minimum_width_m": 1.8,
+  "maximum_width_m": 5,
+  "straight_tolerance_m": 0.05,
+  "maximum_road_records": 512,
+  "maximum_points_per_road": 128,
+  "maximum_source_length_m": 1000,
+  "maximum_candidates": 512,
+  "maximum_tiles": 128,
+  "triangle_budget": 20000,
+  "support": {
+    "maximum_slope": 0.08,
+    "maximum_relief_m": 2,
+    "maximum_overlap_delta_m": 0.01,
+    "maximum_intersecting_triangles": 128
+  },
+  "policy": "Mapped sidewalk presence and width only; alignment, concrete finish and thin rendering offset are inferred. Visual-only disconnected strips, not surveyed geometry, crossings, ramps, legal access or engineered sidewalks."
+}

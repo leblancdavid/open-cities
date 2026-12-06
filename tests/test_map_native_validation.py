@@ -57,6 +57,11 @@ class NativeValidationTests(unittest.TestCase):
                         for item in read_json(asset_path(self.candidate, city["lamp_props"]))["placements"])
             stdout.write('FIXTURE_SUPPORT: '+json.dumps(dict(
                 kind="EXPORTED_FIXTURE_SUPPORT", passed=True, qualified_street_bases=count, failures=[]))+'\n')
+        elif "res://tests/godot_terrain_sidewalks_smoke.gd" in command:
+            from tools.city_terrain_sidewalks import support_entries
+            count = len(support_entries(self.candidate, read_json(self.candidate)))
+            stdout.write("TERRAIN_SIDEWALKS: "+json.dumps(dict(
+                kind="NATIVE_TERRAIN_SIDEWALKS", passed=True, tiles=count, vertices=count*3, failures=[]))+"\n")
         elif "res://tests/godot_city_elevation_capture.gd" in command:
             output = Path(command[-1])
             output.mkdir()

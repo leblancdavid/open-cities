@@ -43,9 +43,13 @@ def profile(path=ROOT / "config/city_pipeline.json"):
     if p.get("backdrop") not in ("none", "basin"):
         raise ValueError("Choose an explicit backdrop policy.")
     known = set(read_json(ROOT / "config/city_pipeline.json")["stages"])
-    if not isinstance(p.get("stages"), dict) or set(p["stages"]) != known or any(
+    optional = {"terrain_sidewalks"}
+    if not isinstance(p.get("stages"), dict) or set(p["stages"])-known or not known-optional <= set(p["stages"]) or any(
             type(v) is not bool for v in p["stages"].values()):
         raise ValueError("Pipeline stages must explicitly enable/disable the known adapters.")
+    # Older frozen recipes cannot accidentally enable a newly introduced opt-in stage.
+    for name in optional:
+        p["stages"].setdefault(name, False)
     return p
 
 
@@ -405,6 +409,11 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
         if cfg["stages"]["urban_surfaces"]:
             from tools.city_urban_surfaces import build as urban_surfaces
             stage("urban_surfaces", urban_surfaces)
+        if cfg["stages"]["terrain_sidewalks"] and not validate(current).get("terrain_sidewalks"):
+            from tools.city_terrain_sidewalks import build as terrain_sidewalks
+            if stage("terrain_sidewalks", terrain_sidewalks):
+                stages[-1].update(status="review_required",
+                    reason="Mapped-width visual sidewalk tiles only; inspect skipped evidence, gaps and native support before review.")
         if cfg["stages"]["water"] and data.get("water") and validate(current).get("presentation"):
             presentation = read_json(asset_path(current, validate(current)["presentation"]))
             if not presentation.get("landscape"):
@@ -492,7 +501,8 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
                 stages.append(dict(stage="ground_finish", status="review_required", reason=str(error)))
         represented = {s["stage"] for s in stages}
         fields = dict(finish="presentation", vegetation="vegetation", mapped_scenery="scenery",
-                       occupancy="occupancy", street_life="street_life", bicycle_racks="furniture_extension")
+                       occupancy="occupancy", street_life="street_life", bicycle_racks="furniture_extension",
+                       terrain_sidewalks="terrain_sidewalks")
         for name, enabled in cfg["stages"].items():
             if name in represented:
                 continue

@@ -72,6 +72,7 @@ def inventory(city_path, city, data):
     collect(city.get("furniture_extension"), [("instances_data", "furniture")])
     collect(city.get("lamp_props"), [("placements", "fixture")])
     collect(city.get("urban_surfaces"), [("placements", "urban_surface")])
+    collect(city.get("terrain_sidewalks"), [("placements", "sidewalk")])
     collect(city.get("street_life"), [("displays", "display"), ("details", "street_detail")])
     collect(city.get("occupancy"), [("vehicles", "parked_vehicle")])
     if city.get("natural_planting"):

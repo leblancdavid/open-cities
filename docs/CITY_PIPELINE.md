@@ -66,6 +66,12 @@ Configuration:
 * `config/urban_surfaces.json`: optional urban-context mineral aprons around
   large buildings, supported on ground triangles with greenery/prop exclusions.
   The `urban_surfaces` stage is disabled by default; opt in explicitly.
+* `config/terrain_sidewalks.json`: opt-in mapped-side/mapped-width sidewalk
+  overlays on exported at-grade DEM ground. `terrain_sidewalks` defaults to
+  false, including in older profiles missing that optional key. This bounded
+  adapter is separate from the still-deferred flat-ground `streets` stage;
+  gaps, unknown evidence and visual review remain explicit.
+  See [TERRAIN_SIDEWALKS.md](TERRAIN_SIDEWALKS.md).
 * `config/surface_material_policy.json`: inferred template finishes; the default
   `surface_materials` stage textures new shared templates only. A profile-local
   `surface_material_policy` object can select a different art direction.

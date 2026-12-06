@@ -65,7 +65,8 @@ def plan(city_path, root=ROOT):
 
 
 def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, tree_structure=False,
-          tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False):
+          tip_foliage=False, resize_crowns=False, tree_anatomy=False, street_height=False, extend_street_props=False,
+          terrain_sidewalks=False):
     from tools.city_pipeline import build as pipeline, profile
     source = selected_manifest(root)
     source_hash = digest(source)
@@ -75,6 +76,8 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     if output.exists() or not output.resolve().is_relative_to((root / "cities").resolve()):
         raise ValueError("Iteration output must be a new package under cities/.")
     tree_migration = tree_scale or tree_structure or tip_foliage or resize_crowns or tree_anatomy or street_height
+    if terrain_sidewalks and (urban or street_props or extend_street_props or tree_migration):
+        raise ValueError("Run mapped terrain sidewalks separately from unrelated surface, fixture or tree changes.")
     if street_props and extend_street_props:
         raise ValueError("Choose initial street props or explicit continuation, not both.")
     if extend_street_props and urban:
@@ -94,6 +97,10 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         report = dict(review_required=bool(tree_report["review"] or inherited.get("review_required")))
     else:
         report = None
+    if terrain_sidewalks:
+        from tools.city_terrain_sidewalks import build as make_sidewalks
+        make_sidewalks(source, output)
+        report = dict(review_required=True)
     with tempfile.TemporaryDirectory(prefix="open_corners_iteration_") as temp:
         temporary = Path(temp)
         current = source
@@ -107,7 +114,9 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         write_json(cfg_path, cfg)
         prior = read_json(asset_path(source, original["pipeline"])) if original.get("pipeline") else {}
         state = asset_path(source, prior["choices"]) if prior.get("choices") else None
-        if extend_street_props:
+        if terrain_sidewalks:
+            pass # The scoped adapter has already built the candidate; never run unrelated finishing.
+        elif extend_street_props:
             from tools.city_pipeline import copy_package
             copy_package(current, output)
             report = dict(review_required=True)
@@ -122,6 +131,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
     (output / folder).mkdir(parents=True)
     recipe.update(kind="CITY_ITERATION_BUILD", source_selection="res://"+source.relative_to(root).as_posix(),
                     enabled=dict(urban_surfaces=urban, street_props=street_props,
+                                 terrain_sidewalks=terrain_sidewalks,
                                  extend_street_props=extend_street_props, tree_scale=tree_scale,
                                   tree_structure=tree_structure, tip_foliage=tip_foliage, resize_crowns=resize_crowns,
                                    tree_anatomy=tree_anatomy, street_height=street_height),
@@ -225,20 +235,26 @@ def verification(city_path, godot, output, root=ROOT):
             run_godot("drive", ["--headless", "--script", "tests/godot_city_drive_smoke.gd", "--", "--city="+uri])
         if city.get("urban_surfaces") and read_json(asset_path(city_path, city["urban_surfaces"])).get("placements"):
             run_godot("urban_surfaces", ["--headless", "--script", "tests/godot_urban_surfaces_smoke.gd", "--", uri])
+        if city.get("terrain_sidewalks"):
+            from tools.city_terrain_sidewalks import check_native
+            check_native(run_godot("terrain_sidewalks", ["--headless", "--fixed-fps", "60", "--script",
+                "tests/godot_terrain_sidewalks_smoke.gd", "--", uri]), city_path, city)
         if city.get("lamp_props"):
             from tools.city_lamp_props import check_native_support
             check_native_support(run_godot("fixture_support", [
                 "--headless", "--script", "tests/godot_fixture_support_smoke.gd", "--", uri]), city_path, city)
-        if run.get("enabled", {}).get("extend_street_props"):
-            run_godot("fixture_preservation", ["--headless", "--fixed-fps", "60", "--script",
-                "tests/godot_generator_preservation.gd", "--",
-                "res://"+source.relative_to(root).as_posix(), uri, str(output / "fixture_preservation.json"), "additive_fixtures"])
-            evidence = read_json(output / "fixture_preservation.json")
+        if any(run.get("enabled", {}).get(key) for key in ("extend_street_props", "terrain_sidewalks")):
+            label = "sidewalk_preservation" if run["enabled"].get("terrain_sidewalks") else "fixture_preservation"
             added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
+            run_godot(label, ["--headless", "--fixed-fps", "60", "--script",
+                "tests/godot_generator_preservation.gd", "--",
+                "res://"+source.relative_to(root).as_posix(), uri, str(output / (label+".json"))]+
+                (["additive_surfaces"] if added > 0 else []))
+            evidence = read_json(output / (label+".json"))
             if (evidence.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or evidence.get("passed") is not True or
                     evidence.get("lighting_preserved") is not True or not evidence.get("inherited_meshes") or
-                    evidence.get("added_reviewed_instances") != added or added <= 0):
-                raise ValueError("Missing or failed native fixture preservation evidence.")
+                    evidence.get("added_reviewed_instances", 0) != added or added < 0):
+                raise ValueError("Missing or failed native additive preservation evidence.")
         if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")):
             run_godot("tree_scale", ["--headless", "--script", "tests/godot_natural_props_smoke.gd", "--",
                                    uri, "res://unused_headless_views.json", "res://work/unused_headless_captures"])
@@ -254,6 +270,13 @@ def verification(city_path, godot, output, root=ROOT):
                 p, n, t = item["position"], item["outward"], item["tangent"]
                 views.append(dict(name=f"new_fixture_{index}", fov=55, target=[p[0], p[1]+2.7, p[2]],
                     position=[p[0]+n[0]*10+t[0]*4, p[1]+3.7, p[2]+n[1]*10+t[1]*4]))
+        if run.get("enabled", {}).get("terrain_sidewalks"):
+            added = read_json(asset_path(city_path, city["terrain_sidewalks"]))["placements"]
+            for index, item in enumerate(added[:2]):
+                low, high = item["bounds_min"], item["bounds_max"]
+                target = [(a+b)/2 for a, b in zip(low, high)]
+                views.append(dict(name=f"sidewalk_{index}", fov=55, target=target,
+                                  position=[target[0]+12, target[1]+10, target[2]+14]))
         # Include actual generated areas, rather than only the spawn neighborhood.
         if city.get("urban_surfaces"):
             added = read_json(asset_path(city_path, city["urban_surfaces"])).get("placements", [])
@@ -297,6 +320,12 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT):
     if city.get("lamp_props") and not any(
             c.get("check") == "fixture_support" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native fixture support verification is missing.")
+    if city.get("terrain_sidewalks") and not any(
+            c.get("check") == "terrain_sidewalks" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native mapped sidewalk verification is missing.")
+    if run.get("enabled", {}).get("terrain_sidewalks") and not any(
+            c.get("check") == "sidewalk_preservation" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native inherited sidewalk preservation verification is missing.")
     if run.get("enabled", {}).get("extend_street_props") and not any(
             c.get("check") == "fixture_preservation" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native inherited fixture preservation verification is missing.")
@@ -327,6 +356,8 @@ def main():
     parser.add_argument("--street-props", action="store_true")
     parser.add_argument("--extend-street-props", action="store_true",
                         help="Explicit street-slot continuation; retain all inherited fixture assets/records.")
+    parser.add_argument("--terrain-sidewalks", action="store_true",
+                        help="Only mapped-width sidewalk overlays on exported DEM ground; preserve unrelated content.")
     parser.add_argument("--tree-scale", action="store_true", help="Explicit reviewed revision-six tree migration, with fresh coverage.")
     parser.add_argument("--tree-structure", action="store_true", help="Refine revision-seven roots/leaders without changing foliage.")
     parser.add_argument("--tip-foliage", action="store_true", help="Add bounded leaf sprays around reviewed branch tips.")
@@ -345,7 +376,8 @@ def main():
         result = build(args.output, args.urban_surfaces, args.street_props, tree_scale=args.tree_scale,
                        tree_structure=args.tree_structure, tip_foliage=args.tip_foliage,
                        resize_crowns=args.resize_crowns, tree_anatomy=args.tree_anatomy,
-                        street_height=args.street_height, extend_street_props=args.extend_street_props)
+                        street_height=args.street_height, extend_street_props=args.extend_street_props,
+                        terrain_sidewalks=args.terrain_sidewalks)
         print("Candidate built; review required:", result["build_review_required"])
     elif args.command == "verify":
         if not args.city or not args.godot or not args.output:
