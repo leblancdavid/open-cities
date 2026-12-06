@@ -103,6 +103,9 @@ receipt is under `work/bend_join_native_v1/`; no package was selected.
 The focused Python regression ran 56 tests across map layout, terrain
 elevation, expansion assembly and scenery materials: 55 passed, one optional
 private snapshot was skipped. See `work/bend_join_regression_v1/summary.json`.
+The full four-worker regression on `53018d5`, including curved-seam verification,
+ran 764 tests in 1130.5 s: 737 passed, 27 skipped, and zero failures. See
+`work/bend_join_full_release_v1/summary.json`.
 
 ### Usage
 
