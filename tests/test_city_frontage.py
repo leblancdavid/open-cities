@@ -4,13 +4,34 @@ import tempfile
 import unittest
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
+from shapely.strtree import STRtree
 
+from tools.city_blockout_frontage import wall_panels
 from tools.city_design import run as design_city
 from tools.city_frontage import frontage_geometry, run, street_edges, validate_style
 from tools.city_package import digest, validate
 from tools.reconstruct import ROOT, read_json
 from tools.regularized_building import build, validate_config, wall_features
+
+
+class BlockoutWallTests(unittest.TestCase):
+    def test_panels_keep_elevation_and_clear_obstructions(self):
+        building = dict(footprint=[[0, 12, 0], [18, 12, 0], [18, 12, 7], [0, 12, 7]],
+                        height_m=9, properties={"building:levels": "2"})
+        recipe = read_json(ROOT / "config/regularized_building.json")
+        style = read_json(ROOT / "config/frontage_styles.json")["styles"]["cream_gallery"]
+        details, record = wall_panels(building, 0, style, recipe, STRtree([]))
+        self.assertTrue(any(name.startswith("window_") for name, *_ in details))
+        self.assertGreater(record["bounds_min"][1], 12)
+        self.assertLess(record["bounds_max"][1], 21)
+        self.assertLess(record["bounds_min"][2], 0)
+        self.assertGreater(record["bounds_min"][2], -.04)
+        with self.assertRaisesRegex(ValueError, "No unobstructed"):
+            wall_panels(building, 0, style, recipe, STRtree([box(0, -.1, 18, 0)]))
+        building["footprint"][0][1] += .1
+        with self.assertRaisesRegex(ValueError, "level"):
+            wall_panels(building, 0, style, recipe, STRtree([]))
 
 
 class CityFrontageTests(unittest.TestCase):

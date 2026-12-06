@@ -1,6 +1,26 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "mapped_crossing_paint_v1": {
+      "owner": "tools/city_mapped_crossings.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Explicit source-pinned mapped crossing path selections; paint dimensions and style are inferred.",
+        "Visual-only contiguous stripes on exported road support, with bridge, water and obstacle exclusions.",
+        "Standalone additive finish with material and spatial coverage; automatic continuation requires review."
+      ]
+    },
+    "scoped_blockout_frontage_v1": {
+      "owner": "tools/city_blockout_frontage.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Explicit package-pinned plan for existing unobstructed level blockout walls facing mapped roads.",
+        "Shared bay spacing and palette; opaque inferred panels only, with no openings, access, imagery or collision.",
+        "Standalone finish adapter with scenery and spatial coverage; automatic finishing and selected-map iteration integration require review."
+      ]
+    },
     "at_grade_road_bevel_joins_v1": {
       "owner": "tools/map_layout.py",
       "profile": "config/map.json",

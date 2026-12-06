@@ -235,6 +235,27 @@ vegetation, mapped-only scenery, parked cars, eligible displays/street wear,
 glazing on **new** templates and water shading. It preserves already applied
 stages rather than doubling them. Optional adapters that cannot satisfy their
 contracts produce review records and do not publish partial output.
+
+For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
+can limit inferred mineral paving accents to selected buildings. The separate
+`tools.city_blockout_frontage --city ... --plan ... --output ...` adapter accepts
+a version-1 plan with `source_city_sha256` and `walls` entries naming a
+`building_id`, source footprint `edge` index, mapped `road_id` and shared frontage
+`style`. It adds shallow, opaque window and trim panels on unobstructed
+road-facing level blockout walls, including elevated walls. Source geometry,
+collision and reviewed facades stay in place. The resulting visual layer uses
+the scenery-material and spatial-coverage reports. These are standalone
+offline work steps; automatic finishing and selected-map iteration integration
+are still review-required.
+
+`tools.city_mapped_crossings --city ... --plan ... --output ...` can add paint
+to explicitly selected mapped `footway=crossing` ways. Its local plan contains
+`schema_version: 1`, `source_city_sha256` and `source_feature_ids`. Only
+contiguous, fully supported stripes on exported road triangles are published;
+bridges, water, ambiguous supports and unsupported alignments remain for review.
+The paint layout is inferred. The adapter adds no crossings to the source map,
+changes no collision or access, and refreshes scenery and spatial coverage.
+
 The final scenery-material stage adds metric-scale material detail to registered
 props, ground, foliage, signs, optics and structural surfaces without changing
 their geometry or behavior. `city.json` references its hashed `scenery_finish`

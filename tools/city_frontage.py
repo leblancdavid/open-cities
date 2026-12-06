@@ -34,7 +34,7 @@ def street_edges(building, roads, primary):
     """Select outward road-facing walls, not courtyard or party walls."""
     ring = np.asarray(building["footprint"])[:, [0, 2]]
     polygon = Polygon(ring)
-    fronts = {primary}
+    fronts = {primary} if primary is not None else set()
     for i, (a, b) in enumerate(zip(ring, np.roll(ring, -1, axis=0))):
         length = np.linalg.norm(b-a)
         if length < 4:

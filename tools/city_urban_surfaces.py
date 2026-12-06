@@ -98,7 +98,7 @@ def reservations(city_path, city, data):
     return unary_union(shapes)
 
 
-def generate(data, faces, forbidden, cfg, previous_ids=()):
+def generate(data, faces, forbidden, cfg, previous_ids=(), building_ids=None):
     polygons = [Polygon(f[:, [0, 2]]) for f in faces]
     index = STRtree(polygons)
     placements, skipped, geometry = [], [], []
@@ -107,7 +107,7 @@ def generate(data, faces, forbidden, cfg, previous_ids=()):
     for building in sorted(data["buildings"], key=lambda b: b["id"]):
         identity = building["id"]
         footprint = Polygon(np.asarray(building["footprint"])[:, [0, 2]])
-        if identity in previous_ids:
+        if identity in previous_ids or (building_ids is not None and identity not in building_ids):
             continue
         if (not footprint.is_valid or footprint.area < cfg["minimum_building_area_m2"] or
                 building["height_m"] < cfg["minimum_building_height_m"] or
@@ -157,7 +157,7 @@ def generate(data, faces, forbidden, cfg, previous_ids=()):
     return placements, skipped, geometry
 
 
-def build(city_path, output, profile=ROOT / "config/urban_surfaces.json"):
+def build(city_path, output, profile=ROOT / "config/urban_surfaces.json", *, building_ids=None):
     from tools.city_pipeline import copy_package
     city_path, output = Path(city_path), Path(output)
     original = validate(city_path)
@@ -170,13 +170,17 @@ def build(city_path, output, profile=ROOT / "config/urban_surfaces.json"):
     if previous and previous.get("profile_sha256") != signature:
         raise ValueError("Inherited urban surface recipe changed; explicit retrofit review required.")
     data = read_json(asset_path(city_path, original["map"]))
+    if building_ids is not None:
+        building_ids = set(building_ids)
+        if not building_ids or building_ids - {b["id"] for b in data["buildings"]}:
+            raise ValueError("Urban surfaces require existing building IDs.")
     retained = previous.get("placements", [])
     forbidden = reservations(city_path, original, data)
     forbidden = forbidden.union(unary_union([shape(p["geometry"]) for p in retained]))
     remaining = dict(cfg, maximum_buildings=max(0, cfg["maximum_buildings"]-len(retained)),
                      triangle_budget=max(0, cfg["triangle_budget"]-sum(p["triangles"] for p in retained)))
     placements, skipped, geometry = generate(data, ground_faces(city_path, original), forbidden, remaining,
-                                            {p["building_id"] for p in retained})
+                                            {p["building_id"] for p in retained}, building_ids)
     candidate = copy_package(city_path, output)
     city = validate(candidate)
     folder = "urban_surfaces/"+digest(city_path)[:16]
@@ -216,8 +220,9 @@ def main():
     parser.add_argument("--city", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--profile", type=Path, default=ROOT / "config/urban_surfaces.json")
+    parser.add_argument("--building-id", action="append", help="Limit new work to these source buildings.")
     args = parser.parse_args()
-    result = build(args.city, args.output, args.profile)
+    result = build(args.city, args.output, args.profile, building_ids=args.building_id)
     print("Urban surfaces:", result["added_buildings"], "buildings;", round(result["added_area_m2"]), "m²")
 
 
