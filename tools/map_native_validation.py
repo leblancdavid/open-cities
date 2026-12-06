@@ -22,6 +22,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/fixture_continuation.py",
                   "tools/city_terrain_sidewalks.py", "tools/city_design.py", "tools/city_urban_surfaces.py",
                   "config/terrain_sidewalks.json",
+                  "tools/map_sidewalk_preservation.py",
                   "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json")
 
@@ -60,9 +61,10 @@ def preservation(parent, candidate):
     for key in ("visual_overrides", "visual_layers"):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
-    if old.get("presentation") != city.get("presentation") or bool(old.get("pipeline")) != bool(city.get("pipeline")):
+    if (old.get("presentation") != city.get("presentation") or
+            any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks"))):
         raise ValueError("Inherited finish contract reference changed.")
-    if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
+    if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks")):
         from tools.map_reviewed_preservation import inventory
         if report.get("reviewed_preservation") != inventory(parent, old, before):
             raise ValueError("Reviewed preservation inventory is missing or changed.")
@@ -258,7 +260,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 "res://tests/godot_fixture_support_smoke.gd", "--", uri]), candidate, city)
         if parent:
             old_city = validate(parent)
-            if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
+            if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks")):
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
                                          "res://cities/parent/city.json", uri, str(output / "inherited_visuals.json")])
@@ -335,7 +337,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         required.add("terrain_sidewalks")
     if parent:
         old = validate(parent)
-        if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation")):
+        if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks")):
             required.add("inherited_visuals")
         routes = seam_routes(read_json(asset_path(parent, old["map"])),
                              read_json(asset_path(candidate, city["map"])))

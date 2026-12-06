@@ -278,14 +278,21 @@ def support_entries(city_path, city):
     placements = report.get("placements")
     layers = [entry for entry in city.get("visual_layers", []) if entry.get("kind") == "terrain_sidewalk_support"]
     if (not isinstance(placements, list) or len(placements) > cfg["maximum_tiles"] or
+            any(not isinstance(item, dict) or not isinstance(item.get("anchor_id"), str) for item in placements) or
             len(layers) != len(placements) or len({item["anchor_id"] for item in placements}) != len(placements)):
         raise ValueError("Invalid or untracked terrain sidewalk support inventory.")
+    if "expansion_continuation" in report:
+        from tools.map_sidewalk_preservation import resolve_bindings
+        bindings = resolve_bindings(city_path, city, report, relative)
+    else:
+        bindings = {row["anchor_id"]: relative for row in placements}
     entries = []
     for item in placements:
         matches = [entry for entry in layers if entry.get("anchor_id") == item["anchor_id"]]
         if (len(matches) != 1 or matches[0]["scene"] != item["scene"] or
                 matches[0].get("translation", [0, 0, 0]) != item["translation"] or
-                matches[0].get("profile") != relative or city["files"].get(item["scene"]) != item["scene_sha256"]):
+                matches[0].get("profile") != bindings.get(item["anchor_id"]) or
+                city["files"].get(item["scene"]) != item["scene_sha256"]):
             raise ValueError("Terrain sidewalk support backing scene/descriptor changed.")
         entries.append(matches[0])
     return entries

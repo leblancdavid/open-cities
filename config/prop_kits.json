@@ -52,6 +52,11 @@
     "limits": "Known embedded shared-kit meshes only, no authored textures/UVs, no added collision, species inference or placement."
   },
   "record_contract": {
+    "sidewalk_expansion_state": {
+      "owner": "tools/map_sidewalk_preservation.py",
+      "version": 1,
+      "scope": "Explicit preserve-reviewed DEM expansion only. Retains generated sidewalk rows/assets/descriptors and original report bindings, rebases active support/map headers and marks new roads unassessed. No new paving or automatic tile continuation; unrelated contracts remain blocked."
+    },
     "fixture_continuation": {
       "version": 1,
       "owner": "tools/fixture_continuation.py",

@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "terrain_sidewalk_state_expansion_v1": {
+      "owner": "tools/map_sidewalk_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_tiles": 128,
+      "maximum_json_bytes": 16777216,
+      "maximum_chain_depth": 32,
+      "limits": [
+        "Explicit preserve-reviewed expansion of otherwise eligible generator-owned at-grade DEM packages only.",
+        "Preserves existing sidewalk scenes, descriptors, rows, finish/profile and original report bindings; no new tiles.",
+        "Active reports adopt expanded map/terrain headers; archived report/profile bytes remain exact.",
+        "New roads remain unassessed/review-required; native sidewalk/inherited-render/seam gates remain mandatory.",
+        "Existing reviewed inventory budgets also apply; street replacements, iteration and fixture-report migration remain unsupported."
+      ]
+    },
     "mapped_terrain_sidewalks_v1": {
       "owner": "tools/city_design.py",
       "adapter": "tools/city_terrain_sidewalks.py",

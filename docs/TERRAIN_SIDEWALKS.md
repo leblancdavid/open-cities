@@ -62,6 +62,12 @@ detail coverage. Inherited redistribution approval is reset for the added
 inferred geometry; no rights approval is implied. An existing sidewalk report is preserved rather than rebuilt;
 automatic continuation and general expansion migration remain unsupported.
 
+Explicit reviewed DEM expansion can now carry a bounded existing sidewalk
+report through a hash-checked active-header continuation, preserving every
+tile and original descriptor/report binding. It adds **no new sidewalk tiles**.
+See [SIDEWALK_EXPANSION_STATE.md](SIDEWALK_EXPANSION_STATE.md) for the supported
+standalone/pipeline contract and the still-blocked iteration/fixture roots.
+
 ## Offline application
 
 ```powershell

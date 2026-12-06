@@ -7,7 +7,7 @@ from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
 CAPABILITY = "static_finish_state_expansion_v1"
-FIELDS = {"pipeline", "presentation"}
+FIELDS = {"pipeline", "presentation", "terrain_sidewalks"}
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
 
@@ -35,6 +35,9 @@ def inventory(parent, city, data):
         return None
     limits = policy()
     result = dict(capability=CAPABILITY)
+    if city.get("terrain_sidewalks"):
+        from tools.map_sidewalk_preservation import inventory as sidewalk_inventory
+        result["terrain_sidewalks"] = sidewalk_inventory(parent, city, data)
     if city.get("presentation"):
         relative = city["presentation"]
         profile = document(parent, city, relative, limits)
@@ -112,6 +115,9 @@ def inventory(parent, city, data):
 
 def continue_pipeline(root, parent, original, result, data, prefix, contracts):
     """Archive old bytes; rebase state metadata and defer every new feature."""
+    if contracts and "terrain_sidewalks" in contracts:
+        from tools.map_sidewalk_preservation import continue_state
+        continue_state(root, parent, original, result, data, prefix, contracts["terrain_sidewalks"])
     if not contracts or "pipeline" not in contracts:
         return
     record = contracts["pipeline"]
@@ -168,6 +174,9 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited finish-state inventory changed.")
     if old.get("presentation") != city.get("presentation"):
         raise ValueError("Inherited presentation reference changed.")
+    if "terrain_sidewalks" in contracts:
+        from tools.map_sidewalk_preservation import check_preserved as check_sidewalks
+        check_sidewalks(parent, candidate, old, city, before, after, contracts["terrain_sidewalks"])
     if "pipeline" not in contracts:
         return
     source = contracts["pipeline"]
