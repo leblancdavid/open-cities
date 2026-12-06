@@ -349,11 +349,13 @@ def verification(city_path, godot, output, root=ROOT):
             from tools.city_lamp_props import check_native_support
             check_native_support(run_godot("fixture_support", [
                 "--headless", "--script", "tests/godot_fixture_support_smoke.gd", "--", uri]), city_path, city)
-        if city.get("graded_furniture"):
+        for field in ("graded_furniture", "graded_wayfinding"):
+            if not city.get(field):
+                continue
             from tools.city_lamp_props import check_native_support
-            check_native_support(run_godot("graded_furniture_support", [
-                "--headless", "--script", "tests/godot_fixture_support_smoke.gd", "--", uri, "graded_furniture"]),
-                city_path, city, "graded_furniture")
+            check_native_support(run_godot(field+"_support", [
+                "--headless", "--script", "tests/godot_fixture_support_smoke.gd", "--", uri, field]),
+                city_path, city, field)
         if river_finish:
             run_godot("river_finish", ["--headless", "--script", "tests/godot_landscape_smoke.gd", "--",
                                        "--city="+uri])
@@ -485,11 +487,12 @@ def verification(city_path, godot, output, root=ROOT):
                 target = [(a+b)/2 for a, b in zip(low, high)]
                 views.append(dict(name=f"sidewalk_{index}", fov=55, target=target,
                                   position=[target[0]+12, target[1]+10, target[2]+14]))
-        if any(row["stage"] == "graded_furniture" and row["status"].startswith("applied")
-               for row in run.get("scenery_stages", [])):
-            report = read_json(asset_path(city_path, city["graded_furniture"]))
-            views.extend(dict(row["camera"], name=f"furniture_{index}")
-                         for index, row in enumerate(report["placements"][:4]))
+        for field, name in (("graded_furniture", "furniture"), ("graded_wayfinding", "wayfinding")):
+            if any(row["stage"] == field and row["status"].startswith("applied")
+                   for row in run.get("scenery_stages", [])):
+                report = read_json(asset_path(city_path, city[field]))
+                views.extend(dict(row["camera"], name=f"{name}_{index}")
+                             for index, row in enumerate(report["placements"][:4]))
         # Include actual generated areas, rather than only the spawn neighborhood.
         if city.get("urban_surfaces"):
             added = read_json(asset_path(city_path, city["urban_surfaces"])).get("placements", [])
@@ -594,6 +597,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("lane_markings") and not any(
             c.get("check") == "lane_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native lane marking verification is missing.")
+    if city.get("graded_wayfinding") and not any(
+            c.get("check") == "graded_wayfinding_support" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native graded wayfinding support verification is missing.")
     if run.get("enabled", {}).get("bridge_finish") and not any(
             c.get("check") == "bridge_finish_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native bridge finish verification is missing.")

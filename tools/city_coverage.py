@@ -71,6 +71,7 @@ def inventory(city_path, city, data):
         collect("finish/report.json", [("instances_data", "furniture")], omit=("planter",))
     collect(city.get("furniture_extension"), [("instances_data", "furniture")])
     collect(city.get("graded_furniture"), [("placements", "furniture")])
+    collect(city.get("graded_wayfinding"), [("placements", "wayfinding")])
     collect(city.get("lamp_props"), [("placements", "fixture")])
     collect(city.get("urban_surfaces"), [("placements", "urban_surface")])
     collect(city.get("frontage"), [("placements", "facade_detail")])

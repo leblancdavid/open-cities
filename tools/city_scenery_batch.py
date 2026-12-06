@@ -9,6 +9,7 @@ def build(source, output, lane_profile=None):
     from tools.city_blockout_frontage import build as frontage
     from tools.city_bridge_finish import build as bridges
     from tools.city_graded_furniture import build as furniture
+    from tools.city_graded_wayfinding import build as wayfinding
     from tools.city_lamp_props import build as lamps, sidewalk_faces
     from tools.city_lane_markings import build as lanes
     from tools.city_mapped_crossings import build as crossings
@@ -86,9 +87,12 @@ def build(source, output, lane_profile=None):
                                report=city.get("furniture_extension", "finish/report.json")))
         else:
             run("graded_furniture", furniture, ("Graded furniture needs", "No safe graded furniture sites"))
+        if city.get("wayfinding"):
+            stages.append(dict(stage="graded_wayfinding", status="retained", report=city["wayfinding"]))
+        else:
+            run("graded_wayfinding", wayfinding, ("Graded wayfinding needs", "No supported named street sign sites"))
 
         for key, reason in (
-            ("wayfinding", "Sign supports and street associations still require review."),
             ("street_life", "Storefront décor needs authored or template opening data."),
             ("presentation", "River and lighting presentation are handled in separate review passes."),
         ):

@@ -59,7 +59,7 @@ func heights_at(triangles: Array, x: float, z: float) -> Array[float]:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() not in [1, 2] or (args.size() == 2 and args[1] != "graded_furniture"):
+	if args.size() not in [1, 2] or (args.size() == 2 and args[1] not in ["graded_furniture", "graded_wayfinding"]):
 		quit(1)
 		return
 	var world: Node3D = load("res://game/main.tscn").instantiate()
@@ -69,7 +69,7 @@ func run() -> void:
 	await physics_frame
 	check(world.integration_ready, "city initialization")
 	world.process_mode = Node.PROCESS_MODE_DISABLED
-	var report_key := "graded_furniture" if args.size() == 2 else "lamp_props"
+	var report_key := args[1] if args.size() == 2 else "lamp_props"
 	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
 		args[0].get_base_dir()+"/"+str(world.city_manifest[report_key])))
 	var triangles := paving_triangles(world)

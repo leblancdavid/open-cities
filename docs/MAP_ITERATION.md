@@ -90,12 +90,12 @@ This permits one bound metadata report, not general iteration/fixture migration.
 `build --scenery-batch` runs the supported additive passes in order: crossings,
 regional lane paint when explicitly requested, mapped-width terrain sidewalks,
 mapped ground finishes, woodland, commercial frontage, bridge rails and eligible
-unlit fixtures and supported benches/bins. Fixtures and furniture can use new
-sidewalk support in the same batch.
+unlit fixtures, supported benches/bins and street-name posts. All three can use
+new sidewalk support in the same batch.
 The batch preserves prior placements, reports deferred stages, and produces no candidate if nothing
 can be added. Its output uses the same `verify` and reviewed `promote
---keep-selection --godot` workflow below. Missing widths or constrained terrain,
-signs, storefront décor and other unsupported placement still need separate review.
+--keep-selection --godot` workflow below. Missing widths, constrained terrain,
+unsupported junctions and storefront décor still need separate review.
 
 ### Planned frontage at a stable city path
 

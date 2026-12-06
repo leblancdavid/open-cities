@@ -1,6 +1,15 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "graded_street_wayfinding_v1": {
+      "owner": "tools/city_graded_wayfinding.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Existing street-name kit on qualified sidewalk tiles near connected, named at-grade roads.",
+        "Mapped labels; inferred fixtures with whole-base and blade-envelope checks. No traffic control or collision."
+      ]
+    },
     "mapped_sidewalk_furniture_v1": {
       "owner": "tools/city_graded_furniture.py",
       "status": "available_with_review_limits",

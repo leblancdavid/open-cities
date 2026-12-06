@@ -96,6 +96,7 @@ def existing_prop_footprints(manifest_path, manifest):
               (manifest.get("street_life"), "details"), (manifest.get("street_life"), "displays"),
               (manifest.get("furniture_extension"), "instances_data"),
               (manifest.get("graded_furniture"), "placements"),
+              (manifest.get("graded_wayfinding"), "placements"),
               (manifest.get("lamp_props"), "placements")]
     shapes = []
     for relative, key in paths:

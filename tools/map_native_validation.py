@@ -272,12 +272,15 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             receipt["fixture_support"] = check_native_support(run("fixture_support", [
                 "--headless", "--fixed-fps", "60", "--script",
                 "res://tests/godot_fixture_support_smoke.gd", "--", uri]), candidate, city)
-        if city.get("graded_furniture"):
+        for field in ("graded_furniture", "graded_wayfinding"):
+            if not city.get(field):
+                continue
             from tools.city_lamp_props import check_native_support
-            receipt["graded_furniture_support"] = check_native_support(run("graded_furniture_support", [
+            label = field+"_support"
+            receipt[label] = check_native_support(run(label, [
                 "--headless", "--fixed-fps", "60", "--script",
-                "res://tests/godot_fixture_support_smoke.gd", "--", uri, "graded_furniture"]),
-                candidate, city, "graded_furniture")
+                "res://tests/godot_fixture_support_smoke.gd", "--", uri, field]),
+                candidate, city, field)
         if parent:
             old_city = validate(parent)
             if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
@@ -366,6 +369,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         required.add("fixture_support")
     if city.get("graded_furniture"):
         required.add("graded_furniture_support")
+    if city.get("graded_wayfinding"):
+        required.add("graded_wayfinding_support")
     if city.get("terrain_sidewalks"):
         required.add("terrain_sidewalks")
     if parent:

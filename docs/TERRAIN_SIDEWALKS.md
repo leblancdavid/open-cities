@@ -90,6 +90,9 @@ sidewalk layer or qualify any ground for fixtures. The native sidewalk,
 inheritance and fixture checks still apply when their stages produce content.
 The same batch can add shared benches and bins beside the clear walking strip.
 Their whole bases are tested on the imported paving; reviewed furniture is retained.
+The batch also attempts shared street-name posts at connected named road junctions.
+It qualifies the rigid base and reserves the sign blades with pedestrian headroom;
+it does not infer regulatory signs or a physical sign's surveyed location.
 
 Generated layers have `kind: "terrain_sidewalk_support"` and point to their
 hashed active report. The existing street-fixture kit can read only a matching
