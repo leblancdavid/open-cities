@@ -20,7 +20,7 @@ SCOPE = "added_road_records_outside_inherited_ground"
 def policy():
     cfg = read_json(ROOT / "config/map_generator.json")["capabilities"][CAPABILITY]
     if cfg["status"] != "review_required" or cfg["publishes_geometry"] is not False:
-        raise ValueError("Sidewalk expansion publishing has no validated adapter.")
+        raise ValueError("The standalone sidewalk expansion planner must remain review-only.")
     return cfg
 
 
@@ -29,6 +29,10 @@ def framework_state():
 
 
 def propose(data, old_data, faces, forbidden, profile, retained):
+    return proposal_geometry(data, old_data, faces, forbidden, profile, retained)[0]
+
+
+def proposal_geometry(data, old_data, faces, forbidden, profile, retained):
     """Use the shared generator with cumulative budgets, never reconsider old roads."""
     from tools.map_expansion_build import ground_box
     cfg = copy.deepcopy(sidewalks.validate_policy(profile))
@@ -50,10 +54,11 @@ def propose(data, old_data, faces, forbidden, profile, retained):
     protected = ground_box(old_data).buffer(policy()["inherited_ground_clearance_m"])
     blocked = unary_union([forbidden, protected])
     if cfg["maximum_tiles"] == 0 or cfg["triangle_budget"] == 0:
+        geometry = []
         proposals, skipped = [], [dict(source_id=row["id"], reason="Cumulative sidewalk budget exhausted.")
                                  for row in sorted(roads, key=lambda row: row["id"])]
     else:
-        proposals, skipped, _ = sidewalks.generate(dict(data, roads=roads), faces, blocked, cfg)
+        proposals, skipped, geometry = sidewalks.generate(dict(data, roads=roads), faces, blocked, cfg)
     old_ids = {row["anchor_id"] for row in retained}
     if any(row["anchor_id"] in old_ids for row in proposals):
         raise ValueError("New-area proposal reuses an inherited sidewalk anchor.")
@@ -63,7 +68,7 @@ def propose(data, old_data, faces, forbidden, profile, retained):
                 budgets=dict(retained_tiles=len(retained), retained_triangles=used,
                              proposed_tiles=len(proposals),
                              proposed_triangles=sum(row["triangles"] for row in proposals),
-                             maximum_tiles=profile["maximum_tiles"], triangle_budget=profile["triangle_budget"]))
+                             maximum_tiles=profile["maximum_tiles"], triangle_budget=profile["triangle_budget"])), geometry
 
 
 def plan(parent, candidate):
@@ -94,6 +99,10 @@ def plan(parent, candidate):
     if (validate(parent) != old or validate(candidate) != city or
             (digest(parent), digest(candidate)) != hashes or framework_state() != framework):
         raise ValueError("Expansion inputs changed during planning.")
+    return plan_record(hashes, old, city, framework, report, contracts, result)
+
+
+def plan_record(hashes, old, city, framework, report, contracts, result):
     return dict(schema_version=1, kind=KIND, capability=CAPABILITY,
                 parent_sha256=hashes[0], candidate_sha256=hashes[1],
                 parent_files_sha256=signature(old["files"]), candidate_files_sha256=signature(city["files"]),
@@ -101,7 +110,7 @@ def plan(parent, candidate):
                 retained_inventory_sha256=signature(contracts), **result,
                 publishes_geometry=False, selection_changed=False, network_used=False,
                 legal_access_verified=False, review_required=True,
-                status="review_required_publisher_not_implemented",
+                status="review_required_plan_only",
                 limitations=policy()["limits"])
 
 
@@ -135,7 +144,18 @@ def main():
     parser.add_argument("--city", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--build", action="store_true", help="Build a separate reviewed candidate from --plan.")
+    parser.add_argument("--plan", type=Path, help="Fresh planning report required for --build.")
     args = parser.parse_args()
+    if args.build:
+        if args.check or not args.plan:
+            parser.error("--build requires --plan and cannot be combined with --check.")
+        from tools.sidewalk_expansion_publication import build
+        report = build(args.parent, args.city, args.plan, args.output)
+        print("Added tiles:", report["added_tiles"], "; native verification/review required; selection unchanged.")
+        return
+    if args.plan:
+        parser.error("--plan is only used with --build.")
     result = (check_plan(args.parent, args.city, args.output) if args.check else
               write_plan(args.parent, args.city, args.output))
     print("Proposed tiles:", len(result["proposals"]), "; geometry publishing blocked; selection unchanged.")

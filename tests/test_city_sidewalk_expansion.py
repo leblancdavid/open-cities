@@ -115,7 +115,7 @@ class ExpansionSidewalkPlanTests(unittest.TestCase):
         report = expansion.write_plan(case.parent, candidate, path)
         self.assertFalse(report["publishes_geometry"])
         self.assertFalse(report["selection_changed"])
-        self.assertEqual(report["status"], "review_required_publisher_not_implemented")
+        self.assertEqual(report["status"], "review_required_plan_only")
         self.assertTrue(report["assessed_road_ids"])
         self.assertTrue(report["proposals"])  # Includes exported namespaced expansion ground.
         self.assertEqual(expansion.check_plan(case.parent, candidate, path), read_json(path))

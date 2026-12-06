@@ -52,6 +52,11 @@
     "limits": "Known embedded shared-kit meshes only, no authored textures/UVs, no added collision, species inference or placement."
   },
   "record_contract": {
+    "sidewalk_expansion_publication": {
+      "owner": "tools/sidewalk_expansion_publication.py",
+      "version": 1,
+      "scope": "Explicit fresh-plan additive publication only; shared paving exporter, immutable inherited rows/descriptors and producer bindings, new active support lineage, deterministic geometry proof and native additive preservation. No automatic pipeline/selected-map adapter."
+    },
     "sidewalk_expansion_planning": {
       "owner": "tools/city_sidewalk_expansion.py",
       "version": 1,

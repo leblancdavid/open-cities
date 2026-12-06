@@ -24,6 +24,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "config/terrain_sidewalks.json",
                   "tools/map_sidewalk_preservation.py",
                   "tools/terrain_shading.py",
+                  "tools/city_sidewalk_expansion.py", "tools/sidewalk_expansion_publication.py",
                   "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json")
 
@@ -47,6 +48,13 @@ def runtime_files(root):
 
 def preservation(parent, candidate):
     old, city = validate(parent), validate(candidate)
+    if city.get("terrain_sidewalks"):
+        active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
+        if "expansion_publication" in active:
+            from tools.sidewalk_expansion_publication import check_publication
+            # Exact original expanded city view; the dedicated checker has
+            # already proved every added row, scene byte and descriptor delta.
+            city = check_publication(parent, candidate, city)
     if any(city["files"].get(key) != value for key, value in old["files"].items()):
         raise ValueError("Expansion candidate changed inherited assets.")
     report = read_json(asset_path(candidate, city["expansion"]))
@@ -262,15 +270,18 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if parent:
             old_city = validate(parent)
             if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks")):
+                added = len(city.get("visual_layers", []))-len(old_city.get("visual_layers", []))
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
-                                         "res://cities/parent/city.json", uri, str(output / "inherited_visuals.json")])
+                                         "res://cities/parent/city.json", uri, str(output / "inherited_visuals.json")]+
+                                         (["additive_surfaces"] if added > 0 else []))
                 visuals = read_json(output / "inherited_visuals.json")
                 receipt["inherited_visuals"] = visuals
                 count = len(old_city["visual_overrides"])+len(old_city.get("visual_layers", []))
                 if (visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or visuals.get("passed") is not True or
                         visuals.get("reviewed_instances") != count or not visuals.get("inherited_meshes") or
-                        visuals.get("lighting_preserved") is not True):
+                        visuals.get("lighting_preserved") is not True or added < 0 or
+                        visuals.get("added_reviewed_instances", 0) != added):
                     raise ValueError("Missing/failed native inherited visual preservation evidence.")
         run("drive", ["--headless", "--fixed-fps", "60", "--script", "res://tests/godot_generator_drive.gd",
                       "--", uri, str(output / "drive.json")])
@@ -292,6 +303,14 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         reviewed = (read_json(asset_path(candidate, city["expansion"])).get("reviewed_preservation", {})
                     .get("instances", []) if city.get("expansion") else [])
         views = camera_plan(read_json(asset_path(candidate, city["map"])), reviewed)
+        if city.get("terrain_sidewalks"):
+            active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
+            if "expansion_publication" in active:
+                count = active["expansion_publication"]["retained_tiles"]
+                extra = [dict(id="new_sidewalk/"+row["anchor_id"],
+                              bounds_min=row["bounds_min"], bounds_max=row["bounds_max"])
+                         for row in active["placements"][count:][:2]]
+                views += camera_plan(read_json(asset_path(candidate, city["map"])), extra)[2:]
         atomic_json(output / "views.json", views)
         for label, package in ([("baseline", "parent")] if parent else []) + [("candidate", "candidate")]:
             run(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility",
@@ -361,6 +380,18 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         inspect_package(parent)
         preservation(Path(parent), candidate)
+        if city.get("terrain_sidewalks"):
+            active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
+            if "expansion_publication" in active:
+                visuals = read_json(receipt_path.parent / "inherited_visuals.json")
+                added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
+                if (visuals != receipt.get("inherited_visuals") or
+                        visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or
+                        visuals.get("passed") is not True or visuals.get("lighting_preserved") is not True or
+                        visuals.get("reviewed_instances") != len(old["visual_overrides"])+len(old.get("visual_layers", [])) or
+                        not visuals.get("inherited_meshes") or added < 0 or
+                        visuals.get("added_reviewed_instances", 0) != added):
+                    raise ValueError("Missing or changed native additive preservation evidence.")
     for relative, expected in receipt["artifacts"].items():
         if digest(asset_path(receipt_path, relative)) != expected:
             raise ValueError("Native verification artifact changed: "+relative)

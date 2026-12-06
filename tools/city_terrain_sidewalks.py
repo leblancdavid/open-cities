@@ -218,15 +218,7 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
         folder = root / prefix
         folder.mkdir(parents=True)
         (folder / "ATTRIBUTION.md").write_text(cfg["policy"]+"\nNo new collision, lights, navigation or network activity.\n", encoding="utf-8")
-        for record, parts in zip(placed, geometry):
-            origin = np.asarray(record["bounds_min"])
-            scene = prefix+"/"+hashlib.sha256(record["anchor_id"].encode()).hexdigest()[:20]+".gltf"
-            local = [(name, (np.asarray(face)-origin).tolist(), color, inferred) for name, face, color, inferred in parts]
-            export_gltf(local, root / scene, batch_prefixes={"sidewalk_": "sidewalk"})
-            record.update(scene=scene, scene_sha256=digest(root / scene), translation=origin.tolist())
-            city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=prefix+"/ATTRIBUTION.md",
-                translation=origin.tolist(), kind="terrain_sidewalk_support", kit="street_paving",
-                anchor_id=record["anchor_id"], profile=prefix+"/report.json"))
+        write_tiles(root, city, prefix, placed, geometry)
         report = dict(schema_version=1, kind=KIND, capability=CAPABILITY, profile=cfg, profile_sha256=signature(cfg),
             source_city_sha256=digest(city_path), source_map_sha256=original["files"][original["map"]],
             terrain_state=state_record(elevation, terrain_support),
@@ -258,6 +250,21 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
         shutil.rmtree(temporary) # Only this invocation's private assembly directory.
 
 
+def write_tiles(root, city, prefix, placements, geometry):
+    """One shared exporter/descriptor contract for initial and additive sidewalks."""
+    if len(placements) != len(geometry):
+        raise ValueError("Each complete sidewalk record needs exactly one geometry group.")
+    for record, parts in zip(placements, geometry):
+        origin = np.asarray(record["bounds_min"])
+        scene = prefix+"/"+hashlib.sha256(record["anchor_id"].encode()).hexdigest()[:20]+".gltf"
+        local = [(name, (np.asarray(face)-origin).tolist(), color, inferred) for name, face, color, inferred in parts]
+        export_gltf(local, root / scene, batch_prefixes={"sidewalk_": "sidewalk"})
+        record.update(scene=scene, scene_sha256=digest(root / scene), translation=origin.tolist())
+        city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=prefix+"/ATTRIBUTION.md",
+            translation=origin.tolist(), kind="terrain_sidewalk_support", kit="street_paving",
+            anchor_id=record["anchor_id"], profile=prefix+"/report.json"))
+
+
 def support_entries(city_path, city):
     if not city.get("terrain_sidewalks"):
         return []
@@ -281,7 +288,7 @@ def support_entries(city_path, city):
             any(not isinstance(item, dict) or not isinstance(item.get("anchor_id"), str) for item in placements) or
             len(layers) != len(placements) or len({item["anchor_id"] for item in placements}) != len(placements)):
         raise ValueError("Invalid or untracked terrain sidewalk support inventory.")
-    if "expansion_continuation" in report:
+    if "expansion_continuation" in report or "expansion_publication" in report:
         from tools.map_sidewalk_preservation import resolve_bindings
         bindings = resolve_bindings(city_path, city, report, relative)
     else:

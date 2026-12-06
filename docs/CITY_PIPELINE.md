@@ -74,6 +74,8 @@ Configuration:
   See [TERRAIN_SIDEWALKS.md](TERRAIN_SIDEWALKS.md).
   The standalone [expansion planner](SIDEWALK_EXPANSION_PLANNING.md) assesses
   only new road records and does not publish geometry or enable a pipeline stage.
+  Its separate explicit [publication adapter](SIDEWALK_EXPANSION_PUBLICATION.md)
+  consumes a fresh plan; native additive preservation and review remain required.
 * `config/surface_material_policy.json`: inferred template finishes; the default
   `surface_materials` stage textures new shared templates only. A profile-local
   `surface_material_policy` object can select a different art direction.

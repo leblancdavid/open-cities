@@ -1,9 +1,12 @@
-# New-area sidewalk planning (publisher unfinished)
+# New-area sidewalk planning
 
 `tools.city_sidewalk_expansion` produces **review-only proposals**, not a
 finished map or permission to generate new layers. The capability is registered
 as `review_required`; neither the pipeline nor selected-map iteration enables
 it automatically.
+The separate explicit [publisher](SIDEWALK_EXPANSION_PUBLICATION.md) can now
+consume a fresh plan and build a new additive candidate. Planning itself remains
+review-only and never exports scene geometry.
 
 ```powershell
 .\.venv\Scripts\python.exe -m tools.city_sidewalk_expansion `
@@ -51,11 +54,11 @@ the frozen recipe and the shared offline toolchain/config/dependency versions.
 Checking a plan recomputes all proposals and review records, not merely a checksum
 supplied by the report itself.
 
-## Remaining implementation boundary
+## Publication boundary
 
-The current expansion verifier requires exact descriptor equality and unchanged
-sidewalk rows. Do **not** append scenes and loosen that equality to ship a plan.
-A publisher must first implement a dedicated additive contract covering:
+Ordinary expansion verification still requires exact descriptor equality and
+unchanged sidewalk rows. Do **not** append scenes and loosen that equality.
+The explicit publisher supplies a separate additive contract covering:
 
 * immutable inherited rows/assets/descriptors and original report bindings;
 * new per-row producer bindings, active support-report lineage and future expansion;
@@ -64,8 +67,8 @@ A publisher must first implement a dedicated additive contract covering:
 * isolated identical-camera visual review and receipt freshness;
 * safe integration with the offline build/verify/review/promote loop.
 
-Until then, new-area geometry publication, automatic continuation and
-selected-map application remain unsupported. Existing iteration/fixture root
+Automatic continuation and selected-map iteration integration remain
+unsupported. Existing iteration/fixture root
 migration, curves, crossings/ramps and constrained water/bridge terrain are
 separate follow-up adapters.
 

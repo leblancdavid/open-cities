@@ -42,6 +42,12 @@ def resolve_bindings(parent, city, report, relative, seen=()):
             len({row["anchor_id"] for row in rows}) != len(rows)):
         raise ValueError("Inherited sidewalk row budget exceeded; rows cannot be dropped.")
     continuation = report.get("expansion_continuation")
+    publication = report.get("expansion_publication")
+    if publication is not None:
+        if continuation is not None:
+            raise ValueError("Sidewalk state cannot claim both unchanged and additive continuation.")
+        from tools.sidewalk_expansion_publication import resolve_publication
+        return resolve_publication(parent, city, report, relative, seen)
     if continuation is None:
         return {row["anchor_id"]: relative for row in rows}
     if (not isinstance(continuation, dict) or continuation.get("capability") != CAPABILITY or
@@ -98,6 +104,7 @@ def inventory(parent, city, data):
 
 def expected_report(parent, city, result, data, elevation, record):
     report = copy.deepcopy(read_report(parent, city, record["report"]))
+    report.pop("expansion_publication", None)  # The archived producer retains its own additive proof.
     added = sorted({road["id"] for road in data["roads"]}-set(record["inherited_road_ids"]))
     report.update(source_city_sha256=digest(parent), source_map_sha256=result["files"][result["map"]],
                   terrain_state=state_record(elevation, data["terrain"]["support_grid"]),

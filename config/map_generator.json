@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "terrain_sidewalk_expansion_publish_v1": {
+      "owner": "tools/sidewalk_expansion_publication.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Explicit city_sidewalk_expansion --build with a fresh plan and exact expansion parent/source pair only.",
+        "New separate data-only package; retained rows, files, scenes, materials and original producer pointers stay immutable.",
+        "Publishes only qualified whole-width added-road tiles outside inherited ground, using frozen recipe and cumulative budgets.",
+        "Dedicated proof replays proposals and deterministic scene export; strict expansion preservation is checked against the archived original city view.",
+        "Native additive render/lighting, imported support, all seam-drive groups and matched visual review remain required.",
+        "One publication per expansion; new evidence, fixture/iteration migration, curves, crossings, ramps and constrained terrain remain unsupported.",
+        "Standalone generator verify/review/install loop only; selected-map city_iterate adapter is not implemented."
+      ]
+    },
     "terrain_sidewalk_expansion_plan_v1": {
       "owner": "tools/city_sidewalk_expansion.py",
       "status": "review_required",
@@ -12,7 +26,7 @@
         "Assesses only added road records, outside the complete inherited ground envelope and existing object reservations.",
         "Uses frozen inherited sidewalk recipe, mapped evidence and actual exported ground; tile and triangle budgets are cumulative.",
         "Does not publish geometry, update active support reports, enable pipeline generation, approve access or change selection.",
-        "Additive expansion descriptor/native proof integration is unfinished; generation remains review-required."
+        "Planning is not publishing; explicit separately validated publication and native review are required."
       ]
     },
     "terrain_sidewalk_state_expansion_v1": {

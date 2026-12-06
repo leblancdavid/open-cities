@@ -46,10 +46,15 @@ class NativeValidationTests(unittest.TestCase):
             write_json(Path(arguments[1]), report)
         elif "res://tests/godot_generator_preservation.gd" in command:
             parent = read_json(Path(cwd) / "cities/parent/city.json")
-            write_json(Path(command[-1]), dict(
+            args = command[command.index("--")+1:]
+            report = dict(
                 kind="MAP_GENERATOR_INHERITED_VISUALS", passed=True, inherited_meshes=1,
                 lighting_preserved=True,
-                reviewed_instances=len(parent["visual_overrides"])+len(parent.get("visual_layers", []))))
+                reviewed_instances=len(parent["visual_overrides"])+len(parent.get("visual_layers", [])))
+            if len(args) == 4:
+                city = read_json(self.candidate)
+                report["added_reviewed_instances"] = len(city.get("visual_layers", []))-len(parent.get("visual_layers", []))
+            write_json(Path(args[2]), report)
         elif "res://tests/godot_fixture_support_smoke.gd" in command:
             from tools.city_package import asset_path
             city = read_json(self.candidate)
