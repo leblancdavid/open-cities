@@ -44,13 +44,11 @@ def checked_snapshot(work, state):
     return candidate, parent
 
 
-def export_verified(job, output, godot, verification_work):
+def verification_paths(job, output, godot, verification_work):
+    """Preflight the handoff without starting generation or creating directories."""
     if godot is None or verification_work is None:
         raise ValueError("Verified export requires --godot and --verification-work.")
     job, output, godot, work = map(lambda p: Path(p).resolve(), (job, output, godot, verification_work))
-    capability = read_json(ROOT / "config/map_generator.json")["capabilities"]["verified_handoff_v1"]
-    if capability["status"] != "available_with_review_limits" or capability["automatic_selection"] is not False:
-        raise ValueError("Verified handoff requires its declared review-limited capability.")
     if not godot.is_file():
         raise ValueError("Pass an explicit native Godot executable.")
     if any(a.is_relative_to(b) or b.is_relative_to(a) for a, b in (
@@ -60,6 +58,16 @@ def export_verified(job, output, godot, verification_work):
         raise ValueError("In-project verification work belongs under ignored work/.")
     if output.exists():
         raise ValueError("Verified export destination must be new.")
+    if work.exists() and not (work / "handoff.json").is_file():
+        raise ValueError("Existing verification work has no handoff journal; use a new directory.")
+    return job, output, godot, work
+
+
+def export_verified(job, output, godot, verification_work):
+    job, output, godot, work = verification_paths(job, output, godot, verification_work)
+    capability = read_json(ROOT / "config/map_generator.json")["capabilities"]["verified_handoff_v1"]
+    if capability["status"] != "available_with_review_limits" or capability["automatic_selection"] is not False:
+        raise ValueError("Verified handoff requires its declared review-limited capability.")
     created = not work.exists()
     if created:
         work.mkdir(parents=True, exist_ok=False)

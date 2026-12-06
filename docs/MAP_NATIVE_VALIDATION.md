@@ -191,6 +191,11 @@ native approval. An **opt-in required-verification handoff** is now available:
   --require-verification --godot $Godot --verification-work work\my_handoff
 ```
 
+The same three options are accepted by `run`, `acquire`, `expand`, and `resume`
+for playable jobs. They apply the same handoff gate to the result of generation.
+Use `export` by itself to verify an already completed job or reuse a retained
+handoff snapshot after the original job is archived.
+
 `--verification-work` retains an immutable **final exported** candidate (including
 the ordinary Python-validation record), an exact parent snapshot for expansion,
 separate native attempts/failed receipts and an atomic `handoff.json`. Only after

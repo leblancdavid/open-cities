@@ -38,7 +38,9 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
 * `export --job ... --output ...` performs handoff only, without generation-stage execution.
   Optional `--require-verification --godot ... --verification-work ...` retains
   the final candidate/parent and native attempts, then publishes only after
-  current native checks. See [native handoff policy](MAP_NATIVE_VALIDATION.md).
+  current native checks. `run`, `acquire`, `expand`, and playable-job `resume`
+  accept the same options, so generation and verified export can run together.
+  See [native handoff policy](MAP_NATIVE_VALIDATION.md).
 * Explicit [isolated native smoke verification](MAP_NATIVE_VALIDATION.md) for
   completed jobs/exported packages: import, integration, bounded drive, an
   additional bidirectional road-join/terrain-seam gate for expansions, captures
@@ -130,7 +132,24 @@ The normalizer and terrain implementation are shared with the existing tools,
 not copied into the coordinator.
 
 Pass `--quality scenery` to that command to use the same opt-in finishing stage.
-Native verification and visual review remain separate from generation and export.
+
+## Build and verify in one command
+
+Add `--require-verification` to check the final exported bytes in an isolated
+Godot project before the output appears. For example, with a request using
+`"quality": "scenery"`:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.map_generator run `
+  --request work\area_request.json --job work\area_job `
+  --output work\area_export --require-verification --godot $Godot `
+  --verification-work work\area_handoff
+```
+
+After an interruption or a failed native check, use `resume` with the same
+`--job`, `--output`, and verification options. Completed generation stages
+are reused, and verification attempts are retained in the handoff directory.
+Visual review and local selection remain explicit.
 
 Without `--allow-download`, the job records an awaiting-download state and
 refuses network access. Continue explicitly with:

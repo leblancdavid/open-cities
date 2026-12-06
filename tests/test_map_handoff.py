@@ -30,6 +30,50 @@ class VerifiedHandoffTests(unittest.TestCase):
     def receipt(self):
         return self.work / self.state()["current_receipt"]
 
+    def test_run_with_native_gate_resumes_without_rebuilding_scenery(self):
+        request = self.fixture.case.request
+        write_json(request, dict(read_json(request), quality="scenery"))
+        self.job = self.folder / "scenery-job"
+        handoff_args = ["--job", str(self.job), "--output", str(self.output),
+                        "--require-verification", "--godot", str(self.engine), "--verification-work", str(self.work)]
+        def fail(command, **kwargs):
+            kwargs["stdout"].write("SCRIPT ERROR: synthetic failed import\n")
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch("sys.argv", ["map_generator", "run", "--request", str(request), *handoff_args]), \
+                patch.object(native.subprocess, "run", side_effect=fail):
+            with self.assertRaisesRegex(SystemExit, "gate failed"):
+                generator.main()
+        self.assertFalse(self.output.exists())
+        journal = read_json(self.job / "job.json")
+        self.assertEqual(journal["status"], "completed_with_review")
+        self.assertEqual(journal["stages"]["scenery"]["status"], "succeeded")
+        self.assertEqual(self.state()["attempts"][0]["status"], "failed")
+
+        self.fixture.candidate, _ = handoff.checked_snapshot(self.work, self.state())
+        with patch("sys.argv", ["map_generator", "resume", *handoff_args]), \
+                patch.object(native.subprocess, "run", side_effect=self.fixture.run_engine), \
+                patch.object(generator, "execute_stage", side_effect=AssertionError("must reuse stage checkpoints")), \
+                patch.object(generator, "_export_locked", side_effect=AssertionError("must reuse handoff snapshot")):
+            generator.main()
+        manifest = self.output / "city.json"
+        native.check(manifest, self.engine, self.receipt())
+        self.assertEqual([a["status"] for a in self.state()["attempts"]], ["failed", "passed"])
+        self.assertEqual(read_json(self.job / "job.json")["stages"], journal["stages"])
+        self.assertEqual(read_json(self.output / "generator_validation.json")["quality"], "scenery")
+        self.assertFalse(self.state()["selection_changed"])
+
+    def test_acquire_preflights_native_arguments_before_creating_a_job(self):
+        new_job = self.folder / "no-acquisition"
+        with patch("sys.argv", ["map_generator", "acquire", "--bbox", "-.0005", "-.0005", ".0005", ".0005",
+                                "--id", "fixture", "--name", "Fixture", "--job", str(new_job),
+                                "--output", str(self.output), "--allow-download", "--require-verification"]), \
+                patch.object(generator, "acquire", side_effect=AssertionError("must preflight before acquisition")):
+            with self.assertRaisesRegex(SystemExit, "requires --godot and --verification-work"):
+                generator.main()
+        self.assertFalse(new_job.exists())
+        self.assertFalse(self.output.exists())
+
     def test_final_export_identity_is_verified_without_mutating_checkpoints(self):
         before = generator.tree_hashes(self.job)
         state, _ = generator.load_job(self.job)

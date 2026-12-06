@@ -487,6 +487,24 @@ def install(manifest, output, root=ROOT, *, require_verification=False, godot=No
     return copy_package(manifest, output)
 
 
+def publish_cli_result(args):
+    verified = getattr(args, "require_verification", False)
+    if verified:
+        result = export(args.job, args.output, require_verification=True, godot=args.godot,
+                        verification_work=args.verification_work)
+        journal = read_json(args.verification_work / "handoff.json")
+        print("Exported with fresh native verification; visual approval/selection remain separate:", result)
+        print("Native receipt:", args.verification_work / journal["current_receipt"])
+        return
+    result = export(args.job, args.output)
+    if args.command == "export":
+        print("Exported without rebuilding or changing selection:", result)
+    elif result.name == "expansion_cache.json":
+        print("Exported expansion source cache; no expanded map:", result)
+    else:
+        print("Exported map candidate; native/visual review pending:", result)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -531,10 +549,12 @@ def main():
     handoff = commands.add_parser("export")
     handoff.add_argument("--job", type=Path, required=True)
     handoff.add_argument("--output", type=Path, required=True)
-    handoff.add_argument("--require-verification", action="store_true")
-    handoff.add_argument("--godot", type=Path)
-    handoff.add_argument("--verification-work", type=Path,
-                         help="Retained final-package snapshot, attempts and handoff journal; reuse to resume")
+    for command in (start, capture, workflow, again, handoff):
+        command.add_argument("--require-verification", action="store_true",
+                             help="Require native Godot checks before the final map is exported")
+        command.add_argument("--godot", type=Path)
+        command.add_argument("--verification-work", type=Path,
+                             help="Retained final-package snapshot, attempts and handoff journal; reuse to resume")
     native = commands.add_parser("verify")
     target = native.add_mutually_exclusive_group(required=True)
     target.add_argument("--job", type=Path)
@@ -577,6 +597,16 @@ def main():
             expand_parser.add_argument("--plan", type=Path, required=True)
     args = parser.parse_args()
     try:
+        require_verification = getattr(args, "require_verification", False)
+        if args.command in ("run", "acquire", "expand", "resume", "export"):
+            if require_verification:
+                from tools.map_handoff import verification_paths
+                verification_paths(args.job, args.output, args.godot, args.verification_work)
+                if (args.command == "resume" and (args.job / "expansion.json").exists()
+                        and not (args.job / "expansion-job.json").exists()):
+                    raise ValueError("Verified export requires a playable map, not an expansion source cache.")
+            elif args.godot is not None or args.verification_work is not None:
+                raise ValueError("--godot/--verification-work require --require-verification.")
         if args.command == "assemble-expansion":
             from tools.map_expansion_build import build
             result = build(args.parent, args.cache, args.output, args.replan, args.preserve_reviewed)
@@ -607,13 +637,7 @@ def main():
             print("Installed with fresh native verification; visual approval/selection remain separate:"
                   if args.require_verification else "Installed without changing selection:", result)
         elif args.command == "export":
-            result = export(args.job, args.output, require_verification=args.require_verification,
-                            godot=args.godot, verification_work=args.verification_work)
-            print("Exported with fresh native verification; visual approval/selection remain separate:"
-                  if args.require_verification else "Exported without rebuilding or changing selection:", result)
-            if args.require_verification:
-                journal = read_json(args.verification_work / "handoff.json")
-                print("Native receipt:", args.verification_work / journal["current_receipt"])
+            publish_cli_result(args)
         elif args.command == "verify":
             from tools.map_native_validation import verify, job_candidate
             if args.job:
@@ -672,10 +696,7 @@ def main():
                     state, _ = load(args.job)
                     destination(args.output, args.job, state["original_parent_root"])
                 resume(args.job, allow_download=args.allow_download)
-            result = export(args.job, args.output)
-            print(("Exported expansion source cache; no expanded map:"
-                   if result.name == "expansion_cache.json" else
-                    "Exported map candidate; native/visual review pending:"), result)
+            publish_cli_result(args)
     except (ValueError, OSError, KeyError, TypeError) as error:
         raise SystemExit(str(error)) from None
 

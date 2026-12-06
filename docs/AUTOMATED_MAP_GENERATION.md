@@ -371,7 +371,8 @@ to the requested detailed unattended experience.
 Implementation tracking: [`tools.map_generator`](MAP_GENERATOR.md) now
 coordinates cached-source blockouts or bounded OSM/DEM acquisition, immutable
 inputs, resume, Python validation, and export. Its opt-in scenery quality adds
-the shared template and additive scenery passes in the same job. Native checks
-and visual review remain separate. Expansion preflight and parent-aware source
+the shared template and additive scenery passes in the same job. The build
+command can require native checks before export; visual review and selection
+remain explicit. Expansion preflight and parent-aware source
 capture are available; broader detail coverage, full-map driving, mandatory
 native gates, and general finished-map expansion remain open.
