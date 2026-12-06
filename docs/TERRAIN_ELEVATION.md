@@ -140,6 +140,8 @@ still requires review; this is not automatic reviewed-asset deformation.
   Other unsupported grade-separated roads/tunnels retain explicit skip records.
   Constrained terrain clipping omits only triangles that collapse at exported
   position precision, using the same rule for generated visuals and collision.
+  New constrained blockouts share identical position-and-normal pairs within
+  each mesh, reducing glTF size while preserving faces and hard edges.
 * Road grades above 25% are flagged for engineering review, not silently flattened.
 * Legacy building-template and finish/vegetation/prop placement adapters are
   deferred by `tools.city_pipeline` on DEM maps. Grounded source blockouts and

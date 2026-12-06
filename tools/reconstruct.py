@@ -311,7 +311,8 @@ def make_geometry(arrays, manifest, cfg):
     return surfaces, report
 
 
-def export_gltf(surfaces, destination, batch_prefixes=None, material_roles=None):
+def export_gltf(surfaces, destination, batch_prefixes=None, material_roles=None, *,
+                deduplicate_vertices=False):
     """Embedded glTF 2.0. No implicit unit conversion or texture dependencies."""
     binary = bytearray()
     buffer_views, accessors, meshes, materials, nodes = [], [], [], [], []
@@ -355,9 +356,16 @@ def export_gltf(surfaces, destination, batch_prefixes=None, material_roles=None)
             normals.extend(np.tile(normal, (len(vertices), 1)))
             order.extend(offset+i for i in ([0, 1, 2] if len(vertices) == 3 else [0, 1, 2, 0, 2, 3]))
         vertices = np.asarray(positions, dtype="<f4")
+        normals = np.asarray(normals, dtype="<f4")
+        if deduplicate_vertices:
+            # Include the normal in the key so coincident hard edges stay hard.
+            unique, inverse = np.unique(np.column_stack((vertices, normals)), axis=0,
+                                        return_inverse=True)
+            vertices, normals = unique[:, :3], unique[:, 3:]
+            order = inverse[order]
         pos = accessor(vertices, "VEC3", 5126, 34962)
-        norm = accessor(np.asarray(normals, dtype="<f4"), "VEC3", 5126, 34962)
-        wide = len(positions) > 65535
+        norm = accessor(normals, "VEC3", 5126, 34962)
+        wide = len(vertices) > 65535
         indices = accessor(np.array(order, dtype="<u4" if wide else "<u2"),
                            "SCALAR", 5125 if wide else 5123, 34963)
         # Convert sampled sRGB colors to linear glTF base color factors.

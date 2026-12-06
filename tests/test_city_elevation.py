@@ -79,6 +79,28 @@ class CityElevationTests(unittest.TestCase):
             export_gltf(surfaces, output)
             self.assertTrue(output.exists())
 
+    def test_deduplicated_export_keeps_triangle_order_and_hard_edges(self):
+        # Coplanar neighboring faces share vertices, but the adjoining vertical
+        # face needs its own normal at each shared corner.
+        a, b, c, d, e = [0, 0, 0], [0, 0, 2], [2, 0, 0], [2, 0, 2], [0, 2, 0]
+        surfaces = [("surface", face, [.3, .3, .3], True)
+                    for face in ([a, b, c], [c, b, d], [a, e, b])]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            decoded = []
+            for compact in (False, True):
+                output = root/"out.gltf"
+                export_gltf(surfaces, output, deduplicate_vertices=compact)
+                gltf, buffers = load_scene(output)
+                primitive = gltf["meshes"][0]["primitives"][0]
+                indices = accessor(gltf, buffers, primitive["indices"]).reshape(-1)
+                vertices, normals = (accessor(gltf, buffers, primitive["attributes"][attr])
+                                     for attr in ("POSITION", "NORMAL"))
+                decoded.append((vertices[indices], normals[indices]))
+                self.assertEqual(len(vertices), 7 if compact else 9)
+            for before, after in zip(*decoded):
+                np.testing.assert_array_equal(before, after)
+
     def test_mesh_drape_keeps_material_and_exact_support(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)

@@ -412,7 +412,9 @@ def run(input_path, manifest_path, output, cfg):
     if report.get("terrain", {}).get("status") == "applied":
         batches = {**(batches or {}), "elevation_ground_": "elevation_ground",
                    "road_": "mapped_roads", "foundation_": "Foundation_concrete"}
-    export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches)
+    constrained = report.get("terrain", {}).get("capability") == "inherited_constrained_dem_v1"
+    export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches,
+                deduplicate_vertices=constrained and terrain_state is None)
     if report.get("terrain", {}).get("status") == "applied":
         from tools.terrain_elevation import SupportGrid, settings
         from tools.terrain_shading import smooth_scene
