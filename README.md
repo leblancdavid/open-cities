@@ -289,6 +289,9 @@ See [model/license/Windows evaluation](docs/MODEL.md).
 & $Godot --headless --path . --script res://tests/godot_building_integration_smoke.gd -- --city=res://examples/demo_city/city.json
 ```
 
+For bounded process-parallel Python regression, focused suite selection and
+per-test timing reports, see [docs/TESTING.md](docs/TESTING.md).
+
 Optional **local Reno** regression (not a fresh-checkout prerequisite):
 
 ```powershell
