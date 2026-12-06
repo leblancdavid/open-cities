@@ -123,7 +123,6 @@ func _ready() -> void:
 			var binding := InputEventKey.new()
 			binding.physical_keycode = bindings[action]
 			InputMap.action_add_event(action, binding)
-	get_viewport().msaa_3d = Viewport.MSAA_4X
 	var layer := CanvasLayer.new()
 	register_overlay(layer)
 	city_label = Label.new()

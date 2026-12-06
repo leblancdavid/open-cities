@@ -18,7 +18,18 @@ var overlays_visible := false
 var overlay_layers: Array[CanvasLayer] = []
 var route_guides: Array[Dictionary] = []
 var previous_window_mode := Window.MODE_MAXIMIZED
+var graphics_quality_index := 0
+var graphics_notice: Label
+var graphics_notice_timer: Timer
 const CityPackage = preload("res://game/city_package.gd")
+const GRAPHICS_QUALITY := [
+	{"name": "high", "shadow_size": 8192, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH,
+		"msaa": Viewport.MSAA_4X},
+	{"name": "balanced", "shadow_size": 4096, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		"msaa": Viewport.MSAA_2X},
+	{"name": "low", "shadow_size": 2048, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		"msaa": Viewport.MSAA_DISABLED},
+]
 
 
 func _ready() -> void:
@@ -38,6 +49,14 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	map_data = parsed
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--graphics="):
+			var quality := argument.trim_prefix("--graphics=")
+			for index in range(GRAPHICS_QUALITY.size()):
+				if GRAPHICS_QUALITY[index].name == quality:
+					graphics_quality_index = index
+					break
+	apply_graphics_quality(graphics_quality_index)
 	var packed: PackedScene = load(mesh_path)
 	if packed == null:
 		push_error("Import city assets in Godot before running: " + mesh_path)
@@ -102,13 +121,21 @@ func update_chase_camera(delta: float) -> void:
 func configure_input() -> void:
 	var bindings := {"accelerate": KEY_W, "reverse": KEY_S, "steer_left": KEY_A,
 		"steer_right": KEY_D, "reset": KEY_R, "overview": KEY_TAB,
-		"toggle_overlays": KEY_H, "toggle_fullscreen": KEY_F11}
+		"toggle_overlays": KEY_H, "toggle_fullscreen": KEY_F11, "graphics_quality": KEY_F10}
 	for action: String in bindings:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 		var event := InputEventKey.new()
 		event.physical_keycode = bindings[action]
 		InputMap.action_add_event(action, event)
+
+
+func apply_graphics_quality(index: int) -> void:
+	graphics_quality_index = index
+	var quality: Dictionary = GRAPHICS_QUALITY[index]
+	RenderingServer.directional_shadow_atlas_set_size(quality.shadow_size, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(quality.filter)
+	get_viewport().msaa_3d = quality.msaa
 
 
 func build_collision() -> void:
@@ -296,6 +323,18 @@ func toggle_fullscreen() -> void:
 
 
 func build_hud() -> void:
+	var notice_layer := CanvasLayer.new()
+	add_child(notice_layer)
+	graphics_notice = Label.new()
+	graphics_notice.position = Vector2(24, 24)
+	graphics_notice.add_theme_font_size_override("font_size", 20)
+	graphics_notice.add_theme_constant_override("outline_size", 6)
+	graphics_notice.hide()
+	notice_layer.add_child(graphics_notice)
+	graphics_notice_timer = Timer.new()
+	graphics_notice_timer.one_shot = true
+	graphics_notice_timer.timeout.connect(graphics_notice.hide)
+	notice_layer.add_child(graphics_notice_timer)
 	var layer := CanvasLayer.new()
 	register_overlay(layer)
 	var panel := PanelContainer.new()
@@ -324,7 +363,7 @@ func build_hud() -> void:
 	column.add_child(provenance)
 	var controls := Label.new()
 	var scale_label := "scale unresolved" if str(map_data.scale_status).begins_with("UNRESOLVED") else "1 unit = 1 meter"
-	controls.text = "W S  drive / reverse     A D  steer\nR  reset     TAB  overview\nH  overlays / route guide     F11  fullscreen\nOffline map · %s · inferred solid collision" % scale_label
+	controls.text = "W S  drive / reverse     A D  steer\nR  reset     TAB  overview\nH  overlays / route guide     F10  graphics     F11  fullscreen\nOffline map · %s · inferred solid collision" % scale_label
 	controls.add_theme_font_size_override("font_size", 15)
 	column.add_child(controls)
 	telemetry = Label.new()
@@ -366,6 +405,11 @@ func _process(delta: float) -> void:
 		set_overlays_visible(not overlays_visible)
 	if Input.is_action_just_pressed("toggle_fullscreen"):
 		toggle_fullscreen()
+	if Input.is_action_just_pressed("graphics_quality"):
+		apply_graphics_quality((graphics_quality_index + 1) % GRAPHICS_QUALITY.size())
+		graphics_notice.text = "Graphics: " + str(GRAPHICS_QUALITY[graphics_quality_index].name).capitalize()
+		graphics_notice.show()
+		graphics_notice_timer.start(2.0)
 	update_chase_camera(delta)
 	if Input.is_action_just_pressed("overview"):
 		if chase_camera.current:
