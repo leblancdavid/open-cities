@@ -4,6 +4,8 @@ extends Node3D
 var map_data: Dictionary
 var car: CharacterBody3D
 var chase_camera: Camera3D
+var chase_focus: Vector3
+var chase_reset_count := -1
 var telemetry: Label
 var imported: Node3D
 var city_manifest_path := ""
@@ -56,9 +58,10 @@ func _ready() -> void:
 	chase_camera = Camera3D.new()
 	chase_camera.fov = 65
 	chase_camera.far = maxf(160, float(map_data.get("overview", {}).get("size_m", 0)) * 3)
+	# This camera follows an interpolated pose each rendered frame.
+	chase_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(chase_camera)
-	chase_camera.position = car.position + car.basis * Vector3(0, 7, 11)
-	chase_camera.look_at(car.position + Vector3.UP)
+	update_chase_camera(0.0)
 	build_hud()
 	# An overview camera provides an optional fixed inspection angle.
 	var overview := Camera3D.new()
@@ -80,6 +83,20 @@ func _ready() -> void:
 
 func vec(value: Array) -> Vector3:
 	return Vector3(value[0], value[1], value[2])
+
+
+func update_chase_camera(delta: float) -> void:
+	var pose := car.get_global_transform_interpolated()
+	var desired := pose * Vector3(0, 6, 10)
+	var target := pose.origin + Vector3.UP * 0.7
+	if chase_reset_count != car.reset_count:
+		chase_reset_count = car.reset_count
+		chase_camera.global_position = desired
+		chase_focus = target
+	else:
+		chase_camera.global_position = chase_camera.global_position.lerp(desired, 1.0 - exp(-5.0 * delta))
+		chase_focus = chase_focus.lerp(target, 1.0 - exp(-14.0 * delta))
+	chase_camera.look_at(chase_focus)
 
 
 func configure_input() -> void:
@@ -349,9 +366,7 @@ func _process(delta: float) -> void:
 		set_overlays_visible(not overlays_visible)
 	if Input.is_action_just_pressed("toggle_fullscreen"):
 		toggle_fullscreen()
-	var desired := car.position + car.basis * Vector3(0, 6, 10)
-	chase_camera.position = chase_camera.position.lerp(desired, 1.0 - exp(-5.0 * delta))
-	chase_camera.look_at(car.position + Vector3(0, 0.7, 0))
+	update_chase_camera(delta)
 	if Input.is_action_just_pressed("overview"):
 		if chase_camera.current:
 			$Overview.make_current()

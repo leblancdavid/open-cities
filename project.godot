@@ -34,6 +34,10 @@ project/assembly_name="Open Corners"
 
 theme/custom="res://game/ui_theme.tres"
 
+[physics]
+
+common/physics_interpolation=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

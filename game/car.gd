@@ -20,6 +20,7 @@ const CarVisual = preload("res://game/car_visual.gd")
 func _ready() -> void:
 	name = "Car"
 	floor_snap_length = 0.4
+	floor_constant_speed = true
 	var collision := CollisionShape3D.new()
 	# A 12 cm lower chamfer avoids snagging a box nose on triangle seams
 	# where an inferred approach slope meets a flat bridge deck.
@@ -49,6 +50,7 @@ func reset_car(reason: String = "manual") -> void:
 	reset_count += 1
 	last_reset_reason = reason
 	visual.reset_motion()
+	reset_physics_interpolation()
 
 
 func _physics_process(delta: float) -> void:
