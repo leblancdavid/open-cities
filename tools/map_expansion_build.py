@@ -37,10 +37,10 @@ def policy():
 
 
 def eligible(parent, city, data, preserve_reviewed=False):
-    reviewed = any(city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks"))
+    reviewed = any(city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration"))
     if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
-    allowed = ALLOWED | ({"pipeline", "presentation", "terrain_sidewalks"} if preserve_reviewed else set())
+    allowed = ALLOWED | ({"pipeline", "presentation", "terrain_sidewalks", "iteration"} if preserve_reviewed else set())
     if set(city) - allowed:
         raise ValueError("Unsupported parent finish/runtime contracts require migration: " +
                          ", ".join(sorted(set(city) - allowed)))

@@ -52,6 +52,11 @@
     "limits": "Known embedded shared-kit meshes only, no authored textures/UVs, no added collision, species inference or placement."
   },
   "record_contract": {
+    "iteration_expansion_state": {
+      "owner": "tools/map_iteration_preservation.py",
+      "version": 1,
+      "scope": "Explicit preserve-reviewed DEM expansion carries scoped sidewalk-publication iteration metadata as historical state only. Archives old bytes, retains framework inventory, rebases map/support headers and resets active verification/visual status. Other old modes and fixture migration remain unsupported."
+    },
     "sidewalk_publication_iteration": {
       "owner": "tools/sidewalk_publication_iteration.py",
       "version": 1,

@@ -49,6 +49,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Mapped terrain sidewalks | Opt-in pipeline/iteration adapter with mapped side/width evidence, full-width straight tiles, actual exported DEM support, exclusions, coverage and native vertex checks | Visual-only; no inferred widths, access, ramps, crossings, constrained terrain or automatic continuation/expansion migration |
 | Sidewalk expansion state | Explicit reviewed DEM expansion retains sidewalk rows/assets/descriptors and original report bindings; active map/support headers rebase and added roads stay unassessed | No new paving; iteration/fixture roots, street replacements and general finished-map migration still block |
 | New-area sidewalk planning/publication | Review-only plan plus explicit standalone or scoped selected-map publication; frozen recipe/cumulative budgets, immutable bindings and dedicated additive proof | No automatic continuation or general iteration-root migration; native support/preservation/seam drives and matched review required |
+| Historical publication iteration state | Explicit reviewed DEM expansion archives scoped publication reports, retains framework inventories, rebases active map/support state and marks new areas unassessed | No approval transfer; other old iteration modes, fixture roots and constrained terrain remain unsupported |
 
 Related shared work is also committed: selected-map iteration
 (`tools.city_iterate`), explicit additive lamp fixtures, opt-in urban mineral

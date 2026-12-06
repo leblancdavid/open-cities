@@ -72,8 +72,10 @@ selected-source captures. It is not general iteration-root migration.
 
 One publication is allowed per expansion. Later explicit state-only expansion
 can retain its tiles; another fresh plan can then assess the next added region.
-Iteration/fixture root migration, changed recipes, curves, ramps/crossings,
+Other old iteration modes and fixture root migration, changed recipes, curves, ramps/crossings,
 reviewed street replacement and constrained water/bridge terrain remain blocked.
+Scoped publication metadata can continue as
+[historical expansion state](ITERATION_EXPANSION_STATE.md), without approval transfer.
 When no local map is selected, previews remain synthetic and unselected.
 
 ## Reproducible synthetic preview

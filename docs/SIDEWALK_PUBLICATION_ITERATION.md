@@ -61,10 +61,12 @@ visible in gameplay.
 
 ## Scope limits
 
-Input `iteration`/fixture roots, legacy supports, changed recipes, curves,
+General old `iteration`/fixture roots, legacy supports, changed recipes, curves,
 crossings/ramps and constrained water/bridge terrain still require separate
-migration. The new iteration report does not make its resulting package eligible
-for future general iteration-root expansion. Automatic publishing remains off.
+migration. A bounded [historical-state adapter](ITERATION_EXPANSION_STATE.md)
+can now carry this scoped publication report through explicit reviewed DEM
+expansion, without transferring approval. Other modes still block.
+Automatic publishing remains off.
 Rights/imagery approval and whole-map visual approval stay separate.
 
 An invented isolated project can exercise the complete loop without touching

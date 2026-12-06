@@ -62,11 +62,19 @@ def active_report(source, metadata, additions, plan):
 def geometry(parent, path, baseline):
     from tools.city_urban_surfaces import ground_faces
     from tools.map_expansion_build import ALLOWED
-    if set(baseline)-ALLOWED-{"pipeline", "presentation", "terrain_sidewalks"}:
+    after = read_json(asset_path(path, baseline["map"]))
+    allowed = ALLOWED | {"pipeline", "presentation", "terrain_sidewalks"}
+    if baseline.get("iteration"):
+        from tools.map_iteration_preservation import inventory, KIND
+        report = read_json(asset_path(path, baseline["iteration"]))
+        if report.get("kind") != KIND:
+            raise ValueError("Unsupported expansion root contracts require historical iteration migration.")
+        inventory(path, baseline, after)
+        allowed.add("iteration")
+    if set(baseline)-allowed:
         raise ValueError("Unsupported expansion root contracts require a dedicated publication migration.")
     old = validate(parent)
     before = read_json(asset_path(parent, old["map"]))
-    after = read_json(asset_path(path, baseline["map"]))
     report = read_json(asset_path(path, baseline["terrain_sidewalks"]))
     result, parts = planner.proposal_geometry(after, before, ground_faces(path, baseline),
         sidewalks.reservations(path, baseline, after), report["profile"], report["placements"])
@@ -96,7 +104,7 @@ def check_publication(parent, candidate, city):
         raise ValueError("Publication changed inherited expanded assets.")
     changed = {"files", "terrain_sidewalks", "visual_layers", "scenery_finish", "detail_coverage", "redistribution_approved"}
     iteration_file = None
-    if city.get("iteration") and not baseline.get("iteration"):
+    if city.get("iteration") and city.get("iteration") != baseline.get("iteration"):
         from tools.sidewalk_publication_iteration import metadata
         iteration_file = metadata(candidate, city, baseline, entry)
         changed.add("iteration")

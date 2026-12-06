@@ -207,6 +207,8 @@ def verification(city_path, godot, output, root=ROOT):
     city_path, output, godot = Path(city_path).resolve(), Path(output).resolve(), Path(godot).resolve()
     city = validate(city_path)
     run = read_json(asset_path(city_path, city["iteration"]))
+    if run.get("kind") == "CITY_ITERATION_STATE":
+        raise ValueError("Historical expansion state is not a new iteration build; build and verify a fresh candidate.")
     if run.get("enabled", {}).get("publish_expansion_sidewalks"):
         from tools.sidewalk_publication_iteration import verification as verify_publication
         return verify_publication(city_path, godot, output, root)
@@ -329,6 +331,8 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT):
     city = validate(city_path)
     run = read_json(asset_path(city_path, city["iteration"]))
     receipt = read_json(receipt_path)
+    if run.get("kind") == "CITY_ITERATION_STATE":
+        raise ValueError("Historical expansion state has no current visual/native approval; build a fresh iteration candidate.")
     if run.get("enabled", {}).get("publish_expansion_sidewalks"):
         from tools.sidewalk_publication_iteration import check
         check(city_path, receipt_path, root)

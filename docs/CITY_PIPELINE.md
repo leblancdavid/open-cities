@@ -76,6 +76,9 @@ Configuration:
   only new road records and does not publish geometry or enable a pipeline stage.
   Its separate explicit [publication adapter](SIDEWALK_EXPANSION_PUBLICATION.md)
   consumes a fresh plan; native additive preservation and review remain required.
+  Scoped publication iteration records can also continue as
+  [historical expansion state](ITERATION_EXPANSION_STATE.md), never as approval
+  of the added geography.
 * `config/surface_material_policy.json`: inferred template finishes; the default
   `surface_materials` stage textures new shared templates only. A profile-local
   `surface_material_policy` object can select a different art direction.

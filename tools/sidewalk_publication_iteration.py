@@ -30,6 +30,12 @@ def uri_path(uri, root):
 def metadata(path, city, baseline, publication):
     """Permit exactly one hashed iteration record, not arbitrary extra fields/assets."""
     policy()
+    if baseline.get("iteration"):
+        from tools.map_iteration_preservation import inventory, KIND
+        prior = read_json(asset_path(path, baseline["iteration"]))
+        if prior.get("kind") != KIND:
+            raise ValueError("Only historical iteration state can precede a new scoped publication record.")
+        inventory(path, baseline, read_json(asset_path(path, baseline["map"])))
     relative = city["iteration"]
     expected = "iteration/"+publication["source_city_sha256"][:16]+"/report.json"
     if relative != expected or relative not in city["files"]:
