@@ -95,3 +95,9 @@ It exercises explicit review/selection checks, native receipt and capture
 tampering, mode conflicts and rejection of altered iteration metadata.
 An initial test-harness naming collision shadowed `TestCase.run`; it was fixed
 before this successful replay. Full integrated release results are separate.
+The complete four-worker suite at `7b57106` subsequently passed 756 tests:
+729 passed, 27 optional/private/platform skips in 1581.4 s (26m21s).
+Evidence: `work/sidewalk_iteration_full_release_v1/summary.json`.
+This includes selected-workflow integration, not the later separate historical
+iteration-state expansion slice. Concurrent local testing increased elapsed time;
+no speedup is claimed from this release run.
