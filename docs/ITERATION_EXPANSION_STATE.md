@@ -73,4 +73,10 @@ All five focused state tests passed, covering immutable history/assets,
 approval reset, stale-frame/lineage rejection, repeated expansion, another
 explicit publication and atomic budget failures
 (`iteration_state_focused_v1.log` in the approved local temporary folder).
-Broader affected-module and full-suite evidence is recorded separately.
+The complete four-worker Python regression at `9624ab0` ran 761 tests:
+734 passed, 27 skipped, and zero failures in 1124.7 s (18m45s). This includes the
+five historical-state tests and the existing expansion, sidewalk publication,
+selected-map iteration and native-verifier tests.
+Evidence: `work/iteration_state_full_release_v1/summary.json`.
+The synthetic Godot receipt was also rechecked against this combined tree and
+remained current. No real map was selected or promoted.
