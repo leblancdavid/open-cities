@@ -17,9 +17,12 @@ func _initialize() -> void:
 
 func index_ground(world: Node3D) -> void:
 	var references := 0
+	var expansion := RegEx.new()
+	expansion.compile("^expansion_[0-9a-f]{16}_")
 	for mesh: MeshInstance3D in world.imported.find_children("*", "MeshInstance3D", true, false):
 		var name := str(mesh.name)
-		if not (name == "elevation_ground" or name.begins_with("elevation_ground_") or name.begins_with("inferred_land")):
+		name = expansion.sub(name, "")
+		if not (name == "elevation_ground" or name.begins_with("elevation_ground_") or name == "inferred_flat_ground" or name == "inferred_land" or name.begins_with("inferred_land_")):
 			continue
 		for surface in range(mesh.mesh.get_surface_count()):
 			var arrays := mesh.mesh.surface_get_arrays(surface)

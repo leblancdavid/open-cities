@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "terrain_sidewalk_expansion_plan_v1": {
+      "owner": "tools/city_sidewalk_expansion.py",
+      "status": "review_required",
+      "publishes_geometry": false,
+      "automatic_selection": false,
+      "inherited_ground_clearance_m": 0.25,
+      "limits": [
+        "Planning only on an exact, preserved, otherwise supported DEM expansion parent/candidate pair.",
+        "Assesses only added road records, outside the complete inherited ground envelope and existing object reservations.",
+        "Uses frozen inherited sidewalk recipe, mapped evidence and actual exported ground; tile and triangle budgets are cumulative.",
+        "Does not publish geometry, update active support reports, enable pipeline generation, approve access or change selection.",
+        "Additive expansion descriptor/native proof integration is unfinished; generation remains review-required."
+      ]
+    },
     "terrain_sidewalk_state_expansion_v1": {
       "owner": "tools/map_sidewalk_preservation.py",
       "status": "available_with_review_limits",

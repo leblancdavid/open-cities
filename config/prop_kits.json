@@ -52,6 +52,11 @@
     "limits": "Known embedded shared-kit meshes only, no authored textures/UVs, no added collision, species inference or placement."
   },
   "record_contract": {
+    "sidewalk_expansion_planning": {
+      "owner": "tools/city_sidewalk_expansion.py",
+      "version": 1,
+      "scope": "Review-only proposals for added road records outside inherited ground. Reuses terrain sidewalk generator and frozen recipe, cumulative budgets and reservations. No geometry publisher or automatic pipeline/selected-map integration."
+    },
     "sidewalk_expansion_state": {
       "owner": "tools/map_sidewalk_preservation.py",
       "version": 1,

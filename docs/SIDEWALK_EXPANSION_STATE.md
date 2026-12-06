@@ -54,6 +54,11 @@ generator remain distinct workflows; no available selected map means no real
 map application. New-area sidewalk generation/continuation is a separate
 adapter, not permission to regenerate old paving.
 
+The follow-up [new-area planner](SIDEWALK_EXPANSION_PLANNING.md) can assess
+added road records using shared evidence/support rules and cumulative budgets.
+It publishes proposals only; additive geometry/descriptor verification is
+unfinished, so no automatic continuation is implied.
+
 ## Synthetic verification
 
 `cities/sidewalk_expansion_candidate_sidewalk_state_v1` was built from the

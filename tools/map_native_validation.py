@@ -23,6 +23,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/city_terrain_sidewalks.py", "tools/city_design.py", "tools/city_urban_surfaces.py",
                   "config/terrain_sidewalks.json",
                   "tools/map_sidewalk_preservation.py",
+                  "tools/terrain_shading.py",
                   "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json")
 

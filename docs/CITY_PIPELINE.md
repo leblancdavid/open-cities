@@ -72,6 +72,8 @@ Configuration:
   adapter is separate from the still-deferred flat-ground `streets` stage;
   gaps, unknown evidence and visual review remain explicit.
   See [TERRAIN_SIDEWALKS.md](TERRAIN_SIDEWALKS.md).
+  The standalone [expansion planner](SIDEWALK_EXPANSION_PLANNING.md) assesses
+  only new road records and does not publish geometry or enable a pipeline stage.
 * `config/surface_material_policy.json`: inferred template finishes; the default
   `surface_materials` stage textures new shared templates only. A profile-local
   `surface_material_policy` object can select a different art direction.

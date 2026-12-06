@@ -3,6 +3,7 @@ import argparse
 import base64
 import copy
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -17,6 +18,7 @@ GROUND_NAMES = {"inferred_land", "elevation_ground", "inferred_flat_ground"}
 
 
 def is_ground(name):
+    name = re.sub(r"^expansion_[0-9a-f]{16}_", "", name, count=1)
     return name in GROUND_NAMES or name.startswith(("inferred_land_", "elevation_ground_"))
 
 
