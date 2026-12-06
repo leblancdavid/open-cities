@@ -74,7 +74,7 @@ def reservations(city_path, city, data, *, finishing_greenery_ids=()):
     if city.get("scenery"):
         shapes.extend(shape(s["geometry"]).buffer(.1) for s in
                       read_json(asset_path(city_path, city["scenery"])).get("selections", []) if s.get("geometry"))
-    for key in ("mapped_paving", "mapped_grass"):
+    for key in ("mapped_paving", "mapped_grass", "mapped_plaza"):
         if city.get(key):
             shapes.extend(shape(row["geometry"]).buffer(.1) for row in
                           read_json(asset_path(city_path, city[key]))["placements"])

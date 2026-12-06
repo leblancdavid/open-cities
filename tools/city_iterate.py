@@ -224,7 +224,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         recipe["scenery_stages"] = batch_stages
         recipe["enabled"].update(scenery_batch=True, auto_frontage="frontage" in applied,
                                  **{key: key in applied for key in ("frontage", "mapped_crossings", "mapped_paving",
-                                                                     "mapped_woodland", "bridge_finish", "mapped_grass",
+                                                                      "mapped_woodland", "bridge_finish", "mapped_grass", "mapped_plaza",
                                                                      "terrain_sidewalks")})
         recipe["enabled"]["lane_markings"] = lane_markings if "lane_markings" in applied else None
     if publish_expansion_sidewalks:
@@ -339,6 +339,7 @@ def verification(city_path, godot, output, root=ROOT):
         lane_markings = run.get("enabled", {}).get("lane_markings")
         bridge_finish = run.get("enabled", {}).get("bridge_finish")
         mapped_grass = run.get("enabled", {}).get("mapped_grass")
+        mapped_plaza = run.get("enabled", {}).get("mapped_plaza")
         scenery_batch = run.get("enabled", {}).get("scenery_batch")
         if any((river_finish, frontage, mapped_crossings, mapped_paving, mapped_woodland, lane_markings, bridge_finish,
                  mapped_grass, scenery_batch, passages)):
@@ -378,6 +379,7 @@ def verification(city_path, godot, output, root=ROOT):
         for enabled, check in ((mapped_crossings, "crossing_integration"), (mapped_paving, "paving_integration"),
                                (mapped_woodland, "woodland_integration"), (lane_markings, "lane_integration"),
                                (bridge_finish, "bridge_finish_integration"), (mapped_grass, "grass_integration"),
+                               (mapped_plaza, "plaza_integration"),
                                (run.get("enabled", {}).get("auto_frontage"), "frontage_integration")):
             if not enabled:
                 continue
@@ -444,7 +446,8 @@ def verification(city_path, godot, output, root=ROOT):
                 views.append(dict(name=f"crossing_{index:02}", target=target,
                                   position=[target[0]+dx, target[1]+8, target[2]+dz], fov=65))
         for enabled, field, view_name in ((mapped_paving, "mapped_paving", "paving"),
-                                          (mapped_grass, "mapped_grass", "grass")):
+                                          (mapped_grass, "mapped_grass", "grass"),
+                                          (mapped_plaza, "mapped_plaza", "plaza")):
             if not enabled:
                 continue
             from math import atan, degrees
@@ -628,6 +631,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("mapped_grass") and not any(
             c.get("check") == "grass_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native mapped grass verification is missing.")
+    if run.get("enabled", {}).get("mapped_plaza") and not any(
+            c.get("check") == "plaza_integration" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native mapped plaza verification is missing.")
     if run.get("enabled", {}).get("auto_frontage") and not any(
             c.get("check") == "frontage_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native automatic frontage integration verification is missing.")

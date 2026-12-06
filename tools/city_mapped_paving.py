@@ -1,4 +1,4 @@
-"""Finish mapped surface parking or grass on exported bare ground."""
+"""Finish mapped surface parking, grass or pedestrian plazas on exported bare ground."""
 from pathlib import Path
 import tempfile
 
@@ -30,11 +30,18 @@ def material(tags):
     return None
 
 
-def supported_lot(area, surface, reserved, role, color):
+def concrete_plaza(tags):
+    return (tags.get("highway") == "pedestrian" and tags.get("area") == "yes"
+            and tags.get("surface") == "concrete" and tags.get("access") not in ("no", "private")
+            and all(tags.get(key) in (None, "no") for key in ("bridge", "tunnel", "covered"))
+            and str(tags.get("layer", "0")) == "0")
+
+
+def supported_lot(area, surface, reserved, role, color, *, offset_m=.018):
     available = area.difference(reserved)
     if available.area < 20:
         raise ValueError("No clear part of the mapped area is large enough.")
-    faces = supported_surface_faces(surface, available, .018, role, STREET_PALETTE[role] if color is None else color)
+    faces = supported_surface_faces(surface, available, offset_m, role, STREET_PALETTE[role] if color is None else color)
     polygons = [Polygon([point[::2] for point in face]) for _, face, _, _ in faces]
     covered = unary_union(polygons)
     if covered.area < max(20, available.area*.75):
@@ -45,10 +52,17 @@ def supported_lot(area, surface, reserved, role, color):
 
 
 def build(city_path, output, *, cover="parking"):
-    if cover not in ("parking", "grass"):
+    if cover not in ("parking", "grass", "plaza"):
         raise ValueError("Unsupported mapped ground cover.")
     grass = cover == "grass"
-    field = "mapped_grass" if grass else "mapped_paving"
+    plaza = cover == "plaza"
+    field, suffix, basis, kind, source_credit = {
+        "parking": ("mapped_paving", "mapped-paving", "mapped_surface_parking_and_material",
+                    "MAPPED_SURFACE_PAVING", "Parking area and material tags"),
+        "grass": ("mapped_grass", "mapped-grass", "mapped_grass_landcover", "MAPPED_GRASS_COVER", "Grass boundaries"),
+        "plaza": ("mapped_plaza", "mapped-plaza", "mapped_pedestrian_area_and_material",
+                  "MAPPED_PLAZA_PAVING", "Pedestrian area and material tags"),
+    }[cover]
     city_path, output = (Path(p).resolve() for p in (city_path, output))
     city = validate(city_path)
     if output.exists() or output.is_relative_to(city_path.parent) or city_path.parent.is_relative_to(output):
@@ -64,7 +78,8 @@ def build(city_path, output, *, cover="parking"):
     normals = np.cross(faces[:, 1]-faces[:, 0], faces[:, 2]-faces[:, 0])
     surface = TriangleSurface(faces[np.linalg.norm(normals[:, [0, 2]], axis=1) <= .20*np.abs(normals[:, 1])])
     features = read_json(asset_path(city_path, layout))["features"]
-    lots = sorted((f for f in features if scenery_kind(f.get("properties", {})) == cover), key=lambda f: f["id"])
+    lots = sorted((f for f in features if (concrete_plaza(f.get("properties", {})) if plaza
+                   else scenery_kind(f.get("properties", {})) == cover)), key=lambda f: f["id"])
     if grass:
         lots = [f for f in lots if f["properties"].get("landuse") == "grass"
                 and f["properties"].get("surface") in (None, "grass")
@@ -73,6 +88,9 @@ def build(city_path, output, *, cover="parking"):
     if len(lots) > 128 or len({f["id"] for f in lots}) != len(lots):
         raise ValueError("Mapped ground finish needs at most 128 uniquely identified areas.")
     reserved = reservations(city_path, city, data, finishing_greenery_ids={f["id"] for f in lots} if grass else ())
+    if plaza:
+        reserved = reserved.union(unary_union([Polygon(row["footprint"]).buffer(.1)
+                                              for row in data.get("building_passages", [])]))
     if grass:
         paths = [transform(project, shape(f["geometry"])).buffer(.6) for f in features
                  if f.get("properties", {}).get("highway") in ("footway", "path", "pedestrian", "cycleway", "steps")]
@@ -87,7 +105,7 @@ def build(city_path, output, *, cover="parking"):
     for feature in lots:
         identity, tags = feature["id"], feature["properties"]
         area = shape(feature["geometry"])
-        roles = ("grass", "Scenery_grass") if grass else material(tags)
+        roles = (("grass", "Scenery_grass") if grass else ("sidewalk", "Urban_concrete") if plaza else material(tags))
         if not roles or area.geom_type not in ("Polygon", "MultiPolygon") or not area.is_valid:
             skipped.append(dict(source_feature_id=identity, reason="Missing eligible ground polygon or material."))
             continue
@@ -98,7 +116,8 @@ def build(city_path, output, *, cover="parking"):
         role, batch = roles
         color = GROUND_COLORS[role]
         try:
-            parts, covered = supported_lot(area, surface, reserved, role, color)
+            # Give broad plaza surfaces more depth separation in tall-city overview cameras.
+            parts, covered = supported_lot(area, surface, reserved, role, color, offset_m=.025 if plaza else .018)
         except ValueError as error:
             skipped.append(dict(source_feature_id=identity, reason=str(error)))
             continue
@@ -107,8 +126,7 @@ def build(city_path, output, *, cover="parking"):
             continue
         points = np.asarray([p for _, face, _, _ in parts for p in face])
         records.append(dict(source_feature_id=identity,
-                            anchor_id=identity+("/mapped-grass/v1" if grass else "/mapped-paving/v1"),
-                            basis="mapped_grass_landcover" if grass else "mapped_surface_parking_and_material",
+                            anchor_id=f"{identity}/{suffix}/v1", basis=basis,
                             material="grass" if grass else tags["surface"],
                             bounds_min=points.min(axis=0).tolist(), bounds_max=points.max(axis=0).tolist(),
                             geometry=mapping(covered), area_m2=covered.area, triangles=len(parts)))
@@ -126,7 +144,6 @@ def build(city_path, output, *, cover="parking"):
         folder = staged / prefix
         folder.mkdir(parents=True)
         credit = prefix+"/ATTRIBUTION.md"
-        source_credit = "Grass boundaries" if grass else "Parking area and material tags"
         (staged / credit).write_text(source_credit+" © OpenStreetMap contributors, ODbL. "
             "Original visual surfacing on inherited ground; no new props, access or collision.\n", encoding="utf-8")
         inherited = set(city["files"])
@@ -139,7 +156,7 @@ def build(city_path, output, *, cover="parking"):
             record["scene"] = scene
             city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit,
                                                             translation=origin.tolist()))
-        summary = dict(schema_version=1, kind="MAPPED_GRASS_COVER" if grass else "MAPPED_SURFACE_PAVING",
+        summary = dict(schema_version=1, kind=kind,
                        source_city_sha256=source_hash,
                        source_layout_sha256=city["files"][layout], placements=records, skipped=skipped,
                        collision_changed=False, access_verified=False)

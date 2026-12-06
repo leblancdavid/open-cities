@@ -306,6 +306,11 @@ explicit `landuse=grass` polygons, with the shared grass material. It finishes
 supported exposed ground within the mapped boundaries and preserves paths,
 existing scenery and collision. Park and woodland tags alone do not qualify.
 
+The scenery batch also finishes eligible concrete pedestrian area polygons.
+It clips the concrete to exposed exported ground, preserves existing paving
+and covered roads, and sends the result through native and visual review.
+The finish conveys neither legal access nor sidewalk support for fixtures.
+
 `city_iterate build --mapped-woodland` places static trees from the shared
 park planting kit only inside mapped `natural=wood` polygons. It qualifies
 each trunk base on exported ground, reserves the full crown, and avoids mapped

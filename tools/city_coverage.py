@@ -88,6 +88,7 @@ def inventory(city_path, city, data):
         relative = city["building_passages"]
         sources[relative] = digest(asset_path(city_path, relative))
     collect(city.get("mapped_grass"), [("placements", "mapped_grass")])
+    collect(city.get("mapped_plaza"), [("placements", "mapped_plaza")])
     collect(city.get("street_life"), [("displays", "display"), ("details", "street_detail")])
     collect(city.get("occupancy"), [("vehicles", "parked_vehicle")])
     if city.get("natural_planting"):

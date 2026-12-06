@@ -72,6 +72,8 @@ def build(source, output, lane_profile=None):
                                      "No inspectable shared bare ground"))
         run("mapped_grass", lambda src, dst: ground(src, dst, cover="grass"),
             ("No supported mapped ground", "Mapped ground finish requires", "No inspectable shared bare ground"))
+        run("mapped_plaza", lambda src, dst: ground(src, dst, cover="plaza"),
+            ("No supported mapped ground", "Mapped ground finish requires", "No inspectable shared bare ground"))
         run("mapped_woodland", woodland,
             ("No supported woodland trees", "Choose a map with one to", "Woodland requires",
              "Inherited woodland or reviewed scenery", "No inspectable shared bare ground"))
