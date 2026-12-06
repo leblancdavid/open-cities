@@ -25,11 +25,18 @@ STREET_PALETTE = dict(asphalt=[0.24, 0.26, 0.27], sidewalk=[0.67, 0.65, 0.59],
 
 def supported_paving_faces(surface, area, offset_m, material="sidewalk", color=None):
     """Shared paving visual on clipped exported planes; no new support/collision."""
-    if material not in STREET_PALETTE or not math.isfinite(offset_m) or not .01 <= offset_m <= .025:
+    if material not in STREET_PALETTE:
         raise ValueError("Unsupported terrain paving finish or rendering offset.")
-    color = np.asarray(STREET_PALETTE[material] if color is None else color, dtype=float)
+    return supported_surface_faces(surface, area, offset_m, material, STREET_PALETTE[material] if color is None else color)
+
+
+def supported_surface_faces(surface, area, offset_m, material, color):
+    """Thin visual finish following the exact exported support planes."""
+    if not math.isfinite(offset_m) or not .01 <= offset_m <= .025:
+        raise ValueError("Unsupported terrain rendering offset.")
+    color = np.asarray(color, dtype=float)
     if color.shape != (3,) or not np.isfinite(color).all() or (color < 0).any() or (color > 1).any():
-        raise ValueError("Invalid terrain paving palette.")
+        raise ValueError("Invalid terrain finish palette.")
     parts = []
     for index in sorted(surface.tree.query(area, predicate="intersects")):
         clipped = surface.polygons[index].intersection(area)

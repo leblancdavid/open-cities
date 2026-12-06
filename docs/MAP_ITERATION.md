@@ -112,6 +112,9 @@ Use `--mapped-paving` for an automatic search of mapped asphalt and concrete
 surface parking. It follows the same verify, review and `--keep-selection`
 promotion steps, with captures of the newly surfaced lots.
 
+Use `--mapped-grass` for supported mapped grass areas. This uses the same
+ground finish, verification and stable-path promotion, with no added props.
+
 Use `--mapped-woodland` for bounded static tree placements in mapped woodland.
 The same verification and stable-path promotion apply, with matched views of
 the new groves.

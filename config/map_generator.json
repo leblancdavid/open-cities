@@ -1,6 +1,15 @@
 {
   "schema_version": 1,
   "capabilities": {
+    "mapped_grass_finish_v1": {
+      "owner": "tools/city_mapped_paving.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Opt-in mapped grass polygons only, using shared bare-ground overlays and the existing grass material.",
+        "Mapped paths, other land cover and existing details retain clearance; no planting or added collision."
+      ]
+    },
     "bridge_rail_finish_v1": {
       "owner": "tools/city_bridge_finish.py",
       "status": "available_with_review_limits",

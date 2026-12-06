@@ -59,7 +59,7 @@ def ground_faces(city_path, city):
     return np.asarray(faces)
 
 
-def reservations(city_path, city, data):
+def reservations(city_path, city, data, *, finishing_greenery_ids=()):
     from tools.city_lamp_props import sidewalk_faces
     shapes = [existing_prop_footprints(city_path, city).buffer(.15)]
     shapes.extend(Polygon(np.asarray(b["footprint"])[:, [0, 2]]).buffer(.08) for b in data["buildings"])
@@ -74,9 +74,10 @@ def reservations(city_path, city, data):
     if city.get("scenery"):
         shapes.extend(shape(s["geometry"]).buffer(.1) for s in
                       read_json(asset_path(city_path, city["scenery"])).get("selections", []) if s.get("geometry"))
-    if city.get("mapped_paving"):
-        shapes.extend(shape(row["geometry"]).buffer(.1) for row in
-                      read_json(asset_path(city_path, city["mapped_paving"]))["placements"])
+    for key in ("mapped_paving", "mapped_grass"):
+        if city.get(key):
+            shapes.extend(shape(row["geometry"]).buffer(.1) for row in
+                          read_json(asset_path(city_path, city[key]))["placements"])
     if city.get("riverfront"):
         meadow = read_json(asset_path(city_path, city["riverfront"])).get("meadow_geometry")
         if meadow:
@@ -94,6 +95,8 @@ def reservations(city_path, city, data):
             raise ValueError("Cannot protect source green parcels without a georeference.")
         for feature in read_json(asset_path(city_path, relative))["features"]:
             tags = feature.get("properties", {})
+            if feature.get("id") in finishing_greenery_ids:
+                continue
             if (tags.get("landuse") in ("grass", "forest", "meadow", "recreation_ground", "cemetery") or
                     tags.get("leisure") in ("park", "garden", "nature_reserve", "pitch", "playground") or
                     tags.get("natural") in ("wood", "grassland", "wetland", "scrub", "water")):

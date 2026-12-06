@@ -12,6 +12,26 @@ from tools.reconstruct import read_json
 
 
 class MappedPavingTests(unittest.TestCase):
+    def test_grass_uses_explicit_landcover_and_keeps_source_assets(self):
+        def tag_grass(layout):
+            for feature in layout["features"]:
+                if feature["id"] == "fixture/park":
+                    feature["properties"] = {"landuse": "grass"}
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = test_city_pipeline.CityPipelineTests.make_city(root / "source", tag_grass)
+            before = validate(source)
+            result = build(source, root / "candidate", cover="grass")
+            candidate = root / "candidate"
+            after = validate(candidate / "city.json")
+            self.assertTrue(before["files"].items() <= after["files"].items())
+            self.assertEqual(before["map"], after["map"])
+            self.assertEqual([row["source_feature_id"] for row in result["placements"]], ["fixture/park"])
+            audit = read_json(candidate / after["scenery_finish"])
+            self.assertTrue(any(row["material_name"] == "Scenery_grass" and row["status"] == "textured"
+                                for row in audit["coverage"]))
+
     def test_package_adds_only_eligible_lots_and_preserves_inherited_files(self):
         def tag_lots(layout):
             for feature in layout["features"]:

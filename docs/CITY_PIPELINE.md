@@ -270,6 +270,11 @@ and existing detailed surfaces. It surfaces up to six lots per review and adds
 no parking layout, access or collision. Continuation and other materials
 require review.
 
+`city_iterate build --mapped-grass` uses the same ground overlay adapter for
+explicit `landuse=grass` polygons, with the shared grass material. It finishes
+supported exposed ground within the mapped boundaries and preserves paths,
+existing scenery and collision. Park and woodland tags alone do not qualify.
+
 `city_iterate build --mapped-woodland` places static trees from the shared
 park planting kit only inside mapped `natural=wood` polygons. It qualifies
 each trunk base on exported ground, reserves the full crown, and avoids mapped
