@@ -48,7 +48,7 @@ def fixture(owner, with_tiles=True, pipeline=False):
     return case, capture(case, case.parent, BOUNDS, "first")
 
 
-def path_fixture(owner, *, publication_paths=False, road_sides=False):
+def path_fixture(owner, *, publication_paths=False, road_sides=False, inherited_width=True):
     raw = copy.deepcopy(acquisition_fixtures.RAW)
     if road_sides:
         raw["elements"][0]["tags"].update(sidewalk="left", **{"sidewalk:left:width": "4.5"})
@@ -59,6 +59,9 @@ def path_fixture(owner, *, publication_paths=False, road_sides=False):
 
     raw["elements"].extend([sidewalk(201, -.00040, .00040, -.000075),
                             sidewalk(202, -.00040, .00040, -.00013)])
+    if not inherited_width:
+        for path in raw["elements"][-2:]:
+            path["tags"].pop("width")
     case = acquisition_fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
     owner.addCleanup(case.doCleanups)
     with patch.object(acquisition_fixtures, "RAW", raw):
@@ -86,6 +89,35 @@ def active(parent):
 
 
 class SidewalkPreservationTests(unittest.TestCase):
+    def test_unfinished_inherited_paths_do_not_hide_new_paths_from_review(self):
+        case, cache = path_fixture(self, publication_paths=True, inherited_width=False)
+        original = active(case.parent)
+        self.assertEqual(original["placements"], [])
+        self.assertEqual({row["source_path_id"] for row in original["skipped"] if "source_path_id" in row},
+                         {"osm/way/201", "osm/way/202"})
+
+        output = case.folder/"expanded_unfinished_paths"
+        assembly.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        current = active(candidate)
+        added = [f"osm/way/{identity}" for identity in (203, 204, 205, 206)]
+        self.assertEqual(current["placements"], [])
+        self.assertEqual(current["expansion_continuation"]["added_path_ids"], added)
+        self.assertEqual(current["source_layout_sha256"], city["files"][city["generation_sources"]["layout"]])
+        self.assertEqual(current["skipped"][:len(original["skipped"])], original["skipped"])
+        self.assertEqual([row["source_path_id"] for row in current["skipped"]
+                          if row.get("scope") == "new_area" and "source_path_id" in row], added)
+        native.preservation(case.parent, candidate)
+
+        relative = city["terrain_sidewalks"]
+        current["expansion_continuation"]["added_path_ids"].pop()
+        write_json(output/relative, current)
+        city["files"][relative] = digest(output/relative)
+        write_json(candidate, city)
+        with self.assertRaisesRegex(ValueError, "new-area review state"):
+            native.preservation(case.parent, candidate)
+
     def test_expansion_retains_multiple_paths_and_leaves_new_paths_unassessed(self):
         case, cache = path_fixture(self)
         parent = validate(case.parent)

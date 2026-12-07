@@ -294,8 +294,9 @@ exported ground collision. Road-side tiles on that terrain additionally require
 an at-grade adjoining road deck and supported ground across the gap to the
 tile. Explicit reviewed at-grade expansion can retain finished separate-path
 tiles when their mapped alignment and width evidence are unchanged. It keeps
-the tiles and their original assets byte-for-byte and flags newly mapped paths
-for review. The [expansion sidewalk planner and publisher](SIDEWALK_EXPANSION_PLANNING.md)
+the tiles and their original assets byte-for-byte. The continuation report flags
+newly mapped paths for review even when the parent sidewalk pass placed no tiles.
+The [expansion sidewalk planner and publisher](SIDEWALK_EXPANSION_PLANNING.md)
 can add qualified tiles on those new paths outside all inherited ground.
 Expansion of constrained sidewalks still requires a dedicated preservation adapter.
 
