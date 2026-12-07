@@ -30,6 +30,8 @@ class CitySceneryBatchTests(unittest.TestCase):
             result = build_pipeline(source, root/"candidate", profile_path, scenery_batch=True)
             stage = next(row for row in result["stages"] if row["stage"] == "scenery_batch")
             self.assertTrue({"mapped_paving", "mapped_grass"} <= set(stage["applied"]), stage["passes"])
+            self.assertEqual((stage["pass_limit"], stage["attempted_passes"], stage["stop_reason"]),
+                             (1, 1, "pass_limit_reached"))
             after = validate(root/"candidate/city.json")
             self.assertTrue(validate(source)["files"].items() <= after["files"].items())
             self.assertIn("scenery_finish", after)

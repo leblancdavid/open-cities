@@ -25,6 +25,7 @@
       "automatic_selection": false,
       "limits": [
         "Shared benches and bins on qualifying mapped-width sidewalk tiles; native imported support checks.",
+        "Reruns retain existing slots and can add up to eight benches or bins per pass, with 32 cumulative.",
         "Inferred static poses only, no collision, access, or replacement of reviewed furniture."
       ]
     },
@@ -35,6 +36,15 @@
       "limits": [
         "Shared opt-in batch for city_pipeline and selected-map iteration; records each additive pass and its review status.",
         "Eligible terrain sidewalks can feed lamps, furniture and named street signs; constrained terrain, missing widths and unsupported placements require separate review."
+      ]
+    },
+    "bounded_scenery_passes_v1": {
+      "owner": "tools/city_pipeline.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Scenery-quality jobs may freeze a limit of one to eight additive passes, stopping early after a pass adds nothing.",
+        "Prior scenery stays pinned. The final report retains early rounds and distinguishes the pass limit from a no-addition stop."
       ]
     },
     "mapped_grass_finish_v1": {

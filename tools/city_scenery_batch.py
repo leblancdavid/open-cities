@@ -5,10 +5,16 @@ import tempfile
 from tools.city_package import validate
 
 
+def validate_pass_limit(value):
+    if type(value) is not int or not 1 <= value <= 8:
+        raise ValueError("Scenery pass limit must be an integer from 1 to 8.")
+    return value
+
+
 def build(source, output, lane_profile=None):
     from tools.city_blockout_frontage import build as frontage
     from tools.city_bridge_finish import BridgeReviewRequired, build as bridges
-    from tools.city_graded_furniture import build as furniture
+    from tools.city_graded_furniture import FurnitureReviewRequired, build as furniture
     from tools.city_graded_wayfinding import build as wayfinding
     from tools.city_lamp_props import FixtureReviewRequired, build as lamps, sidewalk_faces
     from tools.city_lane_markings import LaneReviewRequired, build as lanes
@@ -49,14 +55,14 @@ def build(source, output, lane_profile=None):
                 if city.get(key):
                     stages[-1]["report"] = city[key]
                 return
-            except (BridgeReviewRequired, CrossingReviewRequired, GroundReviewRequired, LaneReviewRequired,
-                    WoodlandReviewRequired, StorefrontReviewRequired) as error:
+            except (BridgeReviewRequired, CrossingReviewRequired, FurnitureReviewRequired, GroundReviewRequired,
+                    LaneReviewRequired, WoodlandReviewRequired, StorefrontReviewRequired) as error:
                 if not error.counts["candidate_count"] and not error.skipped and city.get(key):
                     stages.append(dict(stage=key, status="retained", report=city[key], **error.counts))
                 else:
                     stages.append(dict(stage=key, status="review_required", reason=str(error),
                                         skipped=error.skipped, **error.counts))
-                    if isinstance(error, (BridgeReviewRequired, StorefrontReviewRequired)):
+                    if isinstance(error, (BridgeReviewRequired, FurnitureReviewRequired, StorefrontReviewRequired)):
                         stages[-1]["deferred"] = error.deferred
                 return
             except ValueError as error:
@@ -94,6 +100,9 @@ def build(source, output, lane_profile=None):
                 row.update({name: report[name] for name in ("considered_street_slots", "retained_instances",
                                                             "added_street_count", "added_wall_count", "deferred_count",
                                                             "skipped", "deferred")})
+            elif key == "graded_furniture":
+                row.update({name: report[name] for name in ("candidate_count", "retained_furniture", "added_furniture",
+                                                            "skipped", "deferred", "deferred_count")})
             stages.append(row)
             applied.add(key)
 
@@ -127,7 +136,8 @@ def build(source, output, lane_profile=None):
             stages.append(dict(stage="graded_furniture", status="retained",
                                report=city.get("furniture_extension", "finish/report.json")))
         else:
-            run("graded_furniture", furniture, ("Graded furniture needs", "No safe graded furniture sites"))
+            run("graded_furniture", furniture, ("Graded furniture needs", "Existing graded furniture"),
+                continuation=True)
         if city.get("wayfinding"):
             stages.append(dict(stage="graded_wayfinding", status="retained", report=city["wayfinding"]))
         else:

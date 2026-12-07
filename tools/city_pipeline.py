@@ -13,6 +13,7 @@ import numpy as np
 from tools.building_templates import classify, fingerprint, generate, registry, stable_key, template_signature
 from tools.city_design import road_front, street_camera, run as design_city
 from tools.city_package import asset_path, digest, validate
+from tools.city_scenery_batch import validate_pass_limit
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 
 
@@ -50,6 +51,8 @@ def profile(path=ROOT / "config/city_pipeline.json"):
     # Older frozen recipes cannot accidentally enable a newly introduced opt-in stage.
     for name in optional:
         p["stages"].setdefault(name, False)
+    if "scenery_passes" in p:
+        validate_pass_limit(p["scenery_passes"])
     if p.get("lane_markings") is not None:
         from tools.city_lane_markings import load_profile
         load_profile(p["lane_markings"])
@@ -463,14 +466,22 @@ def build(city_path, output, profile_path=ROOT / "config/city_pipeline.json", re
                            reason="Existing controls/connections preserved; automatic association adapter not yet implemented."))
         if bulk_enabled:
             from tools.city_scenery_batch import build as build_scenery
-            destination = work / "scenery_batch"
-            passes, applied = build_scenery(current, destination, lane_profile=cfg.get("lane_markings"))
-            if applied:
+            limit = cfg.get("scenery_passes", 1)
+            rounds, applied = [], set()
+            for index in range(1, limit+1):
+                destination = work / f"scenery_batch_{index}"
+                passes, added = build_scenery(current, destination, lane_profile=cfg.get("lane_markings"))
+                rounds.append(dict(index=index, applied=sorted(added), passes=passes))
+                if not added:
+                    break
                 protect_original(city_path, destination / "city.json", "scenery_batch")
                 current = destination / "city.json"
+                applied.update(added)
+            stop_reason = "pass_limit_reached" if added else "no_new_scenery"
             stages.append(dict(stage="scenery_batch", status="review_required",
-                               reason="Review applied scenery and the evidence or budget limits of deferred passes.",
-                               passes=passes, applied=sorted(applied)))
+                               reason="Review applied scenery and the final per-adapter evidence and budget limits.",
+                               passes=passes, applied=sorted(applied), pass_limit=limit, attempted_passes=len(rounds),
+                               stop_reason=stop_reason, prior_rounds=rounds[:-1]))
         current = copy_package(current, work / "final")
         city = validate(current)
         run_id = choices["source_city_sha256"][:12]

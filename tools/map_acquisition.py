@@ -8,15 +8,18 @@ import tempfile
 
 from tools.city_package import asset_path, digest, validate
 from tools.fetch_osm import bbox_query, download_bbox, normalize
-from tools.map_generator import atomic_json, signature, stage_names, toolchain, tree_hashes, validate_lane_markings
+from tools.map_generator import (atomic_json, signature, stage_names, toolchain, tree_hashes,
+                                 validate_lane_markings, validate_scenery_passes)
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import acquire_for_area
 
 
 def initialize(job, bbox, city_id, name, config=None, seed="open-corners-v1", *, parent=None,
-               quality="blockout", lane_markings=None):
+               quality="blockout", lane_markings=None, scenery_passes=None):
     stage_names(quality)
     validate_lane_markings(quality, lane_markings)
+    if scenery_passes is not None:
+        validate_scenery_passes(quality, scenery_passes)
     if parent is not None and quality != "blockout":
         raise ValueError("Parent-aware acquisition uses the separate expansion pipeline.")
     if (not isinstance(bbox, (list, tuple)) or len(bbox) != 4 or any(
@@ -52,6 +55,8 @@ def initialize(job, bbox, city_id, name, config=None, seed="open-corners-v1", *,
                    config_sha256=digest(folder / "map_config.json"), toolchain=toolchain())
     if lane_markings is not None:
         request["recipe"]["lane_markings"] = lane_markings
+    if scenery_passes is not None:
+        request["recipe"]["scenery_passes"] = scenery_passes
     if parent_record:
         request["parent"] = parent_record
     atomic_json(folder / "request.json", request)

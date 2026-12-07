@@ -48,11 +48,12 @@ class AcquisitionTests(unittest.TestCase):
         with patch.object(capture, "download_bbox", side_effect=fake_download) as osm, \
                 patch.object(capture, "acquire_for_area", side_effect=fake_elevation) as terrain:
             with self.assertRaisesRegex(ValueError, "--allow-download"):
-                self.start(quality="scenery", lane_markings="us_urban_oneway")
+                self.start(quality="scenery", lane_markings="us_urban_oneway", scenery_passes=2)
             osm.assert_not_called()
             terrain.assert_not_called()
             self.assertEqual(read_json(self.job / "acquisition.json")["status"], "awaiting_download")
             self.assertEqual(read_json(self.job / "acquisition.json")["recipe"]["lane_markings"], "us_urban_oneway")
+            self.assertEqual(read_json(self.job / "acquisition.json")["recipe"]["scenery_passes"], 2)
             state = generator.resume(self.job, allow_download=True)
             self.assertEqual(state["status"], "completed_with_review")
             self.assertEqual(state["stages"]["scenery"]["status"], "succeeded")
@@ -62,6 +63,7 @@ class AcquisitionTests(unittest.TestCase):
         city = validate(exported)
         self.assertIn("pipeline", city)
         self.assertEqual(read_json(exported.parent/"generator.json")["recipe"]["lane_markings"], "us_urban_oneway")
+        self.assertEqual(read_json(exported.parent/"generator.json")["recipe"]["scenery_passes"], 2)
         self.assertIn("sources/overpass.json", city["files"])
         self.assertTrue(read_json(exported.parent / "generator.json")["network_used"])
         # Frozen complete jobs never need provider calls, even if authorized again.

@@ -121,7 +121,7 @@ class MapGeneratorTests(unittest.TestCase):
                 properties={"highway": "footway", "footway": "crossing", "crossing:markings": "zebra"},
                 geometry=dict(type="LineString", coordinates=[[x, -.00012], [x, .00012]])))
         write_json(layout_path, layout)
-        write_json(self.request, dict(self.recipe, quality="scenery", lane_markings="us_urban_oneway"))
+        write_json(self.request, dict(self.recipe, quality="scenery", lane_markings="us_urban_oneway", scenery_passes=4))
         execute = generator.execute_stage
 
         def fail_scenery(name, *args):
@@ -139,10 +139,12 @@ class MapGeneratorTests(unittest.TestCase):
         profile = read_json(self.job/"inputs/city_pipeline.json")
         self.assertEqual(profile["seed"], self.recipe["seed"])
         self.assertEqual(profile["lane_markings"], "us_urban_oneway")
+        self.assertEqual(profile["scenery_passes"], 4)
         self.assertTrue(profile["stages"]["scenery_batch"])
         shutil.rmtree(self.sources)
         self.request.unlink()
-        state = generator.resume(self.job)
+        with patch("tools.city_mapped_crossings.MAX_AUTOMATIC_ADDITIONS", 1):
+            state = generator.resume(self.job)
         self.assertEqual(state["stages"]["package"], before["stages"]["package"])
         self.assertEqual(state["stages"]["scenery"]["attempts"], 2)
 
@@ -150,7 +152,19 @@ class MapGeneratorTests(unittest.TestCase):
         city = validate(result)
         self.assertEqual(city["map"], raw_city["map"])
         self.assertTrue(raw_city["files"].items() <= city["files"].items())
-        self.assertEqual(read_json(result.parent/city["mapped_crossings"])["added_crossings"], 2)
+        crossings = read_json(result.parent/city["mapped_crossings"])
+        self.assertEqual((crossings["retained_crossings"], crossings["added_crossings"]), (1, 1))
+        pipeline = read_json(result.parent/city["pipeline"])
+        stage = next(row for row in pipeline["stages"] if row["stage"] == "scenery_batch")
+        self.assertEqual((stage["attempted_passes"], stage["pass_limit"], stage["stop_reason"]),
+                         (3, 4, "no_new_scenery"))
+        self.assertIn("mapped_crossings", stage["applied"])
+        first = next(row for row in stage["prior_rounds"][0]["passes"] if row["stage"] == "mapped_crossings")
+        initial = read_json(result.parent/first["report"])
+        self.assertEqual(crossings["placements"][:1], initial["placements"])
+        self.assertTrue(any("budget" in row["reason"] for row in initial["skipped"]))
+        final = next(row for row in stage["passes"] if row["stage"] == "mapped_crossings")
+        self.assertEqual(final["status"], "retained")
         paint = read_json(result.parent/city["lane_markings"])
         self.assertEqual(paint["profile"], "us_urban_oneway")
         self.assertGreater(len(paint["placements"]), 0)
@@ -251,6 +265,16 @@ class MapGeneratorTests(unittest.TestCase):
         write_json(self.request, dict(self.recipe, quality="scenery", lane_markings="unsupported"))
         with self.assertRaisesRegex(ValueError, "supported road paint"):
             generator.run(self.request, self.folder/"bad-profile")
+
+    def test_scenery_pass_limit_requires_scenery_and_a_bounded_integer(self):
+        write_json(self.request, dict(self.recipe, scenery_passes=2))
+        with self.assertRaisesRegex(ValueError, "requires scenery quality"):
+            generator.run(self.request, self.job)
+        for index, invalid in enumerate((0, 9, True, 2.5, None)):
+            with self.subTest(limit=invalid):
+                write_json(self.request, dict(self.recipe, quality="scenery", scenery_passes=invalid))
+                with self.assertRaisesRegex(ValueError, "integer from 1 to 8"):
+                    generator.run(self.request, self.folder/f"bad-limit-{index}")
 
     def test_cached_elevation_is_frozen_packaged_and_replayable(self):
         from tests.test_terrain_elevation import fixture

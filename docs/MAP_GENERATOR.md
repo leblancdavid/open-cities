@@ -110,6 +110,14 @@ regional paint profile suits the requested area. It applies to eligible
 mapped paved one-way roads with explicit lane counts. Leave the field out to
 defer lane paint. The generator never infers the regional profile.
 
+Set `"scenery_passes": 4` to let one scenery job continue for up to four additive
+passes. The allowed range is 1–8; the default is one. Each pass preserves the
+previous candidate's content. The builder stops early if a pass adds nothing,
+and the pipeline report separates earlier rounds from the final review and
+budget deferrals. The limit is frozen with the request. If the scenery stage is
+interrupted, `resume` reuses the layout and package checkpoints and retries the
+scenery stage.
+
 The cached manifest must supply attribution, license, source URL and a fixed
 `origin_lon_lat`. Elevation and its declared tile dependencies must be local,
 valid and hash-consistent. Terrain inheritance requests are explicitly rejected:
@@ -137,6 +145,7 @@ The normalizer and terrain implementation are shared with the existing tools,
 not copied into the coordinator.
 
 Pass `--quality scenery` to that command to use the same opt-in finishing stage.
+Use `--scenery-passes 4` for a bounded series of additive passes.
 Use `--lane-markings us_urban_oneway` only if the profile is appropriate for
 the area. The choice is frozen before downloading and retained by `resume`.
 

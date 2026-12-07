@@ -268,7 +268,12 @@ For a generic package, `tools.city_pipeline build --city <input>/city.json
 --output <candidate> --scenery-batch` runs the same additive passes as one stage
 before the final material and coverage audits. Set `stages.scenery_batch` in a
 profile to keep it enabled for repeat builds. The generic report records the
-result of each pass. Street fixtures can continue on later batches when the
+result of each pass. With the batch enabled, set `"scenery_passes"` in that
+profile (1–8, default 1) to run several additive passes inside one build. Each
+pass starts from the previous candidate and preserves its additions. The
+report records the earlier rounds, final adapter statuses, and whether the
+build stopped because no scenery was added or it reached the pass limit.
+Street fixtures can continue on later batches when the
 [frozen fixture state and exported supports](LAMP_PROPS.md#street-slot-continuation)
 still verify. Bulk mode defers the legacy street-replacement and
 street-finish stages so they cannot hide or duplicate additive work. The
@@ -399,8 +404,14 @@ Unlit street/wall fixtures also have an explicit additive adapter,
 `tools.city_lamp_props`, extending the shared furniture/building-life kits.
 It uses independent regular streetlight slots, actual graded sidewalk support
 and verified low-rise wall/opening catalogs; inherited fixtures remain untouched.
-Automatic pipeline application and other facade families remain review-required.
+The opt-in scenery batch uses the same adapter; other facade families remain review-required.
 See [LAMP_PROPS.md](LAMP_PROPS.md) for variants, clearances, limits and review tests.
+
+The scenery batch can append benches and bins to other qualifying mapped-width
+sidewalk tiles. It preserves the existing furniture slots, local support and
+spacing. A pass can add eight fixtures within a cumulative 32-fixture budget;
+reports track tiles blocked by clearance or support separately from deferred
+tiles. Legacy broad furniture finishes still need separate review.
 
 Existing source hashes, overrides and source visual layers are protected.
 Legacy attribution-appending adapters are isolated by archiving cumulative
