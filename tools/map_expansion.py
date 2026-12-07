@@ -291,6 +291,8 @@ def plan(parent_path, requested_bounds, input_path=None, manifest_path=None):
 
     if not isinstance(data.get("config"), dict) or not data["config"]:
         block("missing_generation_config", "Parent needs recorded generation settings before a compatible rebuild.")
+    from tools.map_expansion_build import parent_blockers
+    assembly_blockers = parent_blockers(parent_path, city, data, preserve_reviewed=True)
     return dict(
         schema_version=1, kind="MAP_GENERATOR_EXPANSION_PLAN", capability=CAPABILITY,
         status="blocked" if blockers else "planned", review_required=True, network_used=False,
@@ -310,6 +312,12 @@ def plan(parent_path, requested_bounds, input_path=None, manifest_path=None):
             coordinator_integration="parent_aware_capture_only",
             instruction="Use the parent's terrain state and choice state; independent acquire is NOT expansion."),
         candidate=candidate, source_diff=diff, blockers=blockers,
+        assembly_preflight=dict(
+            mode="preserve_reviewed", scope="parent_contracts_only",
+            status="blocked" if assembly_blockers else "requires_further_validation",
+            blockers=assembly_blockers, automatic_expansion_build=False,
+            remaining_checks=["Reviewed asset/state inventories", "Expanded source and terrain compatibility",
+                              "Geometry assembly", "Native preservation and driving", "Matched visual review"]),
         inherited_review_reasons=reviews,
         preservation_contract=[
             "Archive all inherited hashed assets; preserve reviewed descriptors, controller ownership and attribution.",

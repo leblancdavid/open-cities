@@ -36,38 +36,70 @@ def policy():
     return result
 
 
-def eligible(parent, city, data, preserve_reviewed=False):
+def parent_blockers(parent, city, data, preserve_reviewed=False):
+    """Collect the assembly parent gates; no generation or preservation approval."""
     from tools.city_building_passages import inherited_passage_entries
     from tools.map_finish_preservation import FIELDS
+    blockers = []
+
+    def block(code, reason, action, **details):
+        blockers.append(dict(code=code, reason=reason, required_action=action, **details))
+
     local_passages = inherited_passage_entries(parent, city, data)
     if local_passages and not preserve_reviewed:
-        raise ValueError("Expansion of locally dimensioned passages requires preserve-reviewed mode.")
-    reviewed = any(city.get(key) for key in FIELDS | {"visual_overrides", "visual_layers"})
+        block("local_passages_require_reviewed_mode",
+              "Expansion of locally dimensioned passages requires preserve-reviewed mode.",
+              "Use explicit preserve-reviewed mode with exact archived passage replay.")
     if city["visual_overrides"] and not preserve_reviewed:
-        raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
+        block("visual_overrides_require_reviewed_mode",
+              "Reviewed visual overrides require a preservation-aware migration adapter.",
+              "Assess explicit preserve-reviewed mode; unsupported assets must remain protected.")
     allowed = ALLOWED | (FIELDS | {"building_passages"} if preserve_reviewed else set())
-    if set(city) - allowed:
-        raise ValueError("Unsupported parent finish/runtime contracts require migration: " +
-                         ", ".join(sorted(set(city) - allowed)))
+    unsupported = sorted(set(city) - allowed)
+    if unsupported:
+        block("unsupported_parent_contracts",
+              "Unsupported parent finish/runtime contracts require migration: " + ", ".join(unsupported),
+              "Implement and test preservation adapters for these contracts; do not remove their metadata or assets.",
+              contracts=unsupported)
     if ("generator.json" not in city["files"] or
             read_json(asset_path(parent, "generator.json")).get("kind") != "MAP_GENERATOR_BUILD"):
-        raise ValueError("Assembly currently requires a generator-owned blockout parent.")
+        block("generator_ownership_required", "Assembly currently requires a generator-owned blockout parent.",
+              "Provide a tested inherited-map migration adapter; do not invent generator provenance.")
     if data.get("terrain", {}).get("status") != "applied":
-        raise ValueError("A DEM parent is required; flat-ground migration is not expansion.")
+        block("dem_parent_required", "A DEM parent is required; flat-ground migration is not expansion.",
+              "Migrate terrain in a separate reviewed candidate before expansion.")
     if (data.get("water") or data.get("bridge_rails") or
-            data["terrain"].get("capability") != settings()["capability"]):
-        raise ValueError("Water/bridge/constrained-support expansion needs a dedicated adapter.")
+            data.get("terrain", {}).get("capability") != settings()["capability"]):
+        block("constrained_terrain_adapter_required",
+              "Water/bridge/constrained-support expansion needs a dedicated adapter.",
+              "Implement preservation of water, bridge decks, approaches and overlapping constrained support.")
     if city.get("visual_layers") and not preserve_reviewed:
-        raise ValueError("Authored/additive layers require a tested migration adapter.")
+        block("visual_layers_require_reviewed_mode", "Authored/additive layers require a tested migration adapter.",
+              "Assess explicit preserve-reviewed mode without replacing inherited layers.")
     if city.get("expansion"):
         record = read_json(asset_path(parent, city["expansion"]))
         if record.get("capability") != CAPABILITY or record.get("combined_scene") != city["scene"]:
-            raise ValueError("Active expansion-scene ownership record does not match.")
-    for road in data["roads"]:
+            block("expansion_ownership_mismatch", "Active expansion-scene ownership record does not match.",
+                  "Review the active expansion ownership and source lineage before rebuilding.")
+    for road in sorted(data["roads"], key=lambda row: row["id"]):
         if road.get("is_bridge") or road.get("maximum_grade", 0) > policy()["maximum_road_grade"]:
-            raise ValueError("Unsupported parent road/grade requires review.")
-    if any(classify(row.get("properties", {}))[0] == "roof_only" for row in data["buildings"]):
-        raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
+            block("unsupported_parent_road", "Unsupported parent road/grade requires review.",
+                  "Add a tested bridge/grade preservation adapter or explicitly review the source geometry.",
+                  feature_id=road["id"])
+    for row in sorted(data["buildings"], key=lambda row: row["id"]):
+        if classify(row.get("properties", {}))[0] == "roof_only":
+            block("open_roof_adapter_required",
+                  "Open roofs/carports require a dedicated source adapter; they must not be enclosed.",
+                  "Preserve open structure geometry through a dedicated source adapter.", feature_id=row["id"])
+    return blockers
+
+
+def eligible(parent, city, data, preserve_reviewed=False):
+    from tools.map_finish_preservation import FIELDS
+    blockers = parent_blockers(parent, city, data, preserve_reviewed)
+    if blockers:
+        raise ValueError(blockers[0]["reason"])
+    reviewed = any(city.get(key) for key in FIELDS | {"visual_overrides", "visual_layers"})
     if reviewed:
         from tools.map_reviewed_preservation import inventory
         return inventory(parent, city, data)

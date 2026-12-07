@@ -1,8 +1,57 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-05**, with native snapshot/seam gates and verified handoff progress. This is the engineering handoff,
+Updated **2026-12-07**, with selected-map expansion diagnostics. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current checkout follow-up (2026-12-07)
+
+The initial full regression of `0e058e1` ran 838 tests: 836 passed, two failed,
+zero skipped. Both failures were optional local snapshot expectations that
+still counted an unqualified elevated connector as a grounded building; the
+first also expected the old warning count. The assertions now explicitly check
+the protected connector exclusion and current passage-review records. This
+baseline result must not be described as a passing full suite.
+
+`plan-expansion` now includes a separate `assembly_preflight` inventory using
+the same parent gates as the assembler. It collects unsupported contracts,
+ownership, constrained terrain, unsupported roads and open roofs with required
+actions, rather than exposing only the first refusal. It does not authorize
+assembly, relax preservation or block otherwise safe source capture.
+
+The local selection was read as `cities/reno_street_height_v3/city.json`.
+Its network-free audit found 34 unsupported finish/runtime contracts, missing
+generator ownership, constrained water/bridge support, six unsupported road
+records and nine open roofs. Local evidence is under
+`work/selected_expansion_audit_20261207_v3.json`; it is a diagnostic plan with
+illustrative larger bounds, not a user-approved acquisition or expansion.
+The selected package was not changed. Native verification was attempted under
+`work/selected_generator_native_audit_20261207_v1`, but stopped before engine
+import because a native resource/package exceeds the verifier's byte budget.
+No native, visual or drive approval is claimed; do not raise limits or strip
+assets merely to bypass this refusal.
+
+The affected expansion/acquisition/job/layout/river regression passed all 87
+tests with zero skips (`work/generator_preflight_focused_20261207_v1`).
+The final combined full regression passed all **840 tests, zero skips**, in
+391.2 seconds (`work/generator_preflight_full_20261207_v1/summary.json`).
+The first invented expansion passed native import, integration, ordinary drive
+and east-seam drives but correctly required review for the unsupported west
+route (`work/generator_preflight_native_20261207_v1`). Its failed receipt is
+retained. A second shape with a longer western approach passed all native gates
+and receipt freshness (`work/generator_preflight_native_wide_20261207_v1`).
+Both east/west seams drove about 35 m in each direction with zero airborne or
+off-road frames, contacts or resets. The north side remains explicitly uncovered;
+this is not whole-map traversability. Matched frozen overview/spawn captures
+were inspected: inherited geometry is retained while the map grows; the known
+clean-parent/textured-new-ground material boundary remains visible. Neither
+synthetic package is selected, and neither receipt approves the real map.
+
+The next actual migration slice needs a bounded inherited constrained-support
+contract (including water, bridge decks/approaches and open structures), not a
+claim that another static finish adapter makes this map expandable. Broader
+legacy finish/controller state remains a separate blocker. Older sections
+below describe historical checkouts without a local selection.
 
 ## What we are building
 

@@ -52,6 +52,15 @@ that **one** blocker only after checking its complete static preservation
 contract with explicit `--preserve-reviewed`. Every other source/support blocker
 still stops assembly. Choice state alone is not an asset database.
 
+The plan's separate `assembly_preflight` inventories parent-contract blockers
+for explicit reviewed assembly using the assembler's own gates. It reports
+unsupported manifest contracts, generator ownership, constrained terrain and
+each unsupported road or open-roof feature, with required actions. These do
+not prevent safe source capture for review and do not waive the main preflight's
+blockers. `requires_further_validation` is not assembly approval: reviewed
+asset/state inventories, expanded-source compatibility, geometry, native gates
+and matched visual review still have to pass. No geometry or selection changes.
+
 ## Check a cached larger-area acquisition
 
 If a matching expanded cache already exists:

@@ -147,5 +147,9 @@ class RealRiverSnapshotTests(unittest.TestCase):
         self.assertFalse(self.report["provenance"]["model_ran"])
         self.assertFalse(self.report["bridge_assumptions"]["surveyed_elevations"])
         self.assertTrue(self.manifest["normalization_warnings"])
-        self.assertEqual(len(self.report["buildings"]), 50)
+        self.assertEqual(len(self.report["buildings"]), 49)
+        connector = "osm/way/458353098"
+        self.assertNotIn(connector, {row["id"] for row in self.report["buildings"]})
+        self.assertIn(dict(id=connector, reason="Elevated connector needs a qualified building passage; not grounded"),
+                      self.report["skipped"])
         self.assertEqual(len(self.report["roads"]), 65)

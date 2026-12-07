@@ -346,6 +346,7 @@
       "automatic_selection": false,
       "limits": [
         "Plans and checks parent/cached-source preservation contracts only.",
+        "Reports reviewed-mode assembly parent blockers using the assembler's shared gates; a clear inventory still requires asset, source, geometry, native and visual validation.",
         "Does not acquire, merge, rebuild or select an expanded package.",
         "Reviewed layers, source changes and unsupported terrain require review."
       ]

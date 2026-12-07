@@ -186,6 +186,11 @@ class RenoSnapshotTests(unittest.TestCase):
         self.assertFalse(report["provenance"]["model_ran"])
         self.assertFalse(report["provenance"]["imagery_used"])
         self.assertEqual(report["license"], "ODbL-1.0")
-        self.assertEqual(len(report["buildings"]), 42)
+        self.assertEqual(len(report["buildings"]), 41)
+        connector = "osm/way/458353098"
+        self.assertNotIn(connector, {row["id"] for row in report["buildings"]})
+        self.assertIn(dict(id=connector, reason="Elevated connector needs a qualified building passage; not grounded"),
+                      report["skipped"])
         self.assertEqual(len(report["roads"]), 42)
-        self.assertEqual(len(report["skipped"]), 13)
+        self.assertEqual(len(report["skipped"]), 16)
+        self.assertEqual(sum(row["reason"].startswith("Building passage:") for row in report["skipped"]), 4)

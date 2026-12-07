@@ -95,6 +95,9 @@ class MapExpansionTests(unittest.TestCase):
     def test_bounds_only_preflight_and_metadata_only_source_refresh(self):
         result = expansion.plan(self.parent, NEW_BOUNDS)
         self.assertEqual(result["status"], "planned")
+        self.assertEqual(result["assembly_preflight"]["status"], "requires_further_validation")
+        self.assertEqual(result["assembly_preflight"]["blockers"], [])
+        self.assertEqual(result["assembly_preflight"]["scope"], "parent_contracts_only")
         self.assertIsNone(result["source_diff"])
         self.assertEqual(result["acquisition_contract"]["origin_lon_lat"], [0, 0])
         self.assertEqual(result["acquisition_contract"]["coordinator_integration"], "parent_aware_capture_only")
@@ -115,6 +118,52 @@ class MapExpansionTests(unittest.TestCase):
         self.assertEqual(wider["status"], "planned")
         self.assertEqual(wider["parent"], first["parent"])
         self.assertEqual(wider["parent"]["spawn"], read_json(self.parent.parent / "map.json")["spawn"])
+
+    def test_assembly_diagnostics_collect_all_parent_gates_without_weakening_eligibility(self):
+        from tools.map_expansion_build import eligible, parent_blockers
+        city = read_json(self.parent)
+        data = read_json(self.parent.parent / city["map"])
+        before = generator.tree_hashes(self.parent.parent)
+        city["unsupported_fixture_finish"] = "reviewed"
+        city["files"].pop("generator.json")
+        data["terrain"]["capability"] = "synthetic_constrained_support"
+        data["water"] = {"source": "synthetic"}
+        data["roads"][0]["is_bridge"] = True
+        data["roads"][1]["maximum_grade"] = 1
+        for row in data["buildings"][:2]:
+            row["properties"] = {"building": "roof"}
+        result = parent_blockers(self.parent, city, data, preserve_reviewed=True)
+        codes = {row["code"] for row in result}
+        self.assertEqual(codes, {"unsupported_parent_contracts", "generator_ownership_required",
+                                 "constrained_terrain_adapter_required", "unsupported_parent_road",
+                                 "open_roof_adapter_required"})
+        self.assertEqual(result[0]["contracts"], ["unsupported_fixture_finish"])
+        self.assertEqual(sum(row["code"] == "unsupported_parent_road" for row in result), 2)
+        self.assertEqual(sum(row["code"] == "open_roof_adapter_required" for row in result), 2)
+        self.assertTrue(all(row["required_action"] for row in result))
+        data["roads"].reverse()
+        data["buildings"].reverse()
+        self.assertEqual(result, parent_blockers(self.parent, city, data, preserve_reviewed=True))
+        with self.assertRaisesRegex(ValueError, "Unsupported parent finish/runtime contracts"):
+            eligible(self.parent, city, data, preserve_reviewed=True)
+        self.assertEqual(before, generator.tree_hashes(self.parent.parent))
+
+    def test_assembly_diagnostics_are_separate_from_capture_preconditions(self):
+        city = read_json(self.parent)
+        city["unsupported_fixture_finish"] = "reviewed"
+        write_json(self.parent, city)
+        before = generator.tree_hashes(self.parent.parent)
+        with patch("tools.fetch_osm.urlopen", side_effect=AssertionError("network")), \
+                patch("tools.terrain_elevation.urlopen", side_effect=AssertionError("network")):
+            result = expansion.plan(self.parent, [-.0009, -.00055, .00055, .00055])
+        self.assertEqual(result["status"], "planned")
+        self.assertEqual(result["blockers"], [])
+        assembly = result["assembly_preflight"]
+        self.assertEqual(assembly["status"], "blocked")
+        self.assertEqual(assembly["blockers"][0]["contracts"], ["unsupported_fixture_finish"])
+        self.assertFalse(assembly["automatic_expansion_build"])
+        self.assertTrue(assembly["remaining_checks"])
+        self.assertEqual(before, generator.tree_hashes(self.parent.parent))
 
     def test_clipped_road_extension_is_not_confused_with_changed_overlap(self):
         road = next(f for f in self.layout["features"] if f["id"] == "demo/road/east_west")
