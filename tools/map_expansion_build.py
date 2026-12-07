@@ -7,6 +7,7 @@ import shutil
 import tempfile
 
 import numpy as np
+from shapely import union_all
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -68,8 +69,15 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
     if data.get("terrain", {}).get("status") != "applied":
         block("dem_parent_required", "A DEM parent is required; flat-ground migration is not expansion.",
               "Migrate terrain in a separate reviewed candidate before expansion.")
-    if (data.get("water") or data.get("bridge_rails") or
-            data.get("terrain", {}).get("capability") != settings()["capability"]):
+    from tools import map_constrained_preservation as constrained
+    constrained_record = None
+    if constrained.active(data) and preserve_reviewed:
+        try:
+            constrained_record = constrained.inventory(parent, city, data)
+        except (ValueError, KeyError, TypeError) as error:
+            block("constrained_terrain_adapter_required", str(error),
+                  "Review the bounded inherited water/bridge support contract; no regeneration or boundary extension.")
+    elif (constrained.active(data) or data.get("terrain", {}).get("capability") != settings()["capability"]):
         block("constrained_terrain_adapter_required",
               "Water/bridge/constrained-support expansion needs a dedicated adapter.",
               "Implement preservation of water, bridge decks, approaches and overlapping constrained support.")
@@ -82,7 +90,8 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             block("expansion_ownership_mismatch", "Active expansion-scene ownership record does not match.",
                   "Review the active expansion ownership and source lineage before rebuilding.")
     for road in sorted(data["roads"], key=lambda row: row["id"]):
-        if road.get("is_bridge") or road.get("maximum_grade", 0) > policy()["maximum_road_grade"]:
+        if ((road.get("is_bridge") and not constrained_record) or
+                road.get("maximum_grade", 0) > policy()["maximum_road_grade"]):
             block("unsupported_parent_road", "Unsupported parent road/grade requires review.",
                   "Add a tested bridge/grade preservation adapter or explicitly review the source geometry.",
                   feature_id=road["id"])
@@ -113,7 +122,10 @@ def ground_box(data):
 
 
 def union_faces(faces):
-    return unary_union([Polygon([(p[0], p[2]) for p in face]) for face in faces])
+    # Grid-clipped faces can differ at coincident edges by machine epsilon.
+    # A sub-tolerance Boolean precision grid avoids spurious whole-cell holes;
+    # the authored/exported vertices and collision arrays remain untouched.
+    return union_all([Polygon([(p[0], p[2]) for p in face]) for face in faces], grid_size=1e-8)
 
 
 def clipped_faces(faces, reserved, field, offset, tolerance):
@@ -217,6 +229,11 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
             {row["code"] for row in report["blockers"]} & accepted)
     source = read_json(root / "layout.geojson")
     manifest = read_json(root / "manifest.json")
+    from tools import map_constrained_preservation as constrained
+    constrained_record = constrained.inventory(parent, city, data) if constrained.active(data) else None
+    if constrained_record:
+        constrained.check_sources(constrained_record, preflight.features(source))
+        report["constrained_preservation"] = constrained_record
     from tools.building_passages import is_connector
     from tools.city_building_passages import inherited_passage_entries
     passages = data.get("building_passages", [])
@@ -245,7 +262,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
             raise ValueError("New or unresolved building connectors require a dedicated expansion adapter.")
         tunnel = tags.get("tunnel")
         inherited_passage = tunnel == "building_passage" and feature["id"] in passage_roads
-        if (tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
+        retained_constraint = constrained_record and feature["id"] in constrained_record["source_evidence"]
+        if not retained_constraint and (tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
                 tags.get("highway") and (tags.get("bridge") not in (None, "no") or
                                         (tunnel not in (None, "no") and not inherited_passage)
                                         or str(tags.get("layer", "0")) != "0")):
@@ -254,7 +272,9 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     elevation = read_json(asset_path(root / "manifest.json", manifest["elevation"]))
     local_plan = inherited_passage_entries(parent, city, data, replay_split=True)
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
-                                       inherited_passage_entries=local_plan)
+                                        inherited_passage_entries=local_plan)
+    if constrained_record:
+        constrained.check_replay(constrained_record, data, generated)
     if retained_roofs:
         generated_omissions = {row["id"] for row in generated.get("skipped", [])
                                if row == open_structure_review(row["id"])}
@@ -286,7 +306,10 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     if not ground_box(generated).covers(reserved):
         raise ValueError("Expanded terrain envelope would shrink the parent.")
     tolerance = limits["boundary_tolerance_m"]
-    if not union_faces(data["ground_collision_faces"]).symmetric_difference(reserved).area < tolerance:
+    ground_coverage = union_faces(data["ground_collision_faces"])
+    if constrained_record:
+        ground_coverage = ground_coverage.union(union_faces(data["water"]["triangles"]))
+    if not ground_coverage.symmetric_difference(reserved).area < tolerance:
         raise ValueError("Parent ground is not a supported rectangular blockout surface.")
     field = SupportGrid(support)
     old_ids = {row["id"] for row in data["buildings"]}
@@ -316,14 +339,22 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     scale = EARTH_RADIUS*math.pi/180
     protected_query = box((old_bounds[0]-lon)*scale*math.cos(math.radians(lat)),
                           (lat-old_bounds[3])*scale,
-                          (old_bounds[2]-lon)*scale*math.cos(math.radians(lat)),
-                          (lat-old_bounds[1])*scale)
+                           (old_bounds[2]-lon)*scale*math.cos(math.radians(lat)),
+                           (lat-old_bounds[1])*scale)
+    if constrained_record:
+        # Constrained replay triangulates the same old paving against an
+        # expanded grid. Never publish numerical difference slivers inside
+        # the protected source query; that paving is owned by the old scene.
+        roads = clipped_faces(generated["road_collision_faces"], paving.union(protected_query),
+                              field, .025, tolerance)
     if roads and union_faces(roads).intersection(protected_query.buffer(-tolerance)).area > tolerance:
         raise ValueError("Road continuation would change paving inside the inherited source area.")
     buildings = unary_union([Polygon([(p[0], p[2]) for p in row["footprint"]]) for row in data["buildings"]])
     if roads and union_faces(roads).intersection(buildings).area > tolerance*tolerance:
         raise ValueError("New paving conflicts with inherited building collision.")
     tails = road_tails(data["roads"], generated["roads"], field, tolerance)
+    if constrained_record:
+        constrained.check_additions(data, ground, roads, new_buildings, tails)
     if reviewed:
         from tools.map_reviewed_preservation import check_additions
         check_additions(reviewed, roads, new_buildings, limits["minimum_building_clearance_m"])
@@ -421,6 +452,8 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             record["accepted_preflight_blockers"] = report["accepted_preflight_blockers"]
         if report.get("open_structure_preservation"):
             record["open_structure_preservation"] = report["open_structure_preservation"]
+        if report.get("constrained_preservation"):
+            record["constrained_preservation"] = report["constrained_preservation"]
         if report.get("added_open_structures"):
             record["added_open_structures"] = report["added_open_structures"]
             record["counts"]["added_base_triangles"] = counts["added_triangles"]

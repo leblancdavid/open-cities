@@ -19,6 +19,12 @@ The same explicit preservation mode now also accepts a bounded generic-pipeline
 choice-state and static opaque-material/lighting presentation contract. This is
 state continuation, not automatic detailing of the added area; see below.
 
+The [inherited constrained-support adapter](CONSTRAINED_EXPANSION.md) can also
+retain wholly inherited water/bridge islands while adding distant land in
+explicit reviewed mode. It requires exact evidence/profile/collision/support
+preservation and complete native bridge driving; it does not extend waterways
+or bridges across the old boundary or migrate legacy finished-map contracts.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

@@ -1,6 +1,19 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_constrained_expansion_v1": {
+      "owner": "tools/map_constrained_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Explicit preserve-reviewed mode, generator-owned water-aware constrained DEM parents only.",
+        "All inherited water, bridge and approach support must be wholly inside the protected parent envelope.",
+        "Exact source evidence, profiles, collision, rails, water metadata and overlapping support are retained.",
+        "No new water, bridges, boundary-constrained extensions, inferred access or legacy finish/controller migration.",
+        "Bridge-bearing packages require complete bidirectional native evidence for every retained bridge; the bounded gate supports at most 16 straight bridges, 5-80 m long and at least 4 m wide.",
+        "Replay and native preservation, bridge driving and matched visual review remain required."
+      ]
+    },
     "new_area_open_roof_visuals_v1": {
       "owner": "tools/map_roof_additions.py",
       "status": "available_with_review_limits",
@@ -424,7 +437,7 @@
       "status": "available_with_review_limits",
       "automatic_selection": false,
       "limits": [
-        "Coordinates frozen-parent acquisition, cache export and limited at-grade assembly.",
+        "Coordinates frozen-parent acquisition, cache export and limited land assembly, including bounded inherited water/bridge-island preservation in explicit reviewed mode.",
         "Completed stages are hash-checked; interrupted assembly restarts as a whole.",
         "Native verification and visual review remain separate, manual gates."
       ]
@@ -453,7 +466,7 @@
       "minimum_building_clearance_m": 3,
       "maximum_road_grade": 0.25,
       "limits": [
-        "Generator-owned at-grade DEM blockouts and verified prior expansion base scenes only.",
+        "Generator-owned DEM blockouts and verified prior expansion base scenes only; wholly inherited water/bridge support islands require the dedicated constrained-preservation adapter and explicit reviewed mode.",
         "Mapped building passages are retained only when inherited source geometry and resolved support/collision records replay exactly.",
         "Explicit reviewed mode retains dimensioned roof visuals and can append qualified new-ground shells through the shared recipe and dedicated proof; unsupported new polygons stay reserved/unbuilt and legacy enclosed blockouts still block.",
         "Explicit reviewed expansion can also replay archived local dimensions for mapped spans and retain the original layer.",

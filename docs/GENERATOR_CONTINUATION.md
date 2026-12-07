@@ -1,8 +1,66 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with replay-proven new-area roof assessment/publication. This is the engineering handoff,
+Updated **2026-12-07**, with bounded inherited water/bridge-island preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current inherited constrained-support slice (after `1467588`)
+
+The generic assembler can now preserve wholly inherited water/bridge islands
+while expanding distant land in explicit `--preserve-reviewed` mode.
+`tools.map_constrained_preservation` discovers and pins all inherited water,
+bridges and affected approach roads. It checks unchanged source evidence,
+exact profile replay, land/water cutout coverage and full support containment
+inside the old ground envelope. Actual source rows, scene/collision arrays,
+water reset metadata, rails, assumptions and overlapping support stay unchanged.
+New geometry and road tails must avoid the complete support envelope.
+
+Constrained replay can produce machine-epsilon coincident-edge differences.
+Boolean face inventories now use a 1e-8 m precision grid; no exported vertices,
+collision arrays, inherited assets or clearance thresholds are changed. New
+paving is never published inside the inherited source-query area.
+
+Focused tests cover two water bodies/two bridges, reordered
+sources and repeated expansion, changed/new-source refusal, explicit-mode
+gating and coherently rehashed collision/water/support/inventory tampering.
+Coordinator resume/export, boundary-support refusal and complete native-receipt
+bridge/direction/metric requirements are also tested. A first broad regression
+passed 878 tests with zero skips (538.3 s); the final tree adds the remaining
+receipt/continuation tests and is reverified separately.
+Native gates passed at
+`work/constrained_expansion_native_20261207_v1/verification.json`: 12 inherited
+meshes, the original building collider and lighting were retained. Both bridges
+drove both ways for about 17.17 m, with zero airborne/off-road frames, contacts
+or resets. Ordinary and east/west seam drives also passed. Matched bridge
+captures were inspected: the same coarse inferred banks, decks and rails remain
+visible. This is preservation evidence, not structural/reconstruction approval.
+The final frozen-code regression passed **882 tests, zero skips**, in 564.6 s:
+`work/constrained_expansion_release_20261207_v2/summary.json`.
+
+The final-code native run passed at
+`work/constrained_expansion_native_20261207_v2/verification.json`; complete
+per-bridge/per-direction metrics and receipt freshness were rechecked. All
+eight frozen baseline/candidate images exactly match the inspected first run.
+The engineering review is recorded beside that receipt; the known clean-parent/
+textured-new-land boundary and coarse inferred structures remain limitations.
+A receipt-required portable install also passed at
+`cities/constrained_portable_preview_20261207_v2`. It remains an unselected
+synthetic preview, not application or visual approval of the selected real map.
+
+Application was attempted with the selected
+`cities/reno_street_height_v3/city.json` at
+`work/selected_constrained_expansion_audit_20261207_v1.json`. The selected legacy
+map is still not a supported generator-owned constrained parent, and unrelated
+finish/controller and enclosed-roof blockers remain. No selected-map candidate
+was built or promoted; no reload is needed.
+The explicit reviewed-mode blocker inventory is also recorded at
+`work/selected_constrained_reviewed_blockers_20261207_v1.json`; reviewed mode
+does not waive the independent legacy contracts.
+
+See [CONSTRAINED_EXPANSION.md](CONSTRAINED_EXPANSION.md). Boundary-spanning
+water/bridges, new constrained sources, curved/large bridge verification,
+legacy ownership/finish migration and constrained roof placement remain
+separate follow-ups.
 
 ## Current new-area roof loop (after `07e3451`)
 

@@ -1,0 +1,47 @@
+"""Export an invented two-water/two-bridge land-only expansion for native review."""
+import argparse
+import re
+import shutil
+import unittest
+
+from tests.test_map_constrained_expansion import fixture, capture
+from tools.city_package import asset_path, validate
+from tools.map_expansion_build import build
+from tools.reconstruct import ROOT, read_json, write_json
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suffix", required=True)
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
+        raise ValueError("Use a simple lowercase suffix.")
+    parent = ROOT/("cities/constrained_parent_"+args.suffix)
+    candidate = ROOT/("cities/constrained_expanded_"+args.suffix)
+    sources = ROOT/("work/constrained_sources_"+args.suffix)
+    if any(path.exists() for path in (parent, candidate, sources)):
+        raise ValueError("Use fresh outputs; existing packages are preserved.")
+    owner = unittest.TestCase()
+    try:
+        case = fixture(owner, double=True)
+        city = validate(case.parent)
+        data = read_json(asset_path(case.parent, city["map"]))
+        city["inspection_views"] = []
+        for road in data["roads"]:
+            if road.get("is_bridge"):
+                a, b = road["centerline"][0], road["centerline"][-1]
+                target = [(x+y)/2 for x, y in zip(a, b)]
+                city["inspection_views"].append(dict(name="Inherited "+road["id"], target=target,
+                    position=[target[0]+16, target[1]+12, target[2]+20], fov=60))
+        write_json(case.parent, city)
+        cache = capture(case, case.parent)
+        shutil.copytree(case.parent.parent, parent)
+        shutil.copytree(cache.parent, sources)
+        print(build(parent/"city.json", sources/"expansion_cache.json", candidate, preserve_reviewed=True)["counts"])
+        print("Synthetic fixture only; no selection or approval.")
+    finally:
+        owner.doCleanups()
+
+
+if __name__ == "__main__":
+    main()

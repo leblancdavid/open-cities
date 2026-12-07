@@ -12,10 +12,12 @@ from tools.map_drive_routes import seam_routes
 from tools.reconstruct import ROOT, read_json
 
 SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
+           "godot_constrained_preservation.gd",
            "godot_building_passages_smoke.gd",
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
+                  "tools/map_constrained_preservation.py", "tools/terrain_conform.py",
                   "tools/map_roof_additions.py", "tools/city_open_roofs.py", "config/open_roofs.json",
                   "tools/map_expansion.py", "tools/map_expansion_build.py",
                   "tools/visual_primitives.py", "tools/reconstruct.py", "tools/building_templates.py",
@@ -72,6 +74,12 @@ def preservation(parent, candidate):
     if report.get("parent_manifest_sha256") != digest(parent):
         raise ValueError("Expansion parent lineage does not match.")
     before, after = [read_json(asset_path(path, data["map"])) for path, data in ((parent, old), (candidate, city))]
+    from tools import map_constrained_preservation as constrained
+    if constrained.active(before):
+        constrained.check_preserved(parent, candidate, old, city, before, after,
+                                    report.get("constrained_preservation"))
+    elif report.get("constrained_preservation"):
+        raise ValueError("Unexpected inherited constrained-support preservation inventory.")
     for key in ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces", "skipped"):
         if after.get(key, [])[:len(before.get(key, []))] != before.get(key, []):
             raise ValueError("Inherited map/collision prefix changed: "+key)
@@ -320,7 +328,16 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 candidate, city, field)
         if parent:
             old_city = validate(parent)
-            if any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
+            expansion = read_json(asset_path(candidate, city["expansion"]))
+            inherited_map = read_json(asset_path(parent, old_city["map"]))
+            if expansion.get("constrained_preservation") and any(row.get("is_bridge") for row in inherited_map["roads"]):
+                run("inherited_bridge_drive", ["--headless", "--fixed-fps", "60", "--script",
+                    "res://tests/godot_constrained_preservation.gd", "--", uri, str(output/"inherited_bridge_drive.json")])
+                bridge_drive = read_json(output/"inherited_bridge_drive.json")
+                from tools.map_constrained_preservation import check_bridge_drive
+                check_bridge_drive(bridge_drive, inherited_map)
+                receipt["inherited_bridge_drive"] = bridge_drive
+            if expansion.get("constrained_preservation") or any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
                 added = len(city.get("visual_layers", []))-len(old_city.get("visual_layers", []))
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
@@ -447,6 +464,18 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         required.add("building_passages")
     if parent:
         old = validate(parent)
+        expansion = read_json(asset_path(candidate, city["expansion"]))
+        if expansion.get("constrained_preservation"):
+            required.add("inherited_visuals")
+            inherited_map = read_json(asset_path(parent, old["map"]))
+            if any(row.get("is_bridge") for row in inherited_map["roads"]):
+                required.add("inherited_bridge_drive")
+                from tools.map_constrained_preservation import check_bridge_drive
+                bridge_drive = read_json(receipt_path.parent/"inherited_bridge_drive.json")
+                if (bridge_drive != receipt.get("inherited_bridge_drive") or
+                        "inherited_bridge_drive.json" not in receipt.get("artifacts", {})):
+                    raise ValueError("Missing or changed inherited bridge drive artifact.")
+                check_bridge_drive(bridge_drive, inherited_map)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
             required.add("inherited_visuals")
         routes = seam_routes(read_json(asset_path(parent, old["map"])),
@@ -470,6 +499,13 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         inspect_package(parent)
         preservation(Path(parent), candidate)
+        if expansion.get("constrained_preservation"):
+            visuals = read_json(receipt_path.parent/"inherited_visuals.json")
+            if (visuals != receipt.get("inherited_visuals") or
+                    visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or
+                    visuals.get("passed") is not True or visuals.get("lighting_preserved") is not True or
+                    not visuals.get("inherited_meshes") or "inherited_visuals.json" not in receipt.get("artifacts", {})):
+                raise ValueError("Missing or changed inherited constrained render evidence.")
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
             if "expansion_publication" in active:

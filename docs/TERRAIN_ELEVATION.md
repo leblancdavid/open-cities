@@ -134,6 +134,11 @@ still requires review; this is not automatic reviewed-asset deformation.
 
 ### Explicit limits
 
+The [bounded constrained expansion contract](CONSTRAINED_EXPANSION.md) preserves
+wholly inherited water/bridge support islands during distant land expansion.
+This requires generator-owned water-aware DEM state and explicit reviewed mode;
+boundary-spanning constraints and legacy finished-map contracts still block.
+
 * Water-aware imports retain inferred water, bank and supported bridge/approach
   profiles on protected support patches. Surrounding land receives DEM relief;
   water depth and bridge elevations are **not** reconstructed from DEM samples.

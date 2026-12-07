@@ -94,6 +94,9 @@ see [TERRAIN_ELEVATION.md](TERRAIN_ELEVATION.md). On those packages this finish
 pipeline preserves the grounded source blockouts and defers legacy flat-ground
 template/placement adapters with explicit review records. It does not itself
 download or infer terrain.
+The [bounded constrained expansion adapter](CONSTRAINED_EXPANSION.md) can retain
+wholly inherited water/bridge support islands during distant land expansion;
+new constraints and boundary-spanning water still require separate review.
 Water-aware imports can preserve inherited inferred water/bridge profiles while
 conforming surrounding land. Finished-map migration uses `tools.city_elevation`.
 For expansion, acquire with `--terrain-state <previous city.json>` and continue
