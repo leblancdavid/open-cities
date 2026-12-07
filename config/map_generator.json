@@ -385,7 +385,8 @@
       "maximum_road_grade": 0.25,
       "limits": [
         "Generator-owned at-grade DEM blockouts and verified prior expansion base scenes only.",
-        "No water, bridges, tunnels, open roofs/carports, authored overrides or finish/prop migration.",
+        "Mapped building passages are retained only when inherited source geometry and resolved support/collision records replay exactly.",
+        "No new or locally modeled passages, water, road bridges, tunnels, open roofs/carports, authored overrides or finish/prop migration.",
         "Native driving and visual review are required before selection."
       ]
     }

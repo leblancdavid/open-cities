@@ -115,8 +115,10 @@ deck conflicts and ambiguous approaches remain review cases. The finish pipeline
 preserves affected blockouts instead of templating across the opening. No
 sidewalk alignments, signed clearances, interiors or pedestrian access are
 inferred. The dedicated native gate checks overhead collision and drives through
-each resolved passage. Inherited expansion/regrading of resolved spans requires
-a preservation adapter.
+each resolved passage. At-grade DEM expansion can preserve already resolved
+mapped spans when the source geometry, support and overhead collision replay
+exactly. New or locally modeled spans, unresolved connectors and regrading of
+existing passages still require review or a dedicated adapter.
 
 For a selected package, `city_iterate build --passage-plan` can supply modeled
 dimensions for a mapped span or split a combined, level source blockout into two

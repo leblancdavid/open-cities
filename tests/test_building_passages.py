@@ -3,14 +3,18 @@ import math
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from shapely.geometry import Point, Polygon
 
+from tests import test_map_expansion_acquisition as acquisition
+from tests.test_map_sidewalk_preservation import BOUNDS, capture
 from tests.test_terrain_elevation import fixture
 from tools.building_passages import apply
 from tools.city_building_passages import build, verify_preservation
-from tools.city_package import build as package, digest, validate
+from tools.city_package import asset_path, build as package, digest, validate
 from tools.fetch_osm import normalize
+from tools import map_expansion_build as expansion, map_native_validation as native
 from tools.map_layout import EARTH_RADIUS, build_layout, run
 from tools.reconstruct import ROOT, read_json, write_json
 
@@ -37,6 +41,31 @@ def source(combined=False, angle=0):
                 dict(id="building", properties=tags, geometry=dict(type="Polygon", coordinates=[
                     coordinates([(-16, -6), (16, -6), (16, 6), (-16, 6), (-16, -6)])]))]
     return dict(type="FeatureCollection", features=features)
+
+
+def passage_expansion_fixture(owner):
+    raw = copy.deepcopy(acquisition.RAW)
+    scale = 180/(EARTH_RADIUS*math.pi)
+
+    def way(identity, points, tags):
+        return dict(type="way", id=identity, tags=tags,
+                    geometry=[dict(lon=x*scale, lat=-z*scale) for x, z in points])
+
+    for identity, z in ((300, 19), (400, 46)):
+        road = dict(highway="residential", width="8")
+        raw["elements"].extend([
+            way(identity, [(-45, z), (-7, z)], road),
+            way(identity+1, [(-7, z), (7, z)], dict(road, tunnel="building_passage")),
+            way(identity+2, [(7, z), (45, z)], road),
+            way(identity+3, [(-6, z-10), (6, z-10), (6, z+10), (-6, z+10), (-6, z-10)],
+                {"building:part": "yes", "bridge": "yes", "layer": "1", "height": "10", "min_height": "6"}),
+        ])
+    case = acquisition.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
+    owner.addCleanup(case.doCleanups)
+    with patch.object(acquisition, "RAW", raw):
+        case.setUp()
+    case.raw["elements"][1:] = reversed(case.raw["elements"][1:])
+    return case, capture(case, case.parent, BOUNDS, "passages")
 
 
 class BuildingPassageTests(unittest.TestCase):
@@ -79,6 +108,40 @@ class BuildingPassageTests(unittest.TestCase):
         _, data = build_layout(layout, self.manifest, self.cfg)
         self.assertNotIn("building_passages", data)
         self.assertIn("restricted", next(r["reason"] for r in data["skipped"] if r["id"] == "passage"))
+
+    def test_at_grade_expansion_preserves_two_resolved_mapped_passages(self):
+        case, cache = passage_expansion_fixture(self)
+        city = validate(case.parent)
+        original = read_json(asset_path(case.parent, city["map"]))
+        self.assertEqual({row["source_feature_id"] for row in original["building_passages"]},
+                         {"osm/way/301", "osm/way/401"})
+        output = case.folder/"expanded_passages"
+        expansion.build(case.parent, cache, output)
+        candidate = output/"city.json"
+        new_city = validate(candidate)
+        self.assertLessEqual(city["files"].items(), new_city["files"].items())
+        map_path = asset_path(candidate, new_city["map"])
+        result = read_json(map_path)
+        self.assertEqual(original["building_passages"], result["building_passages"])
+        self.assertGreater(len(result["road_collision_faces"]), len(original["road_collision_faces"]))
+        native.preservation(case.parent, candidate)
+
+        result["building_passages"][0]["collision_faces"].pop()
+        write_json(map_path, result)
+        new_city["files"][new_city["map"]] = digest(map_path)
+        write_json(candidate, new_city)
+        with self.assertRaisesRegex(ValueError, "overhead collision changed"):
+            native.preservation(case.parent, candidate)
+
+        unresolved = next(way for way in case.raw["elements"] if way["id"] == 303)
+        added = copy.deepcopy(unresolved)
+        added["id"] = 503
+        for point in added["geometry"]:
+            point["lon"] += .001
+        case.raw["elements"].append(added)
+        new_cache = capture(case, case.parent, BOUNDS, "new_connector")
+        with self.assertRaisesRegex(ValueError, "New or unresolved building connectors"):
+            expansion.build(case.parent, new_cache, case.folder/"unsupported")
 
     def test_combined_blockout_requires_local_plan_and_preserves_inherited_files(self):
         layout = source(combined=True)

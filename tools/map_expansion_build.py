@@ -37,8 +37,9 @@ def policy():
 
 
 def eligible(parent, city, data, preserve_reviewed=False):
-    if data.get("building_passages"):
-        raise ValueError("Expansion of resolved building passages needs a dedicated preservation adapter.")
+    if any(row.get("mode") != "mapped_span" or row.get("basis") != "mapped_polygon_and_dimensions"
+           for row in data.get("building_passages", [])):
+        raise ValueError("Expansion of locally modeled building passages needs a dedicated preservation adapter.")
     reviewed = any(city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration"))
     if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
@@ -182,17 +183,31 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
             {row["code"] for row in report["blockers"]} & accepted)
     source = read_json(root / "layout.geojson")
     manifest = read_json(root / "manifest.json")
+    from tools.building_passages import is_connector
+    passages = data.get("building_passages", [])
+    passage_roads = {row["source_feature_id"] for row in passages}
+    passage_spans = {row["building_id"] for row in passages}
+    frozen_source_ids = set(report["source_diff"]["unchanged"]) | set(report["source_diff"]["metadata_only"])
+    if not (passage_roads | passage_spans) <= frozen_source_ids:
+        raise ValueError("Mapped passage roads and spans must retain their complete inherited source geometry and tags.")
     for feature in source["features"]:
         tags = feature["properties"]
         if classify(tags)[0] == "roof_only":
             raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
+        if is_connector(tags) and feature["id"] not in passage_spans:
+            raise ValueError("New or unresolved building connectors require a dedicated expansion adapter.")
+        tunnel = tags.get("tunnel")
+        inherited_passage = tunnel == "building_passage" and feature["id"] in passage_roads
         if (tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
                 tags.get("highway") and (tags.get("bridge") not in (None, "no") or
-                                        tags.get("tunnel") not in (None, "no") or str(tags.get("layer", "0")) != "0")):
+                                        (tunnel not in (None, "no") and not inherited_passage)
+                                        or str(tags.get("layer", "0")) != "0")):
             raise ValueError("Water, bridges and tunnels are outside the blockout assembler's capability.")
     _, previous = load_city_state(parent)
     elevation = read_json(asset_path(root / "manifest.json", manifest["elevation"]))
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous)
+    if generated.get("building_passages", []) != passages:
+        raise ValueError("Expansion could not reproduce inherited mapped passage support and overhead collision.")
     support = generated["terrain"]["support_grid"]
     if not preflight.source_overlap(previous, support):
         raise ValueError("Generated support changed the inherited overlap.")
