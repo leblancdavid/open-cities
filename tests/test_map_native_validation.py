@@ -120,13 +120,17 @@ class NativeValidationTests(unittest.TestCase):
     def test_fixture_support_requires_structured_native_evidence_and_freshness_gate(self):
         city = read_json(self.candidate)
         path = self.candidate.parent / "fixture_support.json"
-        write_json(path, dict(placements=[dict(support=dict(method="whole_base_clipped_exported_triangles"))]))
+        write_json(path, dict(placements=[
+            dict(position=[0, 0, 0], outward=[1, 0], tangent=[0, 1],
+                 support=dict(method="whole_base_clipped_exported_triangles"))
+        ]))
         city.update(lamp_props=path.name)
         city["files"][path.name] = generator.digest(path)
         write_json(self.candidate, city)
         with patch.object(native.subprocess, "run", side_effect=self.run_engine):
             receipt = self.verify()
         self.assertEqual(receipt["fixture_support"]["qualified_street_bases"], 1)
+        self.assertIn("new_fixture_0", {view["name"] for view in read_json(self.output / "views.json")})
         native.check(self.candidate, self.engine, self.output / "verification.json")
         receipt["checks"] = [row for row in receipt["checks"] if row["check"] != "fixture_support"]
         write_json(self.output / "verification.json", receipt)
