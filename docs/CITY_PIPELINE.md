@@ -281,6 +281,15 @@ street-finish stages so they cannot hide or duplicate additive work. The
 same stage automatically in a `scenery`-quality job after packaging the
 blockout. Neither path selects the candidate automatically.
 
+The sidewalk pass can finish separately mapped `highway=footway`,
+`footway=sidewalk` paths with an explicit supported `width`. It uses the mapped
+alignment for full-width tiles on qualified DEM ground and leaves protected
+endpoints, roads, crossings and obstructions clear. Missing widths, curves and
+unsupported grade separation go to review. These visual paths do not create
+road associations or qualify sites for lamps, furniture or signs. Constrained
+water/bridge terrain and expansion of finished separate-path packages still
+require dedicated adapters.
+
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate
 `tools.city_blockout_frontage --city ... --plan ... --output ...` adapter accepts

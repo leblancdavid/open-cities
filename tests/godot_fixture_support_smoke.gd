@@ -20,7 +20,7 @@ func paving_triangles(world: Node3D) -> Array:
 	for index in range(world.city_manifest.get("visual_layers", []).size()):
 		var entry: Dictionary = world.city_manifest.visual_layers[index]
 		if ((entry.get("kind", "") == "authored_sidewalk_support" and entry.get("reviewed", false) == true) or
-				entry.get("kind", "") == "terrain_sidewalk_support"):
+				(entry.get("kind", "") == "terrain_sidewalk_support" and entry.get("road_fixture_support", true) == true)):
 			models.append(world.detail_layers[index])
 	for model: Node3D in models:
 		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):

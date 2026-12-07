@@ -354,7 +354,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             from tools.city_graded_wayfinding import review_views as wayfinding_views
             views.extend(wayfinding_views(read_json(asset_path(candidate, city["graded_wayfinding"]))))
         if city.get("terrain_sidewalks"):
+            from tools.city_terrain_sidewalks import path_review_views
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
+            views.extend(path_review_views(active))
             if "expansion_publication" in active:
                 count = active["expansion_publication"]["retained_tiles"]
                 extra = [dict(id="new_sidewalk/"+row["anchor_id"],

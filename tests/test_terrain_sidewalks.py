@@ -29,6 +29,35 @@ def source_fixture(owner):
     return case
 
 
+def separate_path_source(source, *, reverse=False):
+    city = validate(source)
+    map_path = asset_path(source, city["map"])
+    data = read_json(map_path)
+    for road in data["roads"]:
+        road["properties"].pop("sidewalk:both:width", None)
+    write_json(map_path, data)
+    city["files"][city["map"]] = digest(map_path)
+    relative = "sidewalk_paths.geojson"
+    path = source.parent/relative
+    features = []
+    for name, lat, tags in (
+        ("south", -.00013, {"width": "2.5"}),
+        ("near", -.000075, {"width": "3 m", "surface": "concrete"}),
+        ("without_ground", -.00026, {"width": "2.5"}),
+        ("unknown", -.00040, {}),
+        ("bridge", .00040, {"width": "2.5", "bridge": "yes"}),
+        ("conflict", 0, {"width": "2.5"}),
+    ):
+        coords = [[-.00040, lat], [.00040, lat]]
+        features.append(dict(type="Feature", id=f"fixture/sidewalk/{name}",
+                             properties=dict(highway="footway", footway="sidewalk", **tags),
+                             geometry=dict(type="LineString", coordinates=coords[::-1] if reverse else coords)))
+    write_json(path, dict(type="FeatureCollection", features=features[::-1] if reverse else features))
+    city["files"][relative] = digest(path)
+    city["generation_sources"] = dict(layout=relative)
+    write_json(source, city)
+
+
 def fixture():
     road = dict(id="synthetic/road/line/0", source_feature_id="synthetic/road", width_m=6,
         centerline=[[0, 3, 0], [112, 5.8, 0]], traffic=dict(geometry_reversed_from_source=False),
@@ -177,7 +206,7 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
         relative = "active_layout.geojson"
         path = source.parent / relative
         features = []
-        for suffix, lat, tags in (("z", .0001, {"width": "2.5"}), ("a", -.0001, {})):
+        for suffix, lat, tags in (("z", .0001, {"width": "2.5", "surface": "gravel"}), ("a", -.0001, {})):
             features.append(dict(type="Feature", id="fixture/sidewalk/"+suffix,
                                  properties=dict(highway="footway", footway="sidewalk", **tags),
                                  geometry=dict(type="LineString", coordinates=[[-.0004, lat], [.0004, lat]])))
@@ -200,6 +229,35 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
         self.assertEqual([row["mapped_width"] for row in evidence["separate_paths_review"]], [None, "2.5"])
         if target.exists():
             self.assertNotIn("terrain_sidewalks", validate(target/"city.json"))
+
+    def test_separate_paths_use_explicit_widths_without_road_fixture_associations(self):
+        source = self.case.parent
+        separate_path_source(source, reverse=True)
+        before = validate(source)
+        output = self.case.folder/"separate_walks"
+        city_pipeline.build(source, output, scenery_batch=True)
+        manifest = output/"city.json"
+        city = validate(manifest)
+        report = read_json(asset_path(manifest, city["terrain_sidewalks"]))
+        expected = {"fixture/sidewalk/near", "fixture/sidewalk/south"}
+        self.assertEqual(report["separate_path_candidates"], 6)
+        self.assertEqual({row["source_path_id"] for row in report["placements"]}, expected)
+        self.assertEqual(report["added_path_tiles"], len(report["placements"]))
+        self.assertTrue(all("source_road_id" not in row for row in report["placements"]))
+        for row in report["placements"]:
+            self.assertAlmostEqual(Polygon(row["footprint"]).area, row["observed"]["width_m"]*16)
+        for suffix, reason in (("unknown", "width"), ("bridge", "Grade-separated"), ("conflict", "conflicts"),
+                               ("without_ground", "missing exported support")):
+            self.assertTrue(any(row.get("source_path_id") == "fixture/sidewalk/"+suffix and reason in row["reason"]
+                                for row in report["skipped"]))
+        self.assertEqual(len(sidewalks.support_entries(manifest, city)), report["added_path_tiles"])
+        self.assertEqual(sidewalks.support_entries(manifest, city, road_only=True), [])
+        self.assertFalse(len(sidewalk_faces(manifest, city, road_only=True)))
+        self.assertNotIn("lamp_props", city)
+        self.assertNotIn("graded_furniture", city)
+        self.assertNotIn("graded_wayfinding", city)
+        self.assertTrue(before["files"].items() <= city["files"].items())
+        self.assertEqual(before["map"], city["map"])
 
     def test_additive_package_materials_coverage_and_existing_fixture_kit_support(self):
         source = read_json(self.case.parent)

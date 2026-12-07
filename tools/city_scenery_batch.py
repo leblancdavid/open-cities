@@ -73,14 +73,18 @@ def build(source, output, lane_profile=None):
                 return
             if requires_tiles and not report["added_tiles"]:
                 stages.append(dict(stage=key, status="review_required", reason="No completely supported sidewalk tiles.",
-                                   skipped=report["skipped"]))
+                                   skipped=report["skipped"], separate_path_candidates=report["separate_path_candidates"],
+                                   added_path_tiles=0))
                 return
             current = target/"city.json"
             city = validate(current)
             status = ("applied_with_review" if any(report.get(name) for name in ("skipped", "unscanned_count", "deferred"))
                       else "applied")
             row = dict(stage=key, status=status, report=city[key])
-            if key == "mapped_crossings":
+            if key == "terrain_sidewalks":
+                row.update({name: report[name] for name in ("added_tiles", "separate_path_candidates",
+                                                            "added_path_tiles", "skipped")})
+            elif key == "mapped_crossings":
                 row.update({name: report[name] for name in ("candidate_count", "scanned_count", "unscanned_count",
                                                             "retained_crossings", "added_crossings")})
             elif key == "lane_markings":
@@ -135,7 +139,7 @@ def build(source, output, lane_profile=None):
             continuation=True,
             unavailable=("Street lights need exported sidewalk support; wall fittings need reviewed openings."
                          if not city.get("lamp_props") and not city.get("visual_overrides")
-                         and not len(sidewalk_faces(current, city)) else None))
+                          and not len(sidewalk_faces(current, city, road_only=True)) else None))
         if city.get("furniture_extension") or "finish/report.json" in city["files"]:
             stages.append(dict(stage="graded_furniture", status="retained",
                                report=city.get("furniture_extension", "finish/report.json")))

@@ -15,6 +15,7 @@ from shapely.ops import unary_union
 
 from tools.city_package import asset_path, digest, validate
 from tools.city_design import STREET_PALETTE, supported_paving_faces
+from tools.city_scenery import projection
 from tools.city_urban_surfaces import ground_faces, reservations as shared_reservations
 from tools.placement_surfaces import TriangleSurface
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
@@ -22,6 +23,8 @@ from tools.scenery_materials import audit
 
 CAPABILITY = "mapped_terrain_sidewalks_v1"
 KIND = "MAPPED_TERRAIN_SIDEWALKS"
+PATH_BASIS = "mapped_path_alignment_and_width_inferred_finish"
+NUMERIC_WIDTH = re.compile(r"\d+(?:\.\d+)?\s*(?:m)?")
 
 
 def signature(value):
@@ -84,7 +87,7 @@ def observed_sides(road, cfg):
         keys = ("sidewalk:"+name+":width", "sidewalk:both:width", "sidewalk:width")
         key = next((key for key in keys if key in tags), None)
         value = str(tags.get(key, "")).strip()
-        if not re.fullmatch(r"\d+(?:\.\d+)?\s*(?:m)?", value):
+        if not NUMERIC_WIDTH.fullmatch(value):
             raise ValueError("Mapped numeric sidewalk width required for "+name+"; no default width invented.")
         width = float(value.rstrip("m").strip())
         if not cfg["minimum_width_m"] <= width <= cfg["maximum_width_m"]:
@@ -96,6 +99,64 @@ def observed_sides(road, cfg):
     return result
 
 
+def separate_paths(city_path, city):
+    relative = city.get("generation_sources", {}).get("layout", "sources/source_layout.geojson")
+    layout_hash = city["files"].get(relative)
+    features = read_json(asset_path(city_path, relative))["features"] if layout_hash else []
+    paths = [feature for feature in features if feature.get("properties", {}).get("highway") == "footway"
+             and feature["properties"].get("footway") == "sidewalk"]
+    return sorted(paths, key=lambda row: row["id"]), layout_hash
+
+
+def path_alignment(feature, project, cfg):
+    tags = feature["properties"]
+    width_tag = str(tags.get("width", "")).strip()
+    if not NUMERIC_WIDTH.fullmatch(width_tag):
+        raise ValueError("Mapped numeric width required for a separate sidewalk path.")
+    width = float(width_tag.rstrip("m").strip())
+    if not cfg["minimum_width_m"] <= width <= cfg["maximum_width_m"]:
+        raise ValueError("Mapped sidewalk width outside the supported safe range.")
+    if (tags.get("bridge") not in (None, "no") or tags.get("tunnel") not in (None, "no")
+            or str(tags.get("layer", "0")) != "0" or tags.get("covered") not in (None, "no")
+            or tags.get("indoor") not in (None, "no")):
+        raise ValueError("Grade-separated or covered sidewalk path requires review.")
+    if tags.get("access") in ("no", "private") or tags.get("foot") in ("no", "private"):
+        raise ValueError("Restricted access requires explicit site review; no access inference.")
+    if tags.get("surface") not in (None, "concrete", "paved"):
+        raise ValueError("Mapped sidewalk surface requires a different shared finish adapter.")
+    geometry = feature.get("geometry") or {}
+    if geometry.get("type") != "LineString":
+        raise ValueError("Separate sidewalk needs one mapped LineString; disjoint alignments require review.")
+    points = np.asarray(geometry["coordinates"], dtype=float)
+    if (points.ndim != 2 or points.shape[1] != 2 or not 2 <= len(points) <= cfg["maximum_points_per_road"]
+            or not np.isfinite(points).all() or (np.abs(points) > [180, 90]).any()):
+        raise ValueError("Invalid or oversized separate sidewalk alignment.")
+    points = np.column_stack(project(*points.T))
+    if tuple(points[0]) > tuple(points[-1]):
+        points = points[::-1]
+    line = LineString(points)
+    chord = LineString([points[0], points[-1]])
+    if (line.is_closed or not line.is_simple or chord.length < 1 or line.length > cfg["maximum_source_length_m"]
+            or line.length-chord.length > cfg["straight_tolerance_m"]
+            or any(shapely.Point(p).distance(chord) > cfg["straight_tolerance_m"] for p in points)):
+        raise ValueError("Curved, looped or oversized separate sidewalk alignment requires review.")
+    return chord, width
+
+
+def path_review_views(report):
+    paths = [row for row in report["placements"] if "source_path_id" in row]
+    views = []
+    for index, identity in enumerate(dict.fromkeys(row["source_path_id"] for row in paths)):
+        if index >= 4:
+            break
+        row = next(row for row in paths if row["source_path_id"] == identity)
+        low, high = np.asarray(row["bounds_min"]), np.asarray(row["bounds_max"])
+        center = (low+high)/2
+        views.append(dict(name=f"sidewalk_path_{index:02}", target=center.tolist(),
+                          position=(center+[11, 10, 8]).tolist(), fov=60))
+    return views
+
+
 def reservations(city_path, city, data):
     from tools.map_reviewed_preservation import visual_bounds, policy as preservation_policy
     from tools.city_finish import entrance_reservations
@@ -104,6 +165,9 @@ def reservations(city_path, city, data):
         junctions = read_json(asset_path(city_path, city["intersections"]))
         shapes.extend(shapely.shape(crossing["area"]).buffer(3)
                       for junction in junctions["junctions"] for crossing in junction.get("crossings", []))
+    if city.get("mapped_crossings"):
+        report = read_json(asset_path(city_path, city["mapped_crossings"]))
+        shapes.extend(Polygon(row["footprint"]).buffer(3) for row in report["placements"])
     limits = preservation_policy()
     for entry in city["visual_overrides"]+city.get("visual_layers", []):
         low, high, _, _ = visual_bounds(asset_path(city_path, entry["scene"]), limits)
@@ -113,7 +177,7 @@ def reservations(city_path, city, data):
     return unary_union(shapes)
 
 
-def generate(data, faces, forbidden, cfg):
+def generate(data, faces, forbidden, cfg, *, paths=()):
     roads = data["roads"]
     if len(roads) > cfg["maximum_road_records"] or len({row["id"] for row in roads}) != len(roads):
         raise ValueError("Sidewalk road inventory exceeds its budget or has duplicate stable IDs.")
@@ -121,6 +185,30 @@ def generate(data, faces, forbidden, cfg):
     placed, skipped, geometry = [], [], []
     examined, used = 0, 0
     occupied = Polygon()
+
+    def add_tile(record, area):
+        nonlocal used, occupied
+        if len(placed) >= cfg["maximum_tiles"]:
+            raise ValueError("Cumulative sidewalk tile budget exhausted.")
+        if forbidden.intersects(area) or occupied.intersection(area).area > 1e-8:
+            raise ValueError("Whole-width tile conflicts with inherited roads, buildings, greenery, water, paving or props.")
+        qualification = support.qualify(area, cfg["support"])
+        parts = supported_paving_faces(support, area, cfg["surface_offset_m"], color=cfg.get("sidewalk_color"))
+        if not parts or used+len(parts) > cfg["triangle_budget"]:
+            raise ValueError("Sidewalk triangle budget exhausted; no partial tile published.")
+        covered_area = sum(Polygon(np.asarray(face)[:, [0, 2]]).area for _, face, _, _ in parts)
+        if abs(covered_area-area.area) > 1e-6:
+            raise ValueError("Duplicated or incomplete exported ground triangulation requires review.")
+        xyz = np.asarray([point for _, face, _, _ in parts for point in face])
+        placed.append(dict(record, kit="street_paving", kit_version=1, profile_version=cfg["version"],
+                           footprint=[list(point) for point in area.exterior.coords],
+                           bounds_min=xyz.min(axis=0).tolist(), bounds_max=xyz.max(axis=0).tolist(),
+                           support=dict(kind="exported_ground_triangles", qualification=qualification,
+                                        offset_m=cfg["surface_offset_m"]), triangles=len(parts)))
+        geometry.append(parts)
+        used += len(parts)
+        occupied = occupied.union(area)  # Shared tile edges are allowed, never area overlaps.
+
     for road in sorted(roads, key=lambda row: row["id"]):
         try:
             sides = observed_sides(road, cfg)
@@ -147,6 +235,9 @@ def generate(data, faces, forbidden, cfg):
                     identity = f"{road['id']}/sidewalk/{side['side']}/{slot}/v1"
                     if examined >= cfg["maximum_candidates"]:
                         skipped.append(dict(source_id=road["id"], reason="Sidewalk candidate budget exhausted; search incomplete."))
+                        if paths:
+                            skipped.append(dict(reason="Separate sidewalk paths not scanned after the candidate budget stop.",
+                                                unscanned_paths=len(paths)))
                         return placed, skipped, geometry
                     examined += 1
                     along = cfg["end_clearance_m"]+slot*cfg["tile_length_m"]
@@ -156,35 +247,54 @@ def generate(data, faces, forbidden, cfg):
                     area = Polygon([a+normal*inner, b+normal*inner,
                                     b+normal*(inner+side["width_m"]), a+normal*(inner+side["width_m"])])
                     try:
-                        if len(placed) >= cfg["maximum_tiles"]:
-                            raise ValueError("Cumulative sidewalk tile budget exhausted.")
-                        if forbidden.intersects(area) or occupied.intersection(area).area > 1e-8:
-                            raise ValueError("Whole-width tile conflicts with inherited roads, buildings, greenery, water, paving or props.")
-                        qualification = support.qualify(area, cfg["support"])
-                        parts = supported_paving_faces(support, area, cfg["surface_offset_m"],
-                                                       color=cfg.get("sidewalk_color"))
-                        if not parts or used+len(parts) > cfg["triangle_budget"]:
-                            raise ValueError("Sidewalk triangle budget exhausted; no partial tile published.")
-                        covered_area = sum(Polygon(np.asarray(face)[:, [0, 2]]).area for _, face, _, _ in parts)
-                        if abs(covered_area-area.area) > 1e-6:
-                            raise ValueError("Duplicated or incomplete exported ground triangulation requires review.")
-                        xyz = np.asarray([point for _, face, _, _ in parts for point in face])
-                        placed.append(dict(anchor_id=identity, source_road_id=road["id"],
-                            source_feature_id=road["source_feature_id"], source_side=side["side"],
-                            source_distance_m=along, observed=dict(sidewalk=road["properties"]["sidewalk"], **side),
-                            kit="street_paving", kit_version=1, profile_version=cfg["version"],
-                            basis="mapped_presence_and_width_inferred_alignment_and_finish",
-                            footprint=[list(point) for point in area.exterior.coords],
-                            bounds_min=xyz.min(axis=0).tolist(), bounds_max=xyz.max(axis=0).tolist(),
-                            support=dict(kind="exported_ground_triangles", qualification=qualification,
-                                         offset_m=cfg["surface_offset_m"]), triangles=len(parts)))
-                        geometry.append(parts)
-                        used += len(parts)
-                        occupied = occupied.union(area) # Shared tile edges are allowed, never area overlaps.
+                        add_tile(dict(anchor_id=identity, source_road_id=road["id"],
+                             source_feature_id=road["source_feature_id"], source_side=side["side"],
+                             source_distance_m=along, observed=dict(sidewalk=road["properties"]["sidewalk"], **side),
+                             basis="mapped_presence_and_width_inferred_alignment_and_finish"), area)
                     except ValueError as error:
                         skipped.append(dict(anchor_id=identity, reason=str(error)))
         except ValueError as error:
             skipped.append(dict(source_id=road["id"], reason=str(error)))
+    if not paths:
+        return placed, skipped, geometry
+
+    project = projection(data["georeference"]["origin_lon_lat"])
+    paths = sorted(paths, key=lambda row: row["id"])
+    if len({row["id"] for row in paths}) != len(paths):
+        raise ValueError("Separate sidewalk paths need unique stable IDs.")
+    for index, path in enumerate(paths):
+        if index >= cfg["maximum_road_records"]:
+            skipped.append(dict(unscanned_paths=len(paths)-index, reason="Separate sidewalk source inventory budget exhausted."))
+            break
+        identity = path["id"]
+        try:
+            line, width = path_alignment(path, project, cfg)
+            count = math.floor((line.length-2*cfg["end_clearance_m"])/cfg["tile_length_m"])
+            if count <= 0:
+                raise ValueError("No full sidewalk tile fits between protected path endpoints.")
+        except (ValueError, TypeError, KeyError) as error:
+            skipped.append(dict(source_path_id=identity, reason=str(error)))
+            continue
+        a0, b0 = np.asarray(line.coords)
+        tangent = (b0-a0)/line.length
+        normal = np.array([tangent[1], -tangent[0]])*(width/2)
+        for slot in range(count):
+            anchor = f"{identity}/sidewalk-path/{slot}/v1"
+            if examined >= cfg["maximum_candidates"]:
+                skipped.append(dict(anchor_id=anchor, source_path_id=identity, unscanned_paths=len(paths)-index-1,
+                                    reason="Sidewalk candidate budget exhausted; path scan incomplete."))
+                return placed, skipped, geometry
+            examined += 1
+            along = cfg["end_clearance_m"]+slot*cfg["tile_length_m"]
+            a = a0+tangent*along
+            b = a0+tangent*(along+cfg["tile_length_m"])
+            area = Polygon([a-normal, b-normal, b+normal, a+normal])
+            try:
+                add_tile(dict(anchor_id=anchor, source_feature_id=identity, source_path_id=identity,
+                              source_distance_m=along, observed=dict(footway="sidewalk", width_m=width,
+                              width_tag="width", width_value=path["properties"]["width"]), basis=PATH_BASIS), area)
+            except ValueError as error:
+                skipped.append(dict(anchor_id=anchor, source_path_id=identity, reason=str(error)))
     return placed, skipped, geometry
 
 
@@ -215,20 +325,14 @@ def review_evidence(city_path, city):
         else:
             eligible_roads += 1
 
-    relative = city.get("generation_sources", {}).get("layout", "sources/source_layout.geojson")
-    layout_hash = city["files"].get(relative)
+    features, layout_hash = separate_paths(city_path, city)
     paths = []
-    if layout_hash:
-        for feature in read_json(asset_path(city_path, relative))["features"]:
-            tags = feature.get("properties", {})
-            if tags.get("highway") != "footway" or tags.get("footway") != "sidewalk":
-                continue
-            width = tags.get("width")
-            reason = ("Record a mapped or measured width before reviewing this alignment."
-                      if width is None or not str(width).strip()
-                      else "Review the width and alignment with a separate-path support adapter.")
-            paths.append(dict(source_feature_id=feature["id"], mapped_width=width, reason=reason))
-    paths.sort(key=lambda row: row["source_feature_id"])
+    for feature in features:
+        width = feature["properties"].get("width")
+        reason = ("Record a mapped or measured width before reviewing this alignment."
+                  if width is None or not str(width).strip()
+                  else "Requires an eligible straight path and continuous exported ground support.")
+        paths.append(dict(source_feature_id=feature["id"], mapped_width=width, reason=reason))
     return dict(terrain_blocker=terrain_blocker(data), road_side_evidence_count=eligible_roads,
                 road_side_review_count=len(road_rows), road_side_review=road_rows[:100],
                 source_layout_sha256=layout_hash, separate_paths_count=len(paths) if layout_hash else None,
@@ -252,8 +356,9 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
     from tools.terrain_elevation import load_city_state, state_record
     elevation, terrain_support = load_city_state(city_path)
     cfg = policy(profile)
+    paths, layout_hash = separate_paths(city_path, original)
     placed, skipped, geometry = generate(data, ground_faces(city_path, original),
-                                         reservations(city_path, original, data), cfg)
+                                          reservations(city_path, original, data), cfg, paths=paths)
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".terrain-sidewalks-", dir=output.parent))
     try:
@@ -270,7 +375,9 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
             source_city_sha256=digest(city_path), source_map_sha256=original["files"][original["map"]],
             terrain_state=state_record(elevation, terrain_support),
             inferred_finish=dict(material="sidewalk", color=cfg.get("sidewalk_color", list(STREET_PALETTE["sidewalk"]))),
-            placements=placed, skipped=skipped, added_tiles=len(placed), review_required=True,
+             placements=placed, skipped=skipped, added_tiles=len(placed), review_required=True,
+             source_layout_sha256=layout_hash, separate_path_candidates=len(paths),
+             added_path_tiles=sum("source_path_id" in row for row in placed),
             collision_changed=False, map_changed=False, inherited_assets_preserved=True,
             legal_access_verified=False, network_used=False, policy=cfg["policy"])
         write_json(folder / "report.json", report)
@@ -307,12 +414,15 @@ def write_tiles(root, city, prefix, placements, geometry):
         local = [(name, (np.asarray(face)-origin).tolist(), color, inferred) for name, face, color, inferred in parts]
         export_gltf(local, root / scene, batch_prefixes={"sidewalk_": "sidewalk"})
         record.update(scene=scene, scene_sha256=digest(root / scene), translation=origin.tolist())
-        city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=prefix+"/ATTRIBUTION.md",
-            translation=origin.tolist(), kind="terrain_sidewalk_support", kit="street_paving",
-            anchor_id=record["anchor_id"], profile=prefix+"/report.json"))
+        layer = dict(scene=scene, attribution=prefix+"/ATTRIBUTION.md",
+             translation=origin.tolist(), kind="terrain_sidewalk_support", kit="street_paving",
+             anchor_id=record["anchor_id"], profile=prefix+"/report.json")
+        if "source_path_id" in record:
+            layer["road_fixture_support"] = False
+        city.setdefault("visual_layers", []).append(layer)
 
 
-def support_entries(city_path, city):
+def support_entries(city_path, city, *, road_only=False):
     if not city.get("terrain_sidewalks"):
         return []
     relative = city["terrain_sidewalks"]
@@ -335,6 +445,11 @@ def support_entries(city_path, city):
             any(not isinstance(item, dict) or not isinstance(item.get("anchor_id"), str) for item in placements) or
             len(layers) != len(placements) or len({item["anchor_id"] for item in placements}) != len(placements)):
         raise ValueError("Invalid or untracked terrain sidewalk support inventory.")
+    if any("source_path_id" in item for item in placements):
+        relative_layout = city.get("generation_sources", {}).get("layout", "sources/source_layout.geojson")
+        if (not report.get("source_layout_sha256")
+                or city["files"].get(relative_layout) != report["source_layout_sha256"]):
+            raise ValueError("Separate sidewalk source layout binding changed.")
     if "expansion_continuation" in report or "expansion_publication" in report:
         from tools.map_sidewalk_preservation import resolve_bindings
         bindings = resolve_bindings(city_path, city, report, relative)
@@ -343,12 +458,15 @@ def support_entries(city_path, city):
     entries = []
     for item in placements:
         matches = [entry for entry in layers if entry.get("anchor_id") == item["anchor_id"]]
+        road_support = "source_path_id" not in item
         if (len(matches) != 1 or matches[0]["scene"] != item["scene"] or
                 matches[0].get("translation", [0, 0, 0]) != item["translation"] or
                 matches[0].get("profile") != bindings.get(item["anchor_id"]) or
+                matches[0].get("road_fixture_support", True) is not road_support or
                 city["files"].get(item["scene"]) != item["scene_sha256"]):
             raise ValueError("Terrain sidewalk support backing scene/descriptor changed.")
-        entries.append(matches[0])
+        if not road_only or road_support:
+            entries.append(matches[0])
     return entries
 
 

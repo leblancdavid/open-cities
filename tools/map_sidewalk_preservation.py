@@ -75,6 +75,8 @@ def inventory(parent, city, data):
     relative = city["terrain_sidewalks"]
     report = read_report(parent, city, relative)
     rows = report["placements"]
+    if any("source_path_id" in row for row in rows):
+        raise ValueError("Expansion of separately mapped sidewalk tiles requires a path preservation adapter.")
     bindings = resolve_bindings(parent, city, report, relative)
     entries = support_entries(parent, city)
     roads = {road["id"]: road for road in data["roads"]}

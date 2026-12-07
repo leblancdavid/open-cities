@@ -132,11 +132,12 @@ def build(city_path, output):
         raise ValueError("Choose a new separate graded furniture output.")
     if city.get("furniture_extension") or "finish/report.json" in city["files"]:
         raise ValueError("Legacy furniture needs continuation review.")
-    if not support_entries(city_path, city):
+    if not support_entries(city_path, city, road_only=True):
         raise ValueError("Graded furniture needs mapped-width sidewalk tiles.")
     data = read_json(asset_path(city_path, city["map"]))
-    tiles = read_json(asset_path(city_path, city["terrain_sidewalks"]))["placements"]
-    surface = TriangleSurface(sidewalk_faces(city_path, city))
+    tiles = [row for row in read_json(asset_path(city_path, city["terrain_sidewalks"]))["placements"]
+             if "source_road_id" in row]
+    surface = TriangleSurface(sidewalk_faces(city_path, city, road_only=True))
     retained = retained_furniture(city_path, city, tiles, surface)
     retained_ids = {item["source_tile_id"] for item in retained}
     remaining = [tile for tile in tiles if tile["anchor_id"] not in retained_ids]

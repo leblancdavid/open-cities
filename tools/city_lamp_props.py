@@ -77,7 +77,7 @@ def check_native_support(text, city_path, city, report_key="lamp_props"):
     return rows[0]
 
 
-def sidewalk_faces(city_path, city):
+def sidewalk_faces(city_path, city, *, road_only=False):
     faces = []
     entries = [entry for entry in city["visual_overrides"] if any(
         name == "mapped_roads" or name.startswith("road_") for name in entry.get("original_visual_names", []))]
@@ -85,7 +85,7 @@ def sidewalk_faces(city_path, city):
                 entry.get("kind") == "authored_sidewalk_support" and entry.get("reviewed") is True]
     if city.get("terrain_sidewalks"):
         from tools.city_terrain_sidewalks import support_entries
-        entries += support_entries(city_path, city)
+        entries += support_entries(city_path, city, road_only=road_only)
     for entry in entries:
         gltf, buffers = load_scene(asset_path(city_path, entry["scene"]))
         offsets = node_offsets(gltf)
@@ -268,7 +268,7 @@ def build(city_path, output, profile=ROOT / "config/lamp_props.json", extend_exi
         raise ValueError("Fixture continuation requires an inherited fixture report.")
     cfg = policy(profile)
     data = read_json(asset_path(city_path, original["map"]))
-    faces = sidewalk_faces(city_path, original)
+    faces = sidewalk_faces(city_path, original, road_only=True)
     paving = Paving(faces)
     previous = {}
     if extend_existing:

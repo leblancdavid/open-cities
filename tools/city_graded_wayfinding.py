@@ -204,12 +204,13 @@ def build(city_path, output):
         raise ValueError("Choose a new separate graded wayfinding output.")
     if city.get("wayfinding"):
         raise ValueError("Legacy wayfinding requires separate continuation review.")
-    if not support_entries(city_path, city):
+    if not support_entries(city_path, city, road_only=True):
         raise ValueError("Graded wayfinding needs mapped-width sidewalk tiles.")
     data = read_json(asset_path(city_path, city["map"]))
-    tiles = read_json(asset_path(city_path, city["terrain_sidewalks"]))["placements"]
+    sidewalk_rows = read_json(asset_path(city_path, city["terrain_sidewalks"]))["placements"]
+    tiles = [row for row in sidewalk_rows if "source_road_id" in row]
     cfg = load_profile(ROOT/"config/wayfinding_profile.json")
-    surface = TriangleSurface(sidewalk_faces(city_path, city))
+    surface = TriangleSurface(sidewalk_faces(city_path, city, road_only=True))
     retained, spent = retained_wayfinding(city_path, city, tiles, surface, cfg)
     roads = unary_union([Polygon([p[::2] for p in face]) for face in road_faces(data)])
     buildings = unary_union([footprint(b) for b in data["buildings"]])
@@ -223,7 +224,8 @@ def build(city_path, output):
     obstacles = unary_union([roads.buffer(cfg["road_clearance_m"]), buildings.buffer(cfg["building_clearance_m"]),
         water.buffer(cfg["water_clearance_m"]), prop_areas.buffer(cfg["prop_clearance_m"]),
         entrance_reservations(city_path, city, data), *crossing])
-    display_obstacles = unary_union([roads.buffer(.15), buildings.buffer(.15), water, prop_areas])
+    display_obstacles = unary_union([roads.buffer(.15), buildings.buffer(.15), water, prop_areas,
+                                     *[Polygon(row["footprint"]) for row in sidewalk_rows if "source_path_id" in row]])
     obstacles = obstacles.union(unary_union([Polygon(row["footprint"]).buffer(3) for row in retained]))
     display_obstacles = display_obstacles.union(unary_union([
         Polygon(row["display_footprint"]).buffer(.2) for row in retained]))
