@@ -1,6 +1,7 @@
 import copy
 import math
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,9 +13,9 @@ from tests.test_map_sidewalk_preservation import BOUNDS, capture
 from tests.test_terrain_elevation import fixture
 from tools.building_passages import apply
 from tools.city_building_passages import build, verify_preservation
-from tools.city_package import asset_path, build as package, digest, validate
+from tools.city_package import asset_path, build as package, digest, select, selected_manifest, validate
 from tools.fetch_osm import normalize
-from tools import map_expansion_build as expansion, map_native_validation as native
+from tools import city_iterate, city_pipeline, map_expansion_build as expansion, map_native_validation as native
 from tools.map_layout import EARTH_RADIUS, build_layout, run
 from tools.reconstruct import ROOT, read_json, write_json
 
@@ -43,7 +44,7 @@ def source(combined=False, angle=0):
     return dict(type="FeatureCollection", features=features)
 
 
-def passage_expansion_fixture(owner, *, local_span=False):
+def passage_expansion_fixture(owner, *, local_span=False, via_iteration=False):
     raw = copy.deepcopy(acquisition.RAW)
     scale = 180/(EARTH_RADIUS*math.pi)
 
@@ -67,12 +68,24 @@ def passage_expansion_fixture(owner, *, local_span=False):
     with patch.object(acquisition, "RAW", raw):
         case.setUp()
     if local_span:
+        if via_iteration:
+            root = case.folder/"project"
+            case.parent = city_pipeline.copy_package(case.parent, root/"cities/source")
+            (root/"config").mkdir()
+            shutil.copyfile(ROOT/"config/mapillary.json", root/"config/mapillary.json")
+            select(case.parent, root)
         plan_path = case.folder/"modeled_span.json"
         selection = {"osm/way/301": dict(mode="mapped_span", building_id="osm/way/303",
                                           clearance_m=5.2, span_height_m=4, basis="synthetic fixture")}
         write_json(plan_path, dict(schema_version=1, source_city_sha256=digest(case.parent), passages=selection))
-        output = case.folder/"modeled_parent"
-        build(case.parent, plan_path, output)
+        if via_iteration:
+            output = root/"cities/modeled_parent"
+            city_iterate.build(output, root=root, passage_plan=plan_path)
+            if selected_manifest(root) != case.parent:
+                raise AssertionError("Passage iteration changed the fixture selection.")
+        else:
+            output = case.folder/"modeled_parent"
+            build(case.parent, plan_path, output)
         case.parent = output/"city.json"
     case.raw["elements"][1:] = reversed(case.raw["elements"][1:])
     return case, capture(case, case.parent, BOUNDS, "passages")
@@ -176,6 +189,38 @@ class BuildingPassageTests(unittest.TestCase):
         write_json(candidate, city)
         with self.assertRaisesRegex(ValueError, "passage records or overhead collision changed"):
             native.preservation(case.parent, candidate)
+
+    def test_expansion_archives_scoped_passage_iteration(self):
+        case, cache = passage_expansion_fixture(self, local_span=True, via_iteration=True)
+        old = validate(case.parent)
+        old_report = read_json(asset_path(case.parent, old["iteration"]))
+        output = case.folder/"expanded_passage_iteration"
+        expansion.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        current = read_json(asset_path(candidate, city["iteration"]))
+        self.assertLessEqual(old["files"].items(), city["files"].items())
+        self.assertEqual(current["kind"], "CITY_ITERATION_STATE")
+        self.assertEqual(current["inherited_iteration"]["report"], old["iteration"])
+        self.assertEqual(current["framework_files"], old_report["framework_files"])
+        self.assertEqual(current["verification"], "pending")
+        self.assertEqual(current["visual_review"], "pending")
+        self.assertTrue(current["historical_approvals_only"])
+        native.preservation(case.parent, candidate)
+
+        next_cache = capture(case, candidate, [-.0013, -.0009, .0022, .0018], "passage_history_again")
+        second = case.folder/"expanded_passage_iteration_again"
+        expansion.build(candidate, next_cache, second, preserve_reviewed=True)
+        native.preservation(candidate, second/"city.json")
+
+        path = asset_path(case.parent, old["iteration"])
+        old_report["source_map_sha256"] = "0"*64
+        write_json(path, old_report)
+        old["files"][old["iteration"]] = digest(path)
+        write_json(case.parent, old)
+        data = read_json(asset_path(case.parent, old["map"]))
+        with self.assertRaisesRegex(ValueError, "source map frame changed"):
+            expansion.eligible(case.parent, old, data, preserve_reviewed=True)
 
     def test_combined_blockout_requires_local_plan_and_preserves_inherited_files(self):
         layout = source(combined=True)

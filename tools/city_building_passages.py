@@ -128,9 +128,14 @@ def build(source, plan_path, output):
         write_json(staged/result["map"], data)
         write_json(staged/result["scene"], scene)
         write_json(folder/"plan.json", plan)
+        archive = folder/"source_city.json"
+        archive.write_bytes(source.read_bytes())
+        if digest(archive) != source_hash:
+            raise ValueError("The passage retrofit source changed during the build.")
         placements = [r for r in data["building_passages"] if r["source_feature_id"] in plan["passages"]]
         report = dict(schema_version=1, kind="BUILDING_PASSAGE_RETROFIT", source_city_sha256=source_hash,
-                      plan=prefix+"/plan.json", placements=placements, replaced_meshes=removed)
+                      source_city=prefix+"/source_city.json", plan=prefix+"/plan.json",
+                      placements=placements, replaced_meshes=removed)
         write_json(staged/result["building_passages"], report)
         layer = prefix+"/connectors.gltf"
         export_gltf(geometry, staged/layer, batch_prefixes=BATCHES)
@@ -156,7 +161,12 @@ def verify_preservation(source, candidate, original, city):
     report = read_json(asset_path(candidate, city["building_passages"]))
     plan = read_json(asset_path(candidate, report["plan"]))
     data, scene, geometry, removed = revision(source, original, plan)
-    if (report["source_city_sha256"] != digest(source) or removed != report["replaced_meshes"]
+    source_hash = digest(source)
+    if "source_city" in report:
+        archive = f"building_passages/{source_hash[:16]}/source_city.json"
+        if report["source_city"] != archive or city["files"].get(archive) != source_hash:
+            raise ValueError("Passage retrofit did not archive the exact source manifest.")
+    if (report["source_city_sha256"] != source_hash or removed != report["replaced_meshes"]
             or read_json(asset_path(candidate, city["map"])) != data
             or read_json(asset_path(candidate, city["scene"])) != scene):
         raise ValueError("Candidate changes exceed the planned road and overhead geometry.")

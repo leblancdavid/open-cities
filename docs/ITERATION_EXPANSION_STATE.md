@@ -2,8 +2,9 @@
 
 `iteration_state_expansion_v1` extends the existing offline
 `assemble-expansion --preserve-reviewed` path for a **bounded typed input**:
-scoped sidewalk-publication iteration records, or historical state produced by
-this adapter. General old iteration modes and fixture roots remain unsupported.
+scoped sidewalk-publication iteration records, mapped-span retrofit iteration
+records with their exact archived source manifest, or historical state produced
+by this adapter. General old iteration modes and fixture roots remain unsupported.
 
 The parent must otherwise satisfy the existing generator-owned, unconstrained,
 at-grade DEM expansion contract. Acquisition still needs its inherited terrain

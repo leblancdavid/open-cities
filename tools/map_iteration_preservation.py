@@ -1,6 +1,7 @@
 """Historical selected-publication metadata through explicit reviewed expansion."""
 import copy
 import hashlib
+from pathlib import Path
 import re
 
 from tools.city_package import asset_path, digest
@@ -44,6 +45,41 @@ def framework(report):
     return files
 
 
+def scoped_mode(report):
+    enabled = report.get("enabled")
+    if isinstance(enabled, dict) and report.get("selection_changed_during_build") is False:
+        for mode in ("publish_expansion_sidewalks", "building_passages"):
+            if enabled.get(mode) is True and all(
+                    value is False or (key == "lane_markings" and value is None)
+                    for key, value in enabled.items() if key != mode):
+                return mode
+    raise ValueError("Unsupported parent finish/runtime iteration mode; expected a scoped sidewalk or passage build.")
+
+
+def passage_history(path, city, relative, report):
+    from tools.sidewalk_publication_iteration import uri_path
+
+    retrofit_path = city.get("building_passages")
+    retrofit = document(path, city, retrofit_path)
+    source_hash = report.get("source_city_sha256")
+    if not isinstance(source_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", source_hash):
+        raise ValueError("Historical passage iteration lost its original source hash.")
+    prefix = "building_passages/"+source_hash[:16]
+    archive = retrofit.get("source_city")
+    if (retrofit_path != prefix+"/report.json" or relative != "iteration/"+source_hash[:16]+"/report.json" or
+            retrofit.get("kind") != "BUILDING_PASSAGE_RETROFIT" or retrofit.get("source_city_sha256") != source_hash or
+            archive != prefix+"/source_city.json" or city["files"].get(archive) != source_hash):
+        raise ValueError("Historical passage iteration does not match its archived retrofit source.")
+    prior = document(path, city, archive)
+    old_map = prior.get("map")
+    old_files = prior.get("files")
+    map_hash = report.get("source_map_sha256")
+    if (not isinstance(old_map, str) or not isinstance(old_files, dict) or not isinstance(map_hash, str) or
+            old_files.get(old_map) != map_hash or city["files"].get(old_map) != map_hash):
+        raise ValueError("Historical passage iteration source map frame changed.")
+    uri_path(report.get("source_selection"), Path(path).resolve().parent)
+
+
 def history(path, city, relative, seen=()):
     if relative in seen or len(seen) >= policy()["maximum_chain_depth"]:
         raise ValueError("Iteration history is cyclic or exceeds its depth budget.")
@@ -52,11 +88,8 @@ def history(path, city, relative, seen=()):
         raise ValueError("Unsupported parent finish/runtime iteration contract; explicit migration required.")
     files = framework(report)
     if report.get("kind") == "CITY_ITERATION_BUILD":
-        enabled = report.get("enabled", {})
-        if (not isinstance(enabled, dict) or enabled.get("publish_expansion_sidewalks") is not True or
-                any(value is not False for key, value in enabled.items() if key != "publish_expansion_sidewalks") or
-                report.get("selection_changed_during_build") is not False):
-            raise ValueError("Unsupported parent finish/runtime iteration mode; only scoped sidewalk-publication metadata is supported.")
+        if scoped_mode(report) == "building_passages":
+            passage_history(path, city, relative, report)
         return files
     if (report.get("kind") != KIND or report.get("capability") != CAPABILITY or
             report.get("enabled") != {} or report.get("verification") != "pending" or
@@ -76,9 +109,15 @@ def inventory(path, city, data):
     relative = city["iteration"]
     report = document(path, city, relative)
     files = history(path, city, relative)
-    if report.get("source_map_sha256") != city["files"][city["map"]]:
+    passage_build = report["kind"] == "CITY_ITERATION_BUILD" and scoped_mode(report) == "building_passages"
+    if not passage_build and report.get("source_map_sha256") != city["files"][city["map"]]:
         raise ValueError("Iteration report map frame is stale; migrate it explicitly.")
-    if report["kind"] == "CITY_ITERATION_BUILD":
+    if passage_build:
+        from tools.city_building_passages import inherited_span_entries
+        if (city["map"] != city["building_passages"].removesuffix("report.json")+"map.json" or
+                not inherited_span_entries(path, city, data)):
+            raise ValueError("Historical passage iteration does not describe the active mapped-span retrofit.")
+    elif report["kind"] == "CITY_ITERATION_BUILD":
         from tools.sidewalk_publication_iteration import metadata
         if not city.get("terrain_sidewalks"):
             raise ValueError("Historical publication iteration lost its sidewalk report.")
