@@ -127,9 +127,12 @@ def path_alignment(feature, project, cfg):
     if tags.get("surface") not in (None, "concrete", "paved"):
         raise ValueError("Mapped sidewalk surface requires a different shared finish adapter.")
     geometry = feature.get("geometry") or {}
-    if geometry.get("type") != "LineString":
-        raise ValueError("Separate sidewalk needs one mapped LineString; disjoint alignments require review.")
-    points = np.asarray(geometry["coordinates"], dtype=float)
+    coordinates = geometry.get("coordinates", [])
+    if geometry.get("type") == "MultiLineString" and len(coordinates) == 1:
+        coordinates = coordinates[0]  # Acquisition wraps even a single clipped way segment.
+    elif geometry.get("type") != "LineString":
+        raise ValueError("Separate sidewalk needs one continuous mapped line; multiple segments require review.")
+    points = np.asarray(coordinates, dtype=float)
     if (points.ndim != 2 or points.shape[1] != 2 or not 2 <= len(points) <= cfg["maximum_points_per_road"]
             or not np.isfinite(points).all() or (np.abs(points) > [180, 90]).any()):
         raise ValueError("Invalid or oversized separate sidewalk alignment.")
@@ -143,6 +146,19 @@ def path_alignment(feature, project, cfg):
             or any(shapely.Point(p).distance(chord) > cfg["straight_tolerance_m"] for p in points)):
         raise ValueError("Curved, looped or oversized separate sidewalk alignment requires review.")
     return chord, width
+
+
+def path_tile(line, width, along, length):
+    a0, b0 = np.asarray(line.coords)
+    tangent = (b0-a0)/line.length
+    normal = np.array([tangent[1], -tangent[0]])*(width/2)
+    a = a0+tangent*along
+    b = a0+tangent*(along+length)
+    return Polygon([a-normal, b-normal, b+normal, a+normal])
+
+
+def path_width_evidence(feature, width):
+    return dict(footway="sidewalk", width_m=width, width_tag="width", width_value=feature["properties"]["width"])
 
 
 def review_views(report):
@@ -362,9 +378,6 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
         except (ValueError, TypeError, KeyError) as error:
             skipped.append(dict(source_path_id=identity, reason=str(error)))
             continue
-        a0, b0 = np.asarray(line.coords)
-        tangent = (b0-a0)/line.length
-        normal = np.array([tangent[1], -tangent[0]])*(width/2)
         for slot in range(count):
             anchor = f"{identity}/sidewalk-path/{slot}/v1"
             if examined >= cfg["maximum_candidates"]:
@@ -373,13 +386,10 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
                 return placed, skipped, geometry
             examined += 1
             along = cfg["end_clearance_m"]+slot*cfg["tile_length_m"]
-            a = a0+tangent*along
-            b = a0+tangent*(along+cfg["tile_length_m"])
-            area = Polygon([a-normal, b-normal, b+normal, a+normal])
+            area = path_tile(line, width, along, cfg["tile_length_m"])
             try:
                 add_tile(dict(anchor_id=anchor, source_feature_id=identity, source_path_id=identity,
-                              source_distance_m=along, observed=dict(footway="sidewalk", width_m=width,
-                              width_tag="width", width_value=path["properties"]["width"]), basis=PATH_BASIS), area)
+                              source_distance_m=along, observed=path_width_evidence(path, width), basis=PATH_BASIS), area)
             except ValueError as error:
                 skipped.append(dict(anchor_id=anchor, source_path_id=identity, reason=str(error)))
     return placed, skipped, geometry

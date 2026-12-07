@@ -285,14 +285,18 @@ The sidewalk pass can finish separately mapped `highway=footway`,
 `footway=sidewalk` paths with an explicit supported `width`. It uses the mapped
 alignment for full-width tiles on qualified DEM ground and leaves protected
 endpoints, roads, crossings and obstructions clear. Missing widths, curves and
-unsupported grade separation go to review. These visual paths do not create
+unsupported grade separation go to review. A clipped way with one continuous
+line is eligible; disjoint segments require review. These visual paths do not create
 road associations or qualify sites for lamps, furniture or signs. On recognized
 river-and-bridge terrain, a separate path must stay outside the inherited water,
 bank, deck, rail and approach protection areas. The whole tile must also match
 exported ground collision. Road-side tiles on that terrain additionally require
 an at-grade adjoining road deck and supported ground across the gap to the
-tile. Expansion of these finished constrained or separate-path sidewalks still
-requires dedicated preservation checks.
+tile. Explicit reviewed at-grade expansion can retain finished separate-path
+tiles when their mapped alignment and width evidence are unchanged. It keeps
+the tiles and their original assets byte-for-byte and flags newly mapped paths
+for review. Expansion of constrained sidewalks still requires a dedicated
+preservation adapter.
 
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate

@@ -80,7 +80,10 @@ def inventory(parent, city, data):
     buildings = {row["id"] for row in data["buildings"]}
     assets, records, vertices, identities = {}, [], 0, set()
     for scope, entry in entries:
-        if set(entry) - (OVERRIDE_KEYS if scope == "override" else COMMON_KEYS):
+        unrecognized = set(entry) - (OVERRIDE_KEYS if scope == "override" else COMMON_KEYS)
+        path_marker = (scope == "layer" and entry.get("kind") == "terrain_sidewalk_support"
+                       and entry.get("road_fixture_support") is False and city.get("terrain_sidewalks"))
+        if unrecognized and not (unrecognized == {"road_fixture_support"} and path_marker):
             raise ValueError("Unsupported reviewed descriptor/controller contract requires a dedicated migration adapter: "+
                              entry["scene"])
         if scope == "override":

@@ -15,7 +15,7 @@ BOUNDS = [-.0011, -.0007, .0018, .0015]
 
 
 def capture(case, parent, bounds, suffix):
-    road = next(row for row in case.raw["elements"] if row.get("tags", {}).get("highway"))
+    road = next(row for row in case.raw["elements"] if row.get("tags", {}).get("highway") == "residential")
     road["geometry"][0]["lon"], road["geometry"][-1]["lon"] = bounds[0], bounds[2]
     job = case.folder / ("capture_"+suffix)
     with patch.object(acquisition, "download_bbox", side_effect=case.download), \
@@ -48,12 +48,76 @@ def fixture(owner, with_tiles=True, pipeline=False):
     return case, capture(case, case.parent, BOUNDS, "first")
 
 
+def path_fixture(owner):
+    raw = copy.deepcopy(acquisition_fixtures.RAW)
+
+    def sidewalk(identity, west, east, lat):
+        return dict(type="way", id=identity, tags=dict(highway="footway", footway="sidewalk", width="2.5"),
+                    geometry=[dict(lon=west, lat=lat), dict(lon=east, lat=lat)])
+
+    raw["elements"].extend([sidewalk(201, -.00040, .00040, -.000075),
+                            sidewalk(202, -.00040, .00040, -.00013)])
+    case = acquisition_fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
+    owner.addCleanup(case.doCleanups)
+    with patch.object(acquisition_fixtures, "RAW", raw):
+        case.setUp()
+    output = case.folder/"path_parent"
+    sidewalks.build(case.parent, output)
+    case.parent = output/"city.json"
+    building = next(row for row in case.raw["elements"] if row["id"] == 102)
+    for point in building["geometry"]:
+        point["lon"] += .0006
+    case.raw["elements"].append(sidewalk(203, .00095, .00160, -.00012))
+    case.raw["elements"].reverse()
+    return case, capture(case, case.parent, BOUNDS, "path_growth")
+
+
 def active(parent):
     city = validate(parent)
     return read_json(asset_path(parent, city["terrain_sidewalks"]))
 
 
 class SidewalkPreservationTests(unittest.TestCase):
+    def test_expansion_retains_multiple_paths_and_leaves_new_paths_unassessed(self):
+        case, cache = path_fixture(self)
+        parent = validate(case.parent)
+        old = active(case.parent)
+        self.assertEqual({row["source_path_id"] for row in old["placements"]}, {"osm/way/201", "osm/way/202"})
+
+        output = case.folder/"expanded_paths"
+        assembly.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        current = active(candidate)
+        self.assertEqual(current["placements"], old["placements"])
+        self.assertEqual(city["visual_layers"], parent["visual_layers"])
+        self.assertTrue(parent["files"].items() <= city["files"].items())
+        self.assertEqual(current["source_layout_sha256"], city["files"][city["generation_sources"]["layout"]])
+        self.assertNotEqual(current["source_layout_sha256"], old["source_layout_sha256"])
+        continued = current["expansion_continuation"]
+        self.assertEqual(continued["added_path_ids"], ["osm/way/203"])
+        self.assertEqual(set(continued["path_evidence_sha256"]), {"osm/way/201", "osm/way/202"})
+        self.assertTrue(any(row.get("source_path_id") == "osm/way/203" and row.get("scope") == "new_area"
+                            for row in current["skipped"]))
+        self.assertEqual(sidewalks.support_entries(candidate, city, road_only=True), [])
+        native.preservation(case.parent, candidate)
+
+        another_cache = capture(case, candidate, [-.0013, -.0009, .0022, .0018], "second_path_growth")
+        second = case.folder/"expanded_paths_again"
+        assembly.build(candidate, another_cache, second, preserve_reviewed=True)
+        next_candidate = second/"city.json"
+        again = active(next_candidate)
+        self.assertEqual(again["placements"], old["placements"])
+        self.assertEqual(again["expansion_continuation"]["binding_profiles"], continued["binding_profiles"])
+        self.assertEqual(again["expansion_continuation"]["added_path_ids"], [])
+        native.preservation(candidate, next_candidate)
+
+        paths, _ = state.mapped_paths(asset_path(candidate, city["generation_sources"]["layout"]))
+        paths["osm/way/201"]["geometry"]["coordinates"][0][0][0] += .0001
+        data = read_json(asset_path(candidate, city["map"]))
+        with self.assertRaisesRegex(ValueError, "no longer agrees"):
+            state.validate_path_rows(current["placements"], paths, data["georeference"]["origin_lon_lat"], current["profile"])
+
     def test_explicit_expansion_preserves_rows_assets_bindings_and_pipeline_state(self):
         case, cache = fixture(self, pipeline=True)
         parent = validate(case.parent)

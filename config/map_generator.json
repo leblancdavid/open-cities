@@ -212,8 +212,9 @@
       "limits": [
         "Explicit preserve-reviewed expansion of otherwise eligible generator-owned at-grade DEM packages only.",
         "Preserves existing sidewalk scenes, descriptors, rows, finish/profile and original report bindings; no new tiles.",
+        "Separately mapped paths retain unchanged source geometry and evidence; active layout hashes rebind to the expanded source.",
         "Active reports adopt expanded map/terrain headers; archived report/profile bytes remain exact.",
-        "New roads remain unassessed/review-required; native sidewalk/inherited-render/seam gates remain mandatory.",
+        "New roads and separate paths remain unassessed; native sidewalk/inherited-render/seam gates remain mandatory.",
         "Existing reviewed inventory budgets also apply; street replacements, iteration and fixture-report migration remain unsupported."
       ]
     },
@@ -231,7 +232,7 @@
         "Constrained road-side paths additionally require supported ground to an at-grade adjacent road edge.",
         "Whole-width straight tiles with full support, grade/overlap and inherited-object exclusions; blocked tiles remain gaps.",
         "Finite source/candidate/tile/triangle budgets, stable road/side/slot identities, original bytes and choices retained.",
-        "No automatic continuation, separate-path/constrained expansion migration or general street-replacement migration."
+        "No automatic continuation, constrained expansion migration or general street-replacement migration."
       ]
     },
     "street_fixture_continuation_v1": {

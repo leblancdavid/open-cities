@@ -9,6 +9,7 @@ from tools.terrain_elevation import state_record
 
 CAPABILITY = "terrain_sidewalk_state_expansion_v1"
 NEW_AREA_REASON = "Expansion state only; no sidewalk geometry/support/evidence choice has been generated for this new road."
+NEW_PATH_REASON = "Expansion state only; separately mapped sidewalk path has not been assessed for finishing."
 
 
 def policy():
@@ -75,17 +76,20 @@ def inventory(parent, city, data):
     relative = city["terrain_sidewalks"]
     report = read_report(parent, city, relative)
     rows = report["placements"]
-    if any("source_path_id" in row for row in rows):
-        raise ValueError("Expansion of separately mapped sidewalk tiles requires a path preservation adapter.")
     if any("adjacent_road" in row.get("support", {}) for row in rows):
         raise ValueError("Expansion of constrained road-side sidewalks requires an adjacent-road preservation adapter.")
+    if any("ground_collision_qualification" in row.get("support", {}) for row in rows):
+        raise ValueError("Constrained sidewalk expansion requires a dedicated ground preservation adapter.")
     bindings = resolve_bindings(parent, city, report, relative)
     entries = support_entries(parent, city)
     roads = {road["id"]: road for road in data["roads"]}
     if len(roads) != len(data["roads"]):
         raise ValueError("Sidewalk preservation needs unique source road IDs.")
     cfg = report["profile"]
+    paths = [row for row in rows if "source_path_id" in row]
     for row in rows:
+        if "source_path_id" in row:
+            continue
         road = roads.get(row.get("source_road_id"))
         if road is None or row.get("source_feature_id") != road.get("source_feature_id"):
             raise ValueError("Sidewalk row lost its stable inherited source-road association.")
@@ -100,13 +104,64 @@ def inventory(parent, city, data):
         if (slot < 0 or abs(along-cfg["end_clearance_m"]-slot*cfg["tile_length_m"]) > 1e-8 or
                 row["anchor_id"] != f"{road['id']}/sidewalk/{side}/{slot}/v1"):
             raise ValueError("Inherited sidewalk stable slot identity changed.")
-    return dict(capability=CAPABILITY, report=relative, report_sha256=city["files"][relative],
-                rows_sha256=signature(rows), profile_sha256=report["profile_sha256"],
-                descriptors_sha256=signature(entries), binding_profiles=bindings,
-                inherited_road_ids=sorted(roads), tiles=len(rows))
+    record = dict(capability=CAPABILITY, report=relative, report_sha256=city["files"][relative],
+                  rows_sha256=signature(rows), profile_sha256=report["profile_sha256"],
+                  descriptors_sha256=signature(entries), binding_profiles=bindings,
+                  inherited_road_ids=sorted(roads), tiles=len(rows))
+    if paths:
+        source, signatures = mapped_paths(asset_path(parent, active_layout(city)))
+        identities = validate_path_rows(paths, source, data["georeference"]["origin_lon_lat"], cfg)
+        record.update(inherited_path_ids=sorted(source),
+                      path_evidence_sha256={identity: signatures[identity] for identity in sorted(identities)})
+    return record
 
 
-def expected_report(parent, city, result, data, elevation, record):
+def active_layout(city):
+    return city.get("generation_sources", {}).get("layout", "sources/source_layout.geojson")
+
+
+def mapped_paths(layout_path):
+    from tools.map_expansion import METADATA_TAGS, features
+
+    paths = {identity: feature for identity, feature in features(read_json(layout_path)).items()
+             if feature["properties"].get("highway") == "footway"
+             and feature["properties"].get("footway") == "sidewalk"}
+    signatures = {identity: signature(dict(geometry=feature["geometry"],
+        properties={key: value for key, value in feature["properties"].items() if key not in METADATA_TAGS}))
+                  for identity, feature in paths.items()}
+    return paths, signatures
+
+
+def validate_path_rows(rows, paths, origin, cfg):
+    from shapely.geometry import Polygon
+    from tools.city_scenery import projection
+    from tools.city_terrain_sidewalks import path_alignment, path_tile, path_width_evidence
+
+    evidence = {}
+    project = projection(origin)
+    length = cfg["tile_length_m"]
+    start = cfg["end_clearance_m"]
+    for row in rows:
+        identity = row["source_path_id"]
+        feature = paths.get(identity)
+        if feature is None or row["source_feature_id"] != identity or "source_road_id" in row:
+            raise ValueError("Inherited sidewalk tile lost its mapped path association.")
+        if identity not in evidence:
+            evidence[identity] = path_alignment(feature, project, cfg)
+        line, width = evidence[identity]
+        along = row.get("source_distance_m")
+        if type(along) not in (int, float) or not math.isfinite(along):
+            raise ValueError("Inherited sidewalk path slot needs a finite source distance.")
+        slot = round((along-start)/length)
+        if (slot < 0 or abs(along-(start+slot*length)) > 1e-8 or along+length > line.length-start+1e-8
+                or row["anchor_id"] != f"{identity}/sidewalk-path/{slot}/v1"
+                or row["observed"] != path_width_evidence(feature, width)
+                or not Polygon(row["footprint"]).equals_exact(path_tile(line, width, along, length), 1e-8)):
+            raise ValueError("Inherited sidewalk path tile no longer agrees with its mapped alignment or width.")
+    return evidence.keys()
+
+
+def expected_report(parent, city, result, data, elevation, record, result_manifest):
     report = copy.deepcopy(read_report(parent, city, record["report"]))
     report.pop("expansion_publication", None)  # The archived producer retains its own additive proof.
     added = sorted({road["id"] for road in data["roads"]}-set(record["inherited_road_ids"]))
@@ -117,6 +172,16 @@ def expected_report(parent, city, result, data, elevation, record):
                   expansion_continuation=dict(record, added_road_ids=added))
     report["skipped"] = copy.deepcopy(report.get("skipped", []))+[
         dict(source_id=identity, scope="new_area", reason=NEW_AREA_REASON) for identity in added]
+    if "path_evidence_sha256" in record:
+        relative = active_layout(result)
+        paths, signatures = mapped_paths(asset_path(result_manifest, relative))
+        if any(signatures.get(identity) != expected for identity, expected in record["path_evidence_sha256"].items()):
+            raise ValueError("Expansion changes a mapped path backing inherited sidewalk tiles.")
+        added_paths = sorted(paths.keys()-set(record["inherited_path_ids"]))
+        report["source_layout_sha256"] = result["files"][relative]
+        report["expansion_continuation"]["added_path_ids"] = added_paths
+        report["skipped"].extend(dict(source_path_id=identity, scope="new_area", reason=NEW_PATH_REASON)
+                                 for identity in added_paths)
     return report
 
 
@@ -124,7 +189,7 @@ def continue_state(root, parent, original, result, data, prefix, record):
     folder = root / prefix / "terrain_sidewalks"
     folder.mkdir()
     elevation = read_json(root / data["terrain"]["source"])
-    report = expected_report(parent, original, result, data, elevation, record)
+    report = expected_report(parent, original, result, data, elevation, record, root/"city.json")
     relative = prefix+"/terrain_sidewalks/report.json"
     atomic_json(folder / "report.json", report)
     if (folder / "report.json").stat().st_size > policy()["maximum_json_bytes"]:
@@ -138,9 +203,9 @@ def check_preserved(parent, candidate, old, city, before, after, record):
         raise ValueError("Inherited sidewalk preservation inventory changed.")
     elevation = read_json(asset_path(candidate, after["terrain"]["source"]))
     report = read_report(candidate, city, city["terrain_sidewalks"])
-    if report != expected_report(parent, old, city, after, elevation, record):
+    if report != expected_report(parent, old, city, after, elevation, record, candidate):
         raise ValueError("Sidewalk continuation changed reviewed rows, lineage or new-area review state.")
     current = inventory(candidate, city, after)
-    for key in ("rows_sha256", "profile_sha256", "descriptors_sha256", "binding_profiles", "tiles"):
-        if current[key] != record[key]:
+    for key in ("rows_sha256", "profile_sha256", "descriptors_sha256", "binding_profiles", "tiles", "path_evidence_sha256"):
+        if current.get(key) != record.get(key):
             raise ValueError("Inherited sidewalk contract changed: "+key)
