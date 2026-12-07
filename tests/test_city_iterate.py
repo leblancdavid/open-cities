@@ -153,14 +153,15 @@ class IterationTests(unittest.TestCase):
             self.assertEqual(selected_manifest(root), source)
             self.assertEqual(validate(source), city)
 
-    def test_fixture_report_requires_native_support_gate_before_promotion(self):
+    def test_fixture_batch_requires_native_support_and_preservation_before_promotion(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = copy_package(ROOT / "examples/demo_city/city.json", root / "cities/source")
             select(source, root)
             candidate = copy_package(source, root / "cities/candidate")
             city = read_json(candidate)
-            run = dict(source_selection="res://cities/source/city.json", source_city_sha256=digest(source))
+            run = dict(source_selection="res://cities/source/city.json", source_city_sha256=digest(source),
+                       enabled=dict(scenery_batch=True, lamp_props=True))
             write_json(candidate.parent / "iteration/report.json", run)
             write_json(candidate.parent / "fixture_report.json", dict(placements=[]))
             for relative in ("iteration/report.json", "fixture_report.json"):
@@ -173,6 +174,10 @@ class IterationTests(unittest.TestCase):
             path = root / "work/receipt.json"
             write_json(path, receipt)
             with self.assertRaisesRegex(ValueError, "fixture support"):
+                promote(candidate, path, True, root)
+            receipt["checks"].append(dict(check="fixture_support", passed=True))
+            write_json(path, receipt)
+            with self.assertRaisesRegex(ValueError, "inherited fixture preservation"):
                 promote(candidate, path, True, root)
             self.assertEqual(read_json(root / "city.local.json")["city"], "res://cities/source/city.json")
 

@@ -6,7 +6,8 @@ from tests import test_city_lamp_props as fixtures
 from tests.export_graded_fixture_support import extend_paving, make_source
 from tools import city_lamp_props as lamps, city_iterate, fixture_continuation
 from tools.city_package import asset_path, digest, select, validate
-from tools.city_pipeline import copy_package
+from tools.city_pipeline import build as pipeline, copy_package
+from tools.city_scenery_batch import build as batch
 from tools.map_generator import tree_hashes
 from tools.reconstruct import ROOT, read_json, write_json
 
@@ -55,6 +56,40 @@ class FixtureContinuationTests(unittest.TestCase):
         self.assertEqual(before, tree_hashes(self.extended.parent))
         self.assertTrue(all(digest(output / path) == value for path, value in old["files"].items()))
         self.assertEqual(report["inherited_report"], dict(path=old["lamp_props"], sha256=old["files"][old["lamp_props"]]))
+
+    def test_bulk_reruns_continue_street_slots_with_frozen_fixture_state(self):
+        first = self.output("_first")
+        with patch.object(lamps, "MAX_NEW_BATCH_STREET_FIXTURES", 1):
+            pipeline(self.extended, first, scenery_batch=True)
+        manifest = first / "city.json"
+        before = validate(manifest)
+        report = read_json(asset_path(manifest, before["lamp_props"]))
+        self.assertEqual(report["added_street_count"], 1)
+        self.assertGreater(report["deferred_count"], 0)
+        self.assertEqual(report["placements"][:report["retained_instances"]], self.original["placements"])
+
+        final = self.output("_final")
+        pipeline(manifest, final, scenery_batch=True)
+        after = validate(final / "city.json")
+        continued = read_json(asset_path(final / "city.json", after["lamp_props"]))
+        self.assertEqual(continued["street_count"], 13)
+        self.assertEqual(continued["added_wall_count"], 0)
+        self.assertEqual(continued["placements"][:continued["retained_instances"]], report["placements"])
+        self.assertTrue(before["files"].items() <= after["files"].items())
+        self.assertEqual(before["map"], after["map"])
+        self.assertTrue(continued["skipped"])
+
+        legacy = copy_package(self.extended, self.output("_legacy"))
+        city = validate(legacy)
+        path = asset_path(legacy, city["lamp_props"])
+        state = read_json(path)
+        state.pop("continuation_state")
+        self.edit_document(legacy, path, state)
+        stages, applied = batch(legacy, self.output("_review"))
+        self.assertNotIn("lamp_props", applied)
+        stage = next(row for row in stages if row["stage"] == "lamp_props")
+        self.assertEqual(stage["status"], "review_required")
+        self.assertIn("legacy migration", stage["reason"])
 
     def test_unchanged_map_has_no_new_slots_and_no_duplicate_or_partial_package(self):
         before = tree_hashes(self.first.parent)

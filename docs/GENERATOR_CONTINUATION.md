@@ -45,7 +45,7 @@ The longer-term design is in [AUTOMATED_MAP_GENERATION.md](AUTOMATED_MAP_GENERAT
 | Pipeline/static finish continuation | Same explicit mode can retain validated generic-pipeline rows/seed/catalogs/material signatures and static opaque presentation/lighting; new features stay review-required | Does not finish new geography or preserve/regenerate every prop family's state; broader render/controller contracts still block |
 | Grounding fix | New source-blockout wall bottoms receive foundation height once | Previously generated/reviewed assets are not silently rebuilt |
 | Exported prop support | Shared whole-base clipped-triangle coverage/grade/relief/height checks, local support fingerprints and native imported-base gate; consumed by explicit street-fixture placement | Requires real exported paving; no automatic sidewalk creation, DEM substitution or complete persistent prop migration |
-| Street-fixture continuation | Explicit qualified-state street slots, frozen inherited rows/assets/supports and cumulative budgets; existing iteration loop plus native additive preservation | New street slots only; no legacy migration, new wall attachments, general street-replacement expansion or other prop-family state |
+| Street-fixture continuation | Qualified-state street slots via explicit iteration or the opt-in scenery batch; frozen inherited rows/assets/supports, cumulative budgets and native additive preservation | New street slots only; no legacy migration, new wall attachments, general street-replacement expansion or other prop-family state |
 | Mapped terrain sidewalks | Opt-in pipeline/iteration adapter with mapped side/width evidence, full-width straight tiles, actual exported DEM support, exclusions, coverage and native vertex checks | Visual-only; no inferred widths, access, ramps, crossings, constrained terrain or automatic continuation/expansion migration |
 | Sidewalk expansion state | Explicit reviewed DEM expansion retains sidewalk rows/assets/descriptors and original report bindings; active map/support headers rebase and added roads stay unassessed | No new paving; iteration/fixture roots, street replacements and general finished-map migration still block |
 | New-area sidewalk planning/publication | Review-only plan plus explicit standalone or scoped selected-map publication; frozen recipe/cumulative budgets, immutable bindings and dedicated additive proof | No automatic continuation or general iteration-root migration; native support/preservation/seam drives and matched review required |
@@ -146,11 +146,11 @@ Sidewalk expansion-state work is a later isolated slice, not part of that run.
     The first shared whole-base exported-support qualifier is now connected to
     explicit street-fixture placement and the existing iteration/native gates.
     It rejects hidden holes/folds/height ambiguity and publishes local support
-    records without changing reviewed props. Automatic pipeline placement remains
-    review-required; no new DEM sidewalk adapter is implied.
+     records without changing reviewed props. The opt-in scenery batch can also
+     use this support; no new DEM sidewalk adapter is implied.
    Inventory support requirements for buildings, sidewalks, vegetation and
    props; add shared adapters with whole-object clearances, contextual budgets
-    and persistent placement state. A bounded explicit street-fixture
+     and persistent placement state. Bounded street-fixture
     continuation now exists for new qualified-state reports, preserving old rows
     and assets while adding only safe new slots. It is not general expansion or
     state migration for every prop family. Reuse existing kits rather than adding

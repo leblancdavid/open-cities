@@ -58,8 +58,10 @@ attachments and supports, then adds safe street slots within cumulative budgets.
 It skips the unrelated finish pipeline and cannot be combined with initial
 street props, urban surfaces or tree migration. Both `fixture_support` and
 native `fixture_preservation` evidence are required before promotion.
-See [LAMP_PROPS.md](LAMP_PROPS.md#explicit-street-slot-continuation) for limits;
-legacy fixture and general street-replacement expansion migration remain blocked.
+The scenery batch also supports street-slot continuation and checks native
+preservation before promotion. See [LAMP_PROPS.md](LAMP_PROPS.md#street-slot-continuation)
+for limits; legacy fixture and general street-replacement expansion migration
+remain blocked.
 
 `--terrain-sidewalks` is another separate scoped mode: mapped sides and mapped
 widths on actual exported unconstrained DEM ground, preserving all original

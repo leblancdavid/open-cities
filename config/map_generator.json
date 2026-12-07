@@ -225,10 +225,10 @@
       "status": "available_with_review_limits",
       "automatic_selection": false,
       "limits": [
-        "Explicit city_lamp_props --extend-existing or city_iterate --extend-street-props only.",
+        "Shared scenery batch or explicit city_lamp_props --extend-existing and city_iterate --extend-street-props.",
         "New qualified-state reports only; archived legacy fixtures need migration review.",
         "Inherited rows, scenes, descriptors, local supports and wall associations remain unchanged.",
-        "Only new street slots are generated; shared recipe and cumulative budgets remain frozen.",
+        "Only new street slots are generated; shared recipe and cumulative budgets remain frozen. Bulk runs add up to twelve new street fixtures at a time.",
         "Requires already exported paving; no automatic sidewalk creation or general street-replacement expansion adapter."
       ]
     },

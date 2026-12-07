@@ -268,7 +268,9 @@ For a generic package, `tools.city_pipeline build --city <input>/city.json
 --output <candidate> --scenery-batch` runs the same additive passes as one stage
 before the final material and coverage audits. Set `stages.scenery_batch` in a
 profile to keep it enabled for repeat builds. The generic report records the
-result of each pass. Bulk mode defers the legacy street-replacement and
+result of each pass. Street fixtures can continue on later batches when the
+[frozen fixture state and exported supports](LAMP_PROPS.md#street-slot-continuation)
+still verify. Bulk mode defers the legacy street-replacement and
 street-finish stages so they cannot hide or duplicate additive work. The
 [offline generator](MAP_GENERATOR.md#request-schema-version-1) can run this
 same stage automatically in a `scenery`-quality job after packaging the

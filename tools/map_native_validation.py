@@ -344,6 +344,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if city.get("bridge_finish"):
             from tools.city_bridge_finish import review_views as bridge_views
             views.extend(bridge_views(read_json(asset_path(candidate, city["bridge_finish"]))))
+        if city.get("lamp_props"):
+            from tools.city_lamp_props import review_views as fixture_views
+            views.extend(fixture_views(read_json(asset_path(candidate, city["lamp_props"]))))
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
             if "expansion_publication" in active:

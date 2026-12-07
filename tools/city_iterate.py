@@ -260,7 +260,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         recipe["enabled"].update(scenery_batch=True, auto_frontage="frontage" in applied,
                                  **{key: key in applied for key in ("frontage", "mapped_crossings", "mapped_paving",
                                                                       "mapped_woodland", "bridge_finish", "mapped_grass", "mapped_plaza",
-                                                                      "terrain_sidewalks", "street_life")})
+                                                                      "terrain_sidewalks", "street_life", "lamp_props")})
         recipe["enabled"]["lane_markings"] = lane_markings if "lane_markings" in applied else None
     if publish_expansion_sidewalks:
         recipe.update(expansion_parent_selection="res://"+expansion_parent.relative_to(root.resolve()).as_posix(),
@@ -422,7 +422,7 @@ def verification(city_path, godot, output, root=ROOT):
                 continue
             run_godot(check, ["--headless", "--script",
                 "tests/godot_building_integration_smoke.gd", "--", "--city="+uri])
-        if any(run.get("enabled", {}).get(key) for key in ("extend_street_props", "terrain_sidewalks")):
+        if any(run.get("enabled", {}).get(key) for key in ("extend_street_props", "lamp_props", "terrain_sidewalks")):
             label = "sidewalk_preservation" if run["enabled"].get("terrain_sidewalks") else "fixture_preservation"
             added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
             run_godot(label, ["--headless", "--fixed-fps", "60", "--script",
@@ -498,13 +498,10 @@ def verification(city_path, godot, output, root=ROOT):
             views.extend(bridge_views(report))
         if run.get("enabled", {}).get("extend_street_props") or any(
                 row["stage"] == "lamp_props" and row["status"].startswith("applied")
-                for row in run.get("scenery_stages", [])):
+                 for row in run.get("scenery_stages", [])):
+            from tools.city_lamp_props import review_views as fixture_views
             fixtures = read_json(asset_path(city_path, city["lamp_props"]))
-            added = fixtures["placements"][fixtures["retained_instances"]:]
-            for index, item in enumerate(added[:2]):
-                p, n, t = item["position"], item["outward"], item["tangent"]
-                views.append(dict(name=f"new_fixture_{index}", fov=55, target=[p[0], p[1]+2.7, p[2]],
-                    position=[p[0]+n[0]*10+t[0]*4, p[1]+3.7, p[2]+n[1]*10+t[1]*4]))
+            views.extend(fixture_views(fixtures))
         if run.get("enabled", {}).get("terrain_sidewalks"):
             added = read_json(asset_path(city_path, city["terrain_sidewalks"]))["placements"]
             for index, item in enumerate(added[:2]):
@@ -652,8 +649,10 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("terrain_sidewalks") and not any(
             c.get("check") == "sidewalk_preservation" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native inherited sidewalk preservation verification is missing.")
-    if run.get("enabled", {}).get("extend_street_props") and not any(
-            c.get("check") == "fixture_preservation" and c["passed"] for c in receipt["checks"]):
+    fixture_preservation = ("sidewalk_preservation" if run.get("enabled", {}).get("terrain_sidewalks")
+                            else "fixture_preservation")
+    if any(run.get("enabled", {}).get(key) for key in ("extend_street_props", "lamp_props")) and not any(
+            c.get("check") == fixture_preservation and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native inherited fixture preservation verification is missing.")
     if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")) and not any(
             c.get("check") == "tree_scale" and c["passed"] for c in receipt["checks"]):

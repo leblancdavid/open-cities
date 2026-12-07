@@ -10,7 +10,7 @@ def build(source, output, lane_profile=None):
     from tools.city_bridge_finish import BridgeReviewRequired, build as bridges
     from tools.city_graded_furniture import build as furniture
     from tools.city_graded_wayfinding import build as wayfinding
-    from tools.city_lamp_props import build as lamps, sidewalk_faces
+    from tools.city_lamp_props import FixtureReviewRequired, build as lamps, sidewalk_faces
     from tools.city_lane_markings import LaneReviewRequired, build as lanes
     from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
     from tools.city_mapped_paving import GroundReviewRequired, build as ground
@@ -42,6 +42,13 @@ def build(source, output, lane_profile=None):
             target = temporary/key
             try:
                 report = adapter(current, target)
+            except FixtureReviewRequired as error:
+                status = "retained" if city.get(key) and error.review and not any(
+                    error.review[name] for name in ("skipped", "deferred")) else "review_required"
+                stages.append(dict(stage=key, status=status, reason=str(error), **error.review))
+                if city.get(key):
+                    stages[-1]["report"] = city[key]
+                return
             except (BridgeReviewRequired, CrossingReviewRequired, GroundReviewRequired, LaneReviewRequired,
                     WoodlandReviewRequired, StorefrontReviewRequired) as error:
                 if not error.counts["candidate_count"] and not error.skipped and city.get(key):
@@ -83,6 +90,10 @@ def build(source, output, lane_profile=None):
             elif key == "bridge_finish":
                 row.update({name: report[name] for name in ("candidate_count", "retained_bridges", "added_bridges",
                                                             "skipped", "deferred", "deferred_count")})
+            elif key == "lamp_props":
+                row.update({name: report[name] for name in ("considered_street_slots", "retained_instances",
+                                                            "added_street_count", "added_wall_count", "deferred_count",
+                                                            "skipped", "deferred")})
             stages.append(row)
             applied.add(key)
 
@@ -107,7 +118,8 @@ def build(source, output, lane_profile=None):
             ("No supported frontage walls", "Only existing blockout wall frontage can be extended",
              "Automatic frontage review requires"), continuation=True)
         run("bridge_finish", bridges, ("Existing bridge finish",), continuation=True)
-        run("lamp_props", lamps, ("No new safe fixture placements",),
+        run("lamp_props", lambda src, dst: lamps(src, dst, bulk=True), ("Fixture triangle budget exceeded",),
+            continuation=True,
             unavailable=("Street lights need exported sidewalk support; wall fittings need reviewed openings."
                          if not city.get("lamp_props") and not city.get("visual_overrides")
                          and not len(sidewalk_faces(current, city)) else None))

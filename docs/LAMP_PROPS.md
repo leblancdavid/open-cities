@@ -57,11 +57,11 @@ output. Review and validate it before changing `city.local.json`.
 * The default whole-scene scenery-material audit runs on the candidate and
   preserves inherited assignments.
 
-Automatic pipeline placement remains **review-required**; this is an explicit
-additive retrofit. Default reapplication still rejects inherited `lamp_props`.
-New reports additionally freeze a bounded continuation contract, described below.
+The opt-in scenery batch uses the same additive adapter. It still requires
+native and visual review. The standalone command rejects inherited
+`lamp_props` unless continuation is requested.
 
-## Explicit street-slot continuation
+## Street-slot continuation
 
 ```powershell
 .\.venv\Scripts\python.exe -m tools.city_lamp_props `
@@ -82,7 +82,8 @@ are retained; new wall fittings are not generated. Changed origins/directions,
 widths/tags, supports, attachments, recipes or kit geometry require review.
 
 Actual exported sidewalk support is still mandatory. In addition to the
-existing road-replacement paving, explicitly supplied additive layers with
+existing road-replacement paving and qualified mapped-width sidewalk tiles,
+explicitly supplied additive layers with
 `kind: "authored_sidewalk_support"` and `reviewed: true` may supply `sidewalk`
 material triangles. Unreviewed or unrelated layers are ignored. This contract
 does not generate paving or establish surveyed/legal access. It permits additive
@@ -94,6 +95,11 @@ be changed to bypass the budget. Reports are bounded to 16 MiB. Prior report
 bytes remain archived, and a new active report preserves inherited rows verbatim.
 No available slots means no new package, not duplicate props or quota filling.
 Assembly is private/atomic, and detail coverage is refreshed.
+
+The scenery batch runs the same frozen checks automatically when it encounters
+a fixture report. Each bulk pass can add at most twelve new street slots. Its
+report separates inherited fixtures, additions, blocked slots and slots
+deferred by a budget. Rerun the resulting candidate to continue per-pass work.
 
 The selected-map continuation mode does **not** run the unrelated finish
 pipeline. Its native verification requires both `fixture_support` and an
