@@ -12,7 +12,7 @@ from tests import test_map_expansion_acquisition as acquisition
 from tests.test_map_sidewalk_preservation import BOUNDS, capture
 from tests.test_terrain_elevation import fixture
 from tools.building_passages import apply
-from tools.city_building_passages import build, verify_preservation
+from tools.city_building_passages import build, inherited_passage_entries, recover_source_archive, verify_preservation
 from tools.city_package import asset_path, build as package, digest, select, selected_manifest, validate
 from tools.fetch_osm import normalize
 from tools import city_iterate, city_pipeline, map_expansion_build as expansion, map_native_validation as native
@@ -372,6 +372,33 @@ class BuildingPassageTests(unittest.TestCase):
         write_json(candidate, city)
         with self.assertRaisesRegex(ValueError, "map/collision prefix changed: buildings"):
             native.preservation(case.parent, candidate)
+
+    def test_recover_legacy_passage_archive_without_rewriting_the_report(self):
+        case, _ = passage_expansion_fixture(self, via_iteration=True, split_blockouts=True)
+        source = case.folder/"project/cities/source/city.json"
+        city = validate(case.parent)
+        path = asset_path(case.parent, city["building_passages"])
+        report = read_json(path)
+        archive = report.pop("source_city")
+        city["files"].pop(archive)
+        write_json(path, report)
+        city["files"][city["building_passages"]] = digest(path)
+        write_json(case.parent, city)
+        parent_hash = digest(case.parent)
+
+        output = case.folder/"recovered"
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            recover_source_archive(case.parent, case.parent, output)
+        self.assertFalse(output.exists())
+        self.assertEqual(recover_source_archive(case.parent, source, output), archive)
+        candidate = output/"city.json"
+        recovered = validate(candidate)
+        self.assertEqual(recovered, dict(city, files=dict(city["files"], **{archive: digest(source)})))
+        self.assertEqual(asset_path(candidate, archive).read_bytes(), source.read_bytes())
+        self.assertEqual(digest(case.parent), parent_hash)
+        data = read_json(asset_path(candidate, recovered["map"]))
+        self.assertEqual(set(inherited_passage_entries(candidate, recovered, data, replay_split=True)),
+                         {"osm/way/301", "osm/way/401"})
 
     def test_combined_blockout_requires_local_plan_and_preserves_inherited_files(self):
         layout = source(combined=True)

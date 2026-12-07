@@ -65,7 +65,7 @@ def passage_history(path, city, relative, report):
     if not isinstance(source_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", source_hash):
         raise ValueError("Historical passage iteration lost its original source hash.")
     prefix = "building_passages/"+source_hash[:16]
-    archive = retrofit.get("source_city")
+    archive = retrofit.get("source_city", prefix+"/source_city.json")
     if (retrofit_path != prefix+"/report.json" or relative != "iteration/"+source_hash[:16]+"/report.json" or
             retrofit.get("kind") != "BUILDING_PASSAGE_RETROFIT" or retrofit.get("source_city_sha256") != source_hash or
             archive != prefix+"/source_city.json" or city["files"].get(archive) != source_hash):

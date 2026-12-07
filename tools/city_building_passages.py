@@ -1,4 +1,5 @@
 """Source-pinned retrofit of covered roads and overhead spans in an inherited city."""
+import argparse
 from pathlib import Path, PurePosixPath
 import tempfile
 
@@ -68,22 +69,11 @@ def inherited_passage_entries(parent, city, data, *, replay_split=False):
         raise ValueError("Inherited passage retrofit lost its original visual layer.")
     if any(row["mode"] == "split_blockout" for row in selection.values()):
         archive = prefix+"/source_city.json"
-        if report.get("source_city") != archive or city["files"].get(archive) != source_hash:
+        if report.get("source_city", archive) != archive or city["files"].get(archive) != source_hash:
             raise ValueError("Split-blockout expansion needs the exact archived retrofit source manifest.")
         if replay_split:
             before = read_json(asset_path(parent, archive))
-            if not before["files"].items() <= city["files"].items():
-                raise ValueError("Split-blockout expansion lost original source assets.")
-            archived_map, archived_scene = prefix+"/map.json", prefix+"/blockout.gltf"
-            if any(path not in city["files"] for path in (archived_map, archived_scene)):
-                raise ValueError("Split-blockout expansion lost original retrofit assets.")
-            plan = read_json(asset_path(parent, plan_path))
-            replayed, scene, geometry, removed = revision(parent, before, plan, source_manifest_sha256=source_hash)
-            if (removed != report["replaced_meshes"] or
-                    replayed != read_json(asset_path(parent, archived_map)) or
-                    scene != read_json(asset_path(parent, archived_scene))):
-                raise ValueError("The inherited split retrofit no longer replays from its archived source.")
-            verify_connector_geometry(parent, layer, geometry)
+            verify_archived_retrofit(parent, city, before, report, prefix)
     elif report["replaced_meshes"]:
         raise ValueError("A mapped-span-only retrofit cannot replace inherited meshes.")
     return selection
@@ -233,3 +223,70 @@ def verify_connector_geometry(candidate, layer, geometry):
         export_gltf(geometry, expected, batch_prefixes=BATCHES)
         if digest(expected) != digest(asset_path(candidate, layer)):
             raise ValueError("Passage visuals differ from the source-pinned geometry.")
+
+
+def verify_archived_retrofit(parent, city, before, report, prefix):
+    """Check the original retrofit in place, even if later layers were added."""
+    if not before["files"].items() <= city["files"].items():
+        raise ValueError("Passage retrofit lost original source assets.")
+    archived_map, archived_scene, layer = (prefix+suffix for suffix in
+                                           ("/map.json", "/blockout.gltf", "/connectors.gltf"))
+    if any(path not in city["files"] for path in (archived_map, archived_scene, layer)):
+        raise ValueError("Passage retrofit lost original generated assets.")
+    plan = read_json(asset_path(parent, report["plan"]))
+    replayed, scene, geometry, removed = revision(
+        parent, before, plan, source_manifest_sha256=report["source_city_sha256"])
+    requested = [row for row in replayed["building_passages"] if row["source_feature_id"] in plan["passages"]]
+    if (removed != report["replaced_meshes"] or requested != report["placements"] or
+            replayed != read_json(asset_path(parent, archived_map)) or
+            scene != read_json(asset_path(parent, archived_scene))):
+        raise ValueError("The inherited passage retrofit no longer replays from its original source.")
+    if sum(entry.get("scene") == layer and entry.get("translation") == [0, 0, 0]
+           for entry in city.get("visual_layers", [])) != 1:
+        raise ValueError("The original passage layer is missing, duplicated or moved.")
+    verify_connector_geometry(parent, layer, geometry)
+
+
+def recover_source_archive(parent, source, output):
+    """Publish a copy with the exact legacy source manifest and no geometry changes."""
+    parent, source, output = (Path(path).resolve() for path in (parent, source, output))
+    if output.exists() or any(output.is_relative_to(path.parent) or path.parent.is_relative_to(output)
+                              for path in (parent, source)):
+        raise ValueError("Choose a new archive recovery output separate from both input packages.")
+    city, before = validate(parent), validate(source)
+    parent_hash, source_hash = digest(parent), digest(source)
+    prefix = f"building_passages/{source_hash[:16]}"
+    relative, archive = prefix+"/report.json", prefix+"/source_city.json"
+    if city.get("building_passages") != relative or relative not in city["files"]:
+        raise ValueError("Source manifest does not match the inherited passage retrofit.")
+    report = read_json(asset_path(parent, relative))
+    if (report.get("kind") != "BUILDING_PASSAGE_RETROFIT" or report.get("schema_version") != 1 or
+            report.get("source_city_sha256") != source_hash or report.get("plan") != prefix+"/plan.json" or
+            report["plan"] not in city["files"] or report.get("source_city", archive) != archive):
+        raise ValueError("Source manifest does not match the inherited passage retrofit.")
+    if archive in city["files"]:
+        raise ValueError("The passage retrofit already has a source archive.")
+    verify_archived_retrofit(parent, city, before, report, prefix)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".passage-archive-", dir=output.parent) as folder:
+        staged = Path(folder)/"package"
+        candidate = copy_package(parent, staged)
+        target = staged/archive
+        target.write_bytes(source.read_bytes())
+        result = dict(city, files=dict(city["files"], **{archive: source_hash}))
+        write_json(candidate, result)
+        validate(candidate)
+        if digest(parent) != parent_hash or digest(source) != source_hash or output.exists():
+            raise ValueError("Archive recovery inputs or destination changed.")
+        staged.rename(output)
+    return archive
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Recover an exact missing passage retrofit source manifest.")
+    parser.add_argument("--city", type=Path, required=True, help="Current legacy retrofit city manifest.")
+    parser.add_argument("--source", type=Path, required=True, help="Exact pre-retrofit city manifest.")
+    parser.add_argument("--output", type=Path, required=True, help="New package directory.")
+    args = parser.parse_args()
+    recovered = recover_source_archive(args.city, args.source, args.output)
+    print(f"Archived {recovered} in {args.output / 'city.json'}")

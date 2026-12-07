@@ -185,6 +185,19 @@ captures both approaches with fixed animation clocks. Use `promote --reviewed`
 after inspecting the matched views. The change needs a new selected package
 because it changes the active collision map and base scene.
 
+Older passage packages can recover a missing source manifest if the exact
+pre-retrofit package is available:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_building_passages `
+  --city <current-city.json> --source <original-city.json> --output <new-package>
+```
+
+Recovery checks the source hash and replays the archived map, base scene and
+passage mesh. The new package adds the source manifest and keeps the original
+retrofit report, later layers and collision byte-for-byte. It does not change
+local selection or waive expansion limits.
+
 ### Explicit double-width tree migration
 
 For a reviewed revision-six leaf-spray package, use:
