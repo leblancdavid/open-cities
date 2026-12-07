@@ -258,7 +258,7 @@ def adjacent_road_qualification(corridor, probe, protected, rendered, collision,
     return dict(ground=ground, deck=deck, expected_road_offset_m=ROAD_SURFACE_OFFSET_M)
 
 
-def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
+def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None, deferred=None):
     roads = data["roads"]
     if len(roads) > cfg["maximum_road_records"] or len({row["id"] for row in roads}) != len(roads):
         raise ValueError("Sidewalk road inventory exceeds its budget or has duplicate stable IDs.")
@@ -268,10 +268,22 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
     examined, used = 0, 0
     occupied = Polygon()
 
+    def defer(row, budget, **remaining):
+        # Expansion proof replay still uses the original skip records.
+        if deferred is None:
+            skipped.append(row)
+        else:
+            deferred.append(dict(row, budget=budget, **remaining))
+
     def add_tile(record, area, *, approach=None):
         nonlocal used, occupied
+        context = {"anchor_id": record["anchor_id"]}
+        if "source_path_id" in record:
+            context["source_path_id"] = record["source_path_id"]
+        source = {"source_road_id": record["source_road_id"]} if "source_road_id" in record else {}
         if len(placed) >= cfg["maximum_tiles"]:
-            raise ValueError("Cumulative sidewalk tile budget exhausted.")
+            defer(dict(context, reason="Cumulative sidewalk tile budget exhausted."), "maximum_tiles", **source)
+            return
         if protected is not None and protected.intersects(area):
             raise ValueError("Whole-width tile enters protected water, bridge, rail or approach terrain.")
         if forbidden.intersects(area) or occupied.intersection(area).area > 1e-8:
@@ -287,8 +299,12 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
             support_record["adjacent_road"] = adjacent_road_qualification(
                 corridor, probe, protected, support, collision, road_deck, cfg["support"])
         parts = supported_paving_faces(support, area, cfg["surface_offset_m"], color=cfg.get("sidewalk_color"))
+        if not parts and deferred is not None:
+            raise ValueError("Exported ground produced no whole-tile paving geometry.")
         if not parts or used+len(parts) > cfg["triangle_budget"]:
-            raise ValueError("Sidewalk triangle budget exhausted; no partial tile published.")
+            defer(dict(context, reason="Sidewalk triangle budget exhausted; no partial tile published."),
+                  "triangle_budget", **source)
+            return
         covered_area = sum(Polygon(np.asarray(face)[:, [0, 2]]).area for _, face, _, _ in parts)
         if abs(covered_area-area.area) > 1e-6:
             raise ValueError("Duplicated or incomplete exported ground triangulation requires review.")
@@ -301,7 +317,7 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
         used += len(parts)
         occupied = occupied.union(area)  # Shared tile edges are allowed, never area overlaps.
 
-    for road in sorted(roads, key=lambda row: row["id"]):
+    for road_index, road in enumerate(sorted(roads, key=lambda row: row["id"])):
         try:
             sides = observed_sides(road, cfg)
             if constrained is not None and road_deck is None:
@@ -323,15 +339,18 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
             if count <= 0:
                 raise ValueError("No full sidewalk tile fits between protected endpoints.")
             tangent = (points[-1, [0, 2]]-points[0, [0, 2]])/chord.length
-            for side in sides:
+            for side_index, side in enumerate(sides):
                 normal = np.array([tangent[1], -tangent[0]])*(1 if side["side"] == "left" else -1)
                 for slot in range(count):
                     identity = f"{road['id']}/sidewalk/{side['side']}/{slot}/v1"
                     if examined >= cfg["maximum_candidates"]:
-                        skipped.append(dict(source_id=road["id"], reason="Sidewalk candidate budget exhausted; search incomplete."))
+                        defer(dict(source_id=road["id"], reason="Sidewalk candidate budget exhausted; search incomplete."),
+                              "maximum_candidates", next_anchor_id=identity, unscanned_roads=len(roads)-road_index-1,
+                              unscanned_slots=(len(sides)-side_index)*count-slot)
                         if paths:
-                            skipped.append(dict(reason="Separate sidewalk paths not scanned after the candidate budget stop.",
-                                                unscanned_paths=len(paths)))
+                            defer(dict(reason="Separate sidewalk paths not scanned after the candidate budget stop.",
+                                       unscanned_paths=len(paths)), "maximum_candidates",
+                                  next_source_path_id=min(path["id"] for path in paths))
                         return placed, skipped, geometry
                     examined += 1
                     along = cfg["end_clearance_m"]+slot*cfg["tile_length_m"]
@@ -367,7 +386,8 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
         raise ValueError("Separate sidewalk paths need unique stable IDs.")
     for index, path in enumerate(paths):
         if index >= cfg["maximum_road_records"]:
-            skipped.append(dict(unscanned_paths=len(paths)-index, reason="Separate sidewalk source inventory budget exhausted."))
+            defer(dict(unscanned_paths=len(paths)-index, reason="Separate sidewalk source inventory budget exhausted."),
+                  "maximum_road_records", next_source_path_id=path["id"])
             break
         identity = path["id"]
         try:
@@ -381,8 +401,9 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
         for slot in range(count):
             anchor = f"{identity}/sidewalk-path/{slot}/v1"
             if examined >= cfg["maximum_candidates"]:
-                skipped.append(dict(anchor_id=anchor, source_path_id=identity, unscanned_paths=len(paths)-index-1,
-                                    reason="Sidewalk candidate budget exhausted; path scan incomplete."))
+                defer(dict(anchor_id=anchor, source_path_id=identity, unscanned_paths=len(paths)-index-1,
+                           reason="Sidewalk candidate budget exhausted; path scan incomplete."),
+                      "maximum_candidates", unscanned_slots=count-slot)
                 return placed, skipped, geometry
             examined += 1
             along = cfg["end_clearance_m"]+slot*cfg["tile_length_m"]
@@ -473,9 +494,10 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
         deck = TriangleSurface(np.asarray(road_faces, dtype=np.float32)) if road_faces else None
         constrained = (TriangleSurface(np.asarray(physical, dtype=np.float32)),
                        constrained_reservations(data, spacing), deck)
+    deferred = []
     placed, skipped, geometry = generate(data, ground_faces(city_path, original),
-                                          reservations(city_path, original, data), cfg, paths=paths,
-                                          constrained=constrained)
+                                           reservations(city_path, original, data), cfg, paths=paths,
+                                           constrained=constrained, deferred=deferred)
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".terrain-sidewalks-", dir=output.parent))
     try:
@@ -492,7 +514,7 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
             source_city_sha256=digest(city_path), source_map_sha256=original["files"][original["map"]],
             terrain_state=state_record(elevation, terrain_support),
             inferred_finish=dict(material="sidewalk", color=cfg.get("sidewalk_color", list(STREET_PALETTE["sidewalk"]))),
-             placements=placed, skipped=skipped, added_tiles=len(placed), review_required=True,
+             placements=placed, skipped=skipped, deferred=deferred, added_tiles=len(placed), review_required=True,
              source_layout_sha256=layout_hash, separate_path_candidates=len(paths),
              added_path_tiles=sum("source_path_id" in row for row in placed),
             collision_changed=False, map_changed=False, inherited_assets_preserved=True,

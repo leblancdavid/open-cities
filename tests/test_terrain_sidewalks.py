@@ -226,6 +226,19 @@ class TerrainSidewalkGeometryTests(unittest.TestCase):
         rows, skipped, _ = sidewalks.generate(data, faces, Polygon(), dict(cfg, maximum_candidates=2))
         self.assertEqual(len(rows), 2)
         self.assertTrue(any("search incomplete" in row["reason"] for row in skipped))
+        deferred = []
+        limited = copy.deepcopy(data)
+        limited["roads"].append(dict(copy.deepcopy(data["roads"][0]), id="zz/unscanned"))
+        paths = [{"id": "fixture/path/z"}, {"id": "fixture/path/a"}]
+        detailed, skipped, _ = sidewalks.generate(limited, faces, Polygon(), dict(cfg, maximum_candidates=2),
+                                                   paths=paths, deferred=deferred)
+        self.assertEqual(detailed, rows)
+        self.assertEqual(skipped, [])
+        self.assertEqual(deferred[0]["budget"], "maximum_candidates")
+        self.assertEqual(deferred[0]["unscanned_roads"], 1)
+        self.assertGreater(deferred[0]["unscanned_slots"], 0)
+        self.assertEqual(deferred[1]["unscanned_paths"], 2)
+        self.assertEqual(deferred[1]["next_source_path_id"], "fixture/path/a")
         data["roads"].append(copy.deepcopy(data["roads"][0]))
         with self.assertRaisesRegex(ValueError, "duplicate"):
             sidewalks.generate(data, faces, Polygon(), cfg)
@@ -251,6 +264,27 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
         self.assertGreater(lamps["added_street_count"], 0)
         self.assertTrue(all(row["support"]["method"] == "whole_base_clipped_exported_triangles"
                             for row in lamps["placements"]))
+
+    def test_batch_reports_budget_deferrals_separately_from_unsupported_paths(self):
+        from tools.city_scenery_batch import build
+        source = self.case.parent
+        separate_path_source(source, reverse=True)
+        target = self.case.folder/"bounded_sidewalks"
+        cfg = dict(sidewalks.policy(), maximum_tiles=1)
+        with patch.object(sidewalks, "policy", return_value=cfg):
+            stages, applied = build(source, target)
+        stage = next(row for row in stages if row["stage"] == "terrain_sidewalks")
+        self.assertIn("terrain_sidewalks", applied)
+        self.assertEqual(stage["status"], "applied_with_review")
+        manifest = target/"city.json"
+        city = validate(manifest)
+        report = read_json(asset_path(manifest, city["terrain_sidewalks"]))
+        self.assertEqual(report["added_tiles"], 1)
+        self.assertEqual(stage["deferred"], report["deferred"])
+        self.assertTrue(stage["deferred"])
+        self.assertTrue(all(row["budget"] == "maximum_tiles" for row in stage["deferred"]))
+        self.assertTrue(any(row.get("source_path_id") == "fixture/sidewalk/unknown" for row in stage["skipped"]))
+        self.assertFalse(any("budget" in row["reason"] for row in stage["skipped"]))
 
     def test_batch_reports_missing_width_without_publishing_empty_support(self):
         from tools.city_scenery_batch import build

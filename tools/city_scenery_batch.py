@@ -73,7 +73,8 @@ def build(source, output, lane_profile=None):
                 return
             if requires_tiles and not report["added_tiles"]:
                 stages.append(dict(stage=key, status="review_required", reason="No completely supported sidewalk tiles.",
-                                   skipped=report["skipped"], separate_path_candidates=report["separate_path_candidates"],
+                                    skipped=report["skipped"], deferred=report["deferred"],
+                                    separate_path_candidates=report["separate_path_candidates"],
                                    added_path_tiles=0))
                 return
             current = target/"city.json"
@@ -83,7 +84,7 @@ def build(source, output, lane_profile=None):
             row = dict(stage=key, status=status, report=city[key])
             if key == "terrain_sidewalks":
                 row.update({name: report[name] for name in ("added_tiles", "separate_path_candidates",
-                                                            "added_path_tiles", "skipped")})
+                                                             "added_path_tiles", "skipped", "deferred")})
             elif key == "mapped_crossings":
                 row.update({name: report[name] for name in ("candidate_count", "scanned_count", "unscanned_count",
                                                             "retained_crossings", "added_crossings")})

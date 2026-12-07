@@ -300,6 +300,13 @@ The [expansion sidewalk planner and publisher](SIDEWALK_EXPANSION_PLANNING.md)
 can add qualified tiles on those new paths outside all inherited ground.
 Expansion of constrained sidewalks still requires a dedicated preservation adapter.
 
+Initial sidewalk builds and scenery batches report budget deferrals separately
+from evidence and support rejections. A scan stop identifies the next stable
+slot or source and counts the remaining work it skipped. For a different
+budget, review a fresh standalone build from the original source with an explicit
+sidewalk profile. Batch reruns retain existing sidewalk tiles; they do not
+automatically resume a deferred sidewalk scan.
+
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate
 `tools.city_blockout_frontage --city ... --plan ... --output ...` adapter accepts
