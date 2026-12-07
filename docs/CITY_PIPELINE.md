@@ -363,6 +363,10 @@ retained roads, new paint, and remaining roads blocked by support or budget.
 existing exported bridge rail tops. It qualifies the actual rendered support
 against each inherited rail record and keeps the original deck, barriers and
 collision. Bridges with unsupported rails or reviewed replacements require review.
+Rerunning the scenery batch preserves existing coping and can finish up to
+eight additional bridges within the cumulative 5,000-triangle budget.
+Reports distinguish bridges with missing or unsupported rails from bridges
+deferred by a budget; rerun the resulting candidate to continue per-pass work.
 
 The final scenery-material stage adds metric-scale material detail to registered
 props, ground, foliage, signs, optics and structural surfaces without changing

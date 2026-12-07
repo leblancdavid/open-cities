@@ -52,6 +52,7 @@
       "automatic_selection": false,
       "limits": [
         "Visual-only inset coping over existing triangulated bridge rail tops.",
+        "Reruns retain existing coping and can add up to eight supported bridges within a cumulative triangle budget.",
         "Inherited rail geometry and collision are preserved; irregular or reviewed rails require separate review."
       ]
     },

@@ -493,21 +493,9 @@ def verification(city_path, godot, output, root=ROOT):
             report = read_json(asset_path(city_path, city["lane_markings"]))
             views.extend(lane_views(report))
         if bridge_finish:
-            import numpy as np
-            from shapely.geometry import shape
+            from tools.city_bridge_finish import review_views as bridge_views
             report = read_json(asset_path(city_path, city["bridge_finish"]))
-            for index, row in enumerate(report["placements"]):
-                low, high = np.array(row["bounds_min"]), np.array(row["bounds_max"])
-                aim = (low+high)*.5
-                outline = shape(row["geometry"]).minimum_rotated_rectangle
-                edges = np.diff(np.asarray(outline.exterior.coords), axis=0)
-                dx, dz = max(edges, key=np.linalg.norm)
-                axis = np.array([dx, 0, dz])
-                span = max(12, np.linalg.norm(axis))
-                side = np.array([axis[2], 0, -axis[0]])/span
-                position = aim+side*span*.75+axis*.28+np.array([0, max(8, span*.25), 0])
-                views.append(dict(name=f"bridge_{index:02}", target=aim.tolist(),
-                                  position=position.tolist(), fov=61))
+            views.extend(bridge_views(report))
         if run.get("enabled", {}).get("extend_street_props") or any(
                 row["stage"] == "lamp_props" and row["status"].startswith("applied")
                 for row in run.get("scenery_stages", [])):
