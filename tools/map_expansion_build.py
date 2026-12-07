@@ -37,13 +37,15 @@ def policy():
 
 
 def eligible(parent, city, data, preserve_reviewed=False):
-    if any(row.get("mode") != "mapped_span" or row.get("basis") != "mapped_polygon_and_dimensions"
-           for row in data.get("building_passages", [])):
-        raise ValueError("Expansion of locally modeled building passages needs a dedicated preservation adapter.")
+    from tools.city_building_passages import inherited_span_entries
+    local_spans = inherited_span_entries(parent, city, data)
+    if local_spans and not preserve_reviewed:
+        raise ValueError("Expansion of locally dimensioned mapped spans requires preserve-reviewed mode.")
     reviewed = any(city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration"))
     if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
-    allowed = ALLOWED | ({"pipeline", "presentation", "terrain_sidewalks", "iteration"} if preserve_reviewed else set())
+    allowed = ALLOWED | ({"pipeline", "presentation", "terrain_sidewalks", "iteration",
+                          "building_passages"} if preserve_reviewed else set())
     if set(city) - allowed:
         raise ValueError("Unsupported parent finish/runtime contracts require migration: " +
                          ", ".join(sorted(set(city) - allowed)))
@@ -184,6 +186,7 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     source = read_json(root / "layout.geojson")
     manifest = read_json(root / "manifest.json")
     from tools.building_passages import is_connector
+    from tools.city_building_passages import inherited_span_entries
     passages = data.get("building_passages", [])
     passage_roads = {row["source_feature_id"] for row in passages}
     passage_spans = {row["building_id"] for row in passages}
@@ -205,7 +208,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
             raise ValueError("Water, bridges and tunnels are outside the blockout assembler's capability.")
     _, previous = load_city_state(parent)
     elevation = read_json(asset_path(root / "manifest.json", manifest["elevation"]))
-    surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous)
+    surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
+                                       inherited_span_entries=inherited_span_entries(parent, city, data))
     if generated.get("building_passages", []) != passages:
         raise ValueError("Expansion could not reproduce inherited mapped passage support and overhead collision.")
     support = generated["terrain"]["support_grid"]

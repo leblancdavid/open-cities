@@ -1,5 +1,5 @@
 """Source-pinned retrofit of covered roads and overhead spans in an inherited city."""
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import tempfile
 
 from tools.building_passages import BATCHES, MIN_HEADROOM_M, apply
@@ -28,6 +28,41 @@ def entries(plan, source_hash):
             if type(value) not in (int, float) or not low <= value <= high:
                 raise ValueError("Invalid building passage dimension: "+key)
     return plan["passages"]
+
+
+def inherited_span_entries(parent, city, data):
+    """Read the archived dimensions for a single, reviewed mapped-span retrofit."""
+    passages = data.get("building_passages", [])
+    local = [row for row in passages
+             if row.get("basis") != "mapped_polygon_and_dimensions"]
+    relative = city.get("building_passages")
+    if any(row.get("mode") != "mapped_span" for row in passages):
+        raise ValueError("Expansion of split-blockout passages needs a dedicated preservation adapter.")
+    if not local and relative is None:
+        return {}
+    if (not local or not isinstance(relative, str) or relative not in city["files"] or
+            any(row.get("basis") != "local_inferred_dimensions" for row in local)):
+        raise ValueError("Expansion of locally modeled passages requires a reviewed mapped-span retrofit.")
+    report = read_json(asset_path(parent, relative))
+    plan_path = report.get("plan")
+    source_hash = report.get("source_city_sha256")
+    if (report.get("kind") != "BUILDING_PASSAGE_RETROFIT" or report.get("schema_version") != 1 or
+            report.get("placements") != local or report.get("replaced_meshes") != [] or
+            not isinstance(source_hash, str) or not isinstance(plan_path, str) or plan_path not in city["files"]):
+        raise ValueError("Inherited mapped-span retrofit report or plan binding changed.")
+    prefix = f"building_passages/{source_hash[:16]}"
+    if relative != prefix+"/report.json" or plan_path != prefix+"/plan.json":
+        raise ValueError("Unexpected inherited mapped-span retrofit namespace.")
+    selection = entries(read_json(asset_path(parent, plan_path)), source_hash)
+    if ({row["source_feature_id"] for row in local} != selection.keys() or
+            any(selection[row["source_feature_id"]]["mode"] != "mapped_span" or
+                selection[row["source_feature_id"]]["building_id"] != row["building_id"] for row in local)):
+        raise ValueError("Inherited passage dimensions do not cover the reviewed mapped spans.")
+    layer = (PurePosixPath(relative).parent / "connectors.gltf").as_posix()
+    if sum(entry.get("scene") == layer and entry.get("translation") == [0, 0, 0]
+           for entry in city.get("visual_layers", [])) != 1:
+        raise ValueError("Inherited mapped-span retrofit lost its original visual layer.")
+    return selection
 
 
 def revision(source, city, plan):

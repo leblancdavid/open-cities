@@ -117,8 +117,12 @@ sidewalk alignments, signed clearances, interiors or pedestrian access are
 inferred. The dedicated native gate checks overhead collision and drives through
 each resolved passage. At-grade DEM expansion can preserve already resolved
 mapped spans when the source geometry, support and overhead collision replay
-exactly. New or locally modeled spans, unresolved connectors and regrading of
-existing passages still require review or a dedicated adapter.
+exactly. With `--preserve-reviewed`, the builder can also replay the archived
+local dimension plan from a standalone `tools.city_building_passages` retrofit
+and retain its original visual layer. The selected-map passage iteration report
+still needs a historical metadata adapter. New passages, split-blockout
+retrofits, unresolved connectors and regrading of existing passages still
+require review or a dedicated adapter.
 
 For a selected package, `city_iterate build --passage-plan` can supply modeled
 dimensions for a mapped span or split a combined, level source blockout into two

@@ -152,10 +152,13 @@ def coordinates(geometry):
     return list(walk(value))
 
 
-def build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
+def build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, inherited_span_entries=None):
     from tools.building_passages import apply
     surfaces, report = _build_layout(data, manifest, cfg, elevation, terrain_state)
     report, replaced, additions = apply(report, data)
+    if inherited_span_entries:
+        report, _, inherited = apply(report, data, inherited_span_entries)
+        additions.extend(inherited)
     prefixes = tuple(prefix for group in replaced.values() for prefix in group)
     return [face for face in surfaces if not face[0].startswith(prefixes)]+additions, report
 

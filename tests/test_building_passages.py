@@ -43,7 +43,7 @@ def source(combined=False, angle=0):
     return dict(type="FeatureCollection", features=features)
 
 
-def passage_expansion_fixture(owner):
+def passage_expansion_fixture(owner, *, local_span=False):
     raw = copy.deepcopy(acquisition.RAW)
     scale = 180/(EARTH_RADIUS*math.pi)
 
@@ -53,17 +53,27 @@ def passage_expansion_fixture(owner):
 
     for identity, z in ((300, 19), (400, 46)):
         road = dict(highway="residential", width="8")
+        span = {"building:part": "yes", "bridge": "yes", "layer": "1"}
+        if identity != 300 or not local_span:
+            span.update(height="10", min_height="6")
         raw["elements"].extend([
             way(identity, [(-45, z), (-7, z)], road),
             way(identity+1, [(-7, z), (7, z)], dict(road, tunnel="building_passage")),
             way(identity+2, [(7, z), (45, z)], road),
-            way(identity+3, [(-6, z-10), (6, z-10), (6, z+10), (-6, z+10), (-6, z-10)],
-                {"building:part": "yes", "bridge": "yes", "layer": "1", "height": "10", "min_height": "6"}),
+            way(identity+3, [(-6, z-10), (6, z-10), (6, z+10), (-6, z+10), (-6, z-10)], span),
         ])
     case = acquisition.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
     owner.addCleanup(case.doCleanups)
     with patch.object(acquisition, "RAW", raw):
         case.setUp()
+    if local_span:
+        plan_path = case.folder/"modeled_span.json"
+        selection = {"osm/way/301": dict(mode="mapped_span", building_id="osm/way/303",
+                                          clearance_m=5.2, span_height_m=4, basis="synthetic fixture")}
+        write_json(plan_path, dict(schema_version=1, source_city_sha256=digest(case.parent), passages=selection))
+        output = case.folder/"modeled_parent"
+        build(case.parent, plan_path, output)
+        case.parent = output/"city.json"
     case.raw["elements"][1:] = reversed(case.raw["elements"][1:])
     return case, capture(case, case.parent, BOUNDS, "passages")
 
@@ -142,6 +152,30 @@ class BuildingPassageTests(unittest.TestCase):
         new_cache = capture(case, case.parent, BOUNDS, "new_connector")
         with self.assertRaisesRegex(ValueError, "New or unresolved building connectors"):
             expansion.build(case.parent, new_cache, case.folder/"unsupported")
+
+    def test_reviewed_mapped_span_replays_archived_local_dimensions(self):
+        case, cache = passage_expansion_fixture(self, local_span=True)
+        old = validate(case.parent)
+        original = read_json(asset_path(case.parent, old["map"]))
+        self.assertEqual([row["basis"] for row in original["building_passages"]],
+                         ["mapped_polygon_and_dimensions", "local_inferred_dimensions"])
+        output = case.folder/"expanded_modeled_spans"
+        with self.assertRaisesRegex(ValueError, "requires preserve-reviewed"):
+            expansion.build(case.parent, cache, output)
+        expansion.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        self.assertEqual(city["building_passages"], old["building_passages"])
+        self.assertEqual(city["visual_layers"], old["visual_layers"])
+        self.assertLessEqual(old["files"].items(), city["files"].items())
+        expanded = read_json(asset_path(candidate, city["map"]))
+        self.assertEqual(expanded["building_passages"], original["building_passages"])
+        native.preservation(case.parent, candidate)
+
+        city.pop("building_passages")
+        write_json(candidate, city)
+        with self.assertRaisesRegex(ValueError, "passage records or overhead collision changed"):
+            native.preservation(case.parent, candidate)
 
     def test_combined_blockout_requires_local_plan_and_preserves_inherited_files(self):
         layout = source(combined=True)

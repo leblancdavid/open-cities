@@ -67,7 +67,8 @@ def preservation(parent, candidate):
     for key in ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces"):
         if after.get(key, [])[:len(before.get(key, []))] != before.get(key, []):
             raise ValueError("Inherited map/collision prefix changed: "+key)
-    if before.get("building_passages", []) != after.get("building_passages", []):
+    if (old.get("building_passages") != city.get("building_passages") or
+            before.get("building_passages", []) != after.get("building_passages", [])):
         raise ValueError("Inherited building passage records or overhead collision changed.")
     for key in ("spawn", "spawn_yaw", "georeference", "config"):
         if before[key] != after[key]:

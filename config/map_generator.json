@@ -386,7 +386,8 @@
       "limits": [
         "Generator-owned at-grade DEM blockouts and verified prior expansion base scenes only.",
         "Mapped building passages are retained only when inherited source geometry and resolved support/collision records replay exactly.",
-        "No new or locally modeled passages, water, road bridges, tunnels, open roofs/carports, authored overrides or finish/prop migration.",
+        "Explicit reviewed expansion can also replay archived local dimensions for mapped spans and retain the original layer.",
+        "No new passages, split-blockout retrofits, water, road bridges, tunnels, open roofs/carports, authored overrides or general finish/prop migration.",
         "Native driving and visual review are required before selection."
       ]
     }
