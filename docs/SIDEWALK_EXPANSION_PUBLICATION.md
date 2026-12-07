@@ -31,7 +31,9 @@ changes gameplay.
   collision, elevation and original producer/report pointers remain unchanged.
 * The original expanded manifest is archived as data. The new active report
   retains all previous rows as an exact prefix and appends only qualified tiles
-  from newly added road records, outside the inherited ground envelope.
+  from newly added road records or explicitly mapped sidewalk paths, outside
+  the inherited ground envelope. Separate-path tiles do not qualify as
+  road-side fixture support.
 * The frozen source profile, observed widths/sides/direction, actual exported
   support, whole-object reservations and cumulative tile/triangle budgets still
   apply. Unsupported/blocked tiles remain gaps with review records.

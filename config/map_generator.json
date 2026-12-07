@@ -181,7 +181,7 @@
       "limits": [
         "Explicit city_sidewalk_expansion --build with a fresh plan and exact expansion parent/source pair only.",
         "New separate data-only package; retained rows, files, scenes, materials and original producer pointers stay immutable.",
-        "Publishes only qualified whole-width added-road tiles outside inherited ground, using frozen recipe and cumulative budgets.",
+        "Publishes only qualified whole-width tiles from added roads or separate paths outside inherited ground, using frozen recipe and cumulative budgets.",
         "Dedicated proof replays proposals and deterministic scene export; strict expansion preservation is checked against the archived original city view.",
         "Native additive render/lighting, imported support, all seam-drive groups and matched visual review remain required.",
         "One publication per expansion; new evidence, fixture/iteration migration, curves, crossings, ramps and constrained terrain remain unsupported.",
@@ -200,6 +200,9 @@
         "Uses frozen inherited sidewalk recipe, mapped evidence and actual exported ground; tile and triangle budgets are cumulative.",
         "Does not publish geometry, update active support reports, enable pipeline generation, approve access or change selection.",
         "Planning is not publishing; explicit separately validated publication and native review are required."
+      ],
+      "path_limits": [
+        "Also assesses newly added separate sidewalk paths with observed widths outside all inherited ground and existing reservations."
       ]
     },
     "terrain_sidewalk_state_expansion_v1": {

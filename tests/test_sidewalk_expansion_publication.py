@@ -3,7 +3,9 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from tests.test_map_sidewalk_preservation import fixture, capture
+from shapely.geometry import Polygon, shape
+
+from tests.test_map_sidewalk_preservation import fixture, capture, path_fixture, active
 from tests import test_map_native_validation as native_fixtures
 from tools import city_sidewalk_expansion as planner, sidewalk_expansion_publication as publication
 from tools import city_terrain_sidewalks as sidewalks, map_native_validation as native
@@ -12,6 +14,61 @@ from tools.city_pipeline import copy_package
 from tools.city_package import asset_path, digest, validate
 from tools.map_generator import tree_hashes
 from tools.reconstruct import read_json, write_json
+
+
+class SeparatePathPublicationTests(unittest.TestCase):
+    def test_plan_and_publication_qualify_several_added_paths_only_on_new_ground(self):
+        case, cache = path_fixture(self, publication_paths=True)
+        source_dir = case.folder/"expanded_paths"
+        assembly.build(case.parent, cache, source_dir, preserve_reviewed=True)
+        source = source_dir/"city.json"
+        old_city = validate(source)
+        original = active(source)
+        plan_path = case.folder/"separate_path_plan.json"
+        plan = planner.write_plan(case.parent, source, plan_path)
+        self.assertEqual(plan["assessed_path_ids"], [f"osm/way/{i}" for i in (203, 204, 205, 206)])
+        protected = shape(plan["inherited_ground_exclusion"])
+        self.assertGreater(len(plan["proposals"]), 1)
+        for row in plan["proposals"]:
+            self.assertFalse(protected.intersects(Polygon(row["footprint"])))
+            self.assertNotIn("source_road_id", row)
+        self.assertTrue({"osm/way/203", "osm/way/204"} <= {row["source_path_id"] for row in plan["proposals"]})
+        for identity, reason in (("osm/way/205", "conflicts"), ("osm/way/206", "width required")):
+            self.assertTrue(any(row.get("source_path_id") == identity and reason in row["reason"] for row in plan["skipped"]))
+
+        output = case.folder/"published_paths"
+        report = publication.build(case.parent, source, plan_path, output)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        self.assertEqual(report["added_path_tiles"], len(plan["proposals"]))
+        self.assertEqual(report["placements"][:len(original["placements"])], original["placements"])
+        self.assertEqual(old_city["visual_layers"], city["visual_layers"][:len(old_city["visual_layers"])])
+        self.assertTrue(old_city["files"].items() <= city["files"].items())
+        self.assertEqual(old_city["map"], city["map"])
+        self.assertEqual(sidewalks.support_entries(candidate, city, road_only=True), [])
+        native.preservation(case.parent, candidate)
+
+        next_cache = capture(case, candidate, [-.0013, -.0009, .0022, .0018], "published_path_growth")
+        expanded = case.folder/"published_paths_expanded"
+        assembly.build(candidate, next_cache, expanded, preserve_reviewed=True)
+        grown = expanded/"city.json"
+        self.assertEqual(active(grown)["placements"], report["placements"])
+        native.preservation(candidate, grown)
+
+    def test_historical_road_only_publication_does_not_replay_unassessed_paths(self):
+        case, cache = path_fixture(self, road_sides=True)
+        source_dir = case.folder/"expanded_mixed"
+        assembly.build(case.parent, cache, source_dir, preserve_reviewed=True)
+        source = source_dir/"city.json"
+        plan_path = case.folder/"historical_road_plan.json"
+        output = case.folder/"historical_road_publication"
+        with patch.object(planner, "added_paths", return_value={}):
+            prior = planner.write_plan(case.parent, source, plan_path)
+            self.assertNotIn("assessed_path_ids", prior)
+            self.assertTrue(prior["proposals"])
+            publication.build(case.parent, source, plan_path, output)
+        self.assertIn("osm/way/203", planner.plan(case.parent, source)["assessed_path_ids"])
+        native.preservation(case.parent, output/"city.json")
 
 
 class SidewalkPublicationTests(unittest.TestCase):

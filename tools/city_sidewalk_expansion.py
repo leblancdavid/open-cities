@@ -15,6 +15,7 @@ from tools.reconstruct import ROOT, read_json
 CAPABILITY = "terrain_sidewalk_expansion_plan_v1"
 KIND = "TERRAIN_SIDEWALK_EXPANSION_PLAN"
 SCOPE = "added_road_records_outside_inherited_ground"
+PATH_SCOPE = "added_road_records_and_mapped_paths_outside_inherited_ground"
 
 
 def policy():
@@ -28,12 +29,22 @@ def framework_state():
     return signature(toolchain())  # Includes indirect config reads and dependency versions.
 
 
-def propose(data, old_data, faces, forbidden, profile, retained):
-    return proposal_geometry(data, old_data, faces, forbidden, profile, retained)[0]
+def propose(data, old_data, faces, forbidden, profile, retained, *, paths=(), path_source_layout_sha256=None):
+    return proposal_geometry(data, old_data, faces, forbidden, profile, retained, paths=paths,
+                             path_source_layout_sha256=path_source_layout_sha256)[0]
 
 
-def proposal_geometry(data, old_data, faces, forbidden, profile, retained):
-    """Use the shared generator with cumulative budgets, never reconsider old roads."""
+def added_paths(parent, old, candidate, city):
+    previous, _ = sidewalks.separate_paths(parent, old)
+    current, layout_sha256 = sidewalks.separate_paths(candidate, city)
+    previous_ids = {path["id"] for path in previous}
+    return dict(paths=[path for path in current if path["id"] not in previous_ids],
+                path_source_layout_sha256=layout_sha256)
+
+
+def proposal_geometry(data, old_data, faces, forbidden, profile, retained, *, paths=(),
+                      path_source_layout_sha256=None):
+    """Use the shared generator with cumulative budgets; never revisit inherited features."""
     from tools.map_expansion_build import ground_box
     cfg = copy.deepcopy(sidewalks.validate_policy(profile))
     before = old_data["roads"]
@@ -56,19 +67,25 @@ def proposal_geometry(data, old_data, faces, forbidden, profile, retained):
     if cfg["maximum_tiles"] == 0 or cfg["triangle_budget"] == 0:
         geometry = []
         proposals, skipped = [], [dict(source_id=row["id"], reason="Cumulative sidewalk budget exhausted.")
-                                 for row in sorted(roads, key=lambda row: row["id"])]
+                                  for row in sorted(roads, key=lambda row: row["id"])]
+        skipped.extend(dict(source_path_id=row["id"], reason="Cumulative sidewalk budget exhausted.")
+                       for row in paths)
     else:
-        proposals, skipped, geometry = sidewalks.generate(dict(data, roads=roads), faces, blocked, cfg)
+        proposals, skipped, geometry = sidewalks.generate(dict(data, roads=roads), faces, blocked, cfg, paths=paths)
     old_ids = {row["anchor_id"] for row in retained}
     if any(row["anchor_id"] in old_ids for row in proposals):
         raise ValueError("New-area proposal reuses an inherited sidewalk anchor.")
-    return dict(scope=SCOPE, assessed_road_ids=sorted(row["id"] for row in roads),
+    result = dict(scope=SCOPE, assessed_road_ids=sorted(row["id"] for row in roads),
                 inherited_ground_exclusion=mapping(protected),
                 proposals=proposals, skipped=skipped,
                 budgets=dict(retained_tiles=len(retained), retained_triangles=used,
                              proposed_tiles=len(proposals),
                              proposed_triangles=sum(row["triangles"] for row in proposals),
-                             maximum_tiles=profile["maximum_tiles"], triangle_budget=profile["triangle_budget"])), geometry
+                             maximum_tiles=profile["maximum_tiles"], triangle_budget=profile["triangle_budget"]))
+    if paths:
+        result.update(scope=PATH_SCOPE, assessed_path_ids=sorted(path["id"] for path in paths),
+                      path_source_layout_sha256=path_source_layout_sha256)
+    return result, geometry
 
 
 def plan(parent, candidate):
@@ -95,7 +112,8 @@ def plan(parent, candidate):
             after.get("terrain", {}).get("capability") != settings()["capability"]):
         raise ValueError("Constrained terrain requires a dedicated sidewalk adapter.")
     result = propose(after, before, ground_faces(candidate, city),
-                     sidewalks.reservations(candidate, city, after), report["profile"], report["placements"])
+                     sidewalks.reservations(candidate, city, after), report["profile"], report["placements"],
+                     **added_paths(parent, old, candidate, city))
     if (validate(parent) != old or validate(candidate) != city or
             (digest(parent), digest(candidate)) != hashes or framework_state() != framework):
         raise ValueError("Expansion inputs changed during planning.")
@@ -103,6 +121,8 @@ def plan(parent, candidate):
 
 
 def plan_record(hashes, old, city, framework, report, contracts, result):
+    limits = policy()
+    limitations = limits["limits"]+(limits["path_limits"] if "assessed_path_ids" in result else [])
     return dict(schema_version=1, kind=KIND, capability=CAPABILITY,
                 parent_sha256=hashes[0], candidate_sha256=hashes[1],
                 parent_files_sha256=signature(old["files"]), candidate_files_sha256=signature(city["files"]),
@@ -111,7 +131,7 @@ def plan_record(hashes, old, city, framework, report, contracts, result):
                 publishes_geometry=False, selection_changed=False, network_used=False,
                 legal_access_verified=False, review_required=True,
                 status="review_required_plan_only",
-                limitations=policy()["limits"])
+                limitations=limitations)
 
 
 def write_plan(parent, candidate, output):

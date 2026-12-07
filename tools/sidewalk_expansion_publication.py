@@ -54,12 +54,16 @@ def active_report(source, metadata, additions, plan):
                   placements=copy.deepcopy(source["placements"])+additions, skipped=plan["skipped"],
                   prior_review_report=metadata["source_report"],
                   added_tiles=len(additions), placements_changed=False, review_required=True,
-                  scope="unchanged_inherited_sidewalks_and_added_road_records",
-                  new_area_status=STATUS, expansion_publication=metadata)
+                   scope="unchanged_inherited_sidewalks_and_added_road_records",
+                   new_area_status=STATUS, expansion_publication=metadata)
+    if "assessed_path_ids" in plan:
+        result.update(scope="unchanged_inherited_sidewalks_and_added_roads_and_paths",
+                      source_layout_sha256=plan["path_source_layout_sha256"],
+                      added_path_tiles=sum("source_path_id" in row for row in additions))
     return result
 
 
-def geometry(parent, path, baseline):
+def geometry(parent, path, baseline, *, assess_paths=True):
     from tools.city_urban_surfaces import ground_faces
     from tools.map_expansion_build import ALLOWED
     after = read_json(asset_path(path, baseline["map"]))
@@ -76,8 +80,9 @@ def geometry(parent, path, baseline):
     old = validate(parent)
     before = read_json(asset_path(parent, old["map"]))
     report = read_json(asset_path(path, baseline["terrain_sidewalks"]))
+    path_evidence = planner.added_paths(parent, old, path, baseline) if assess_paths else {}
     result, parts = planner.proposal_geometry(after, before, ground_faces(path, baseline),
-        sidewalks.reservations(path, baseline, after), report["profile"], report["placements"])
+        sidewalks.reservations(path, baseline, after), report["profile"], report["placements"], **path_evidence)
     return old, after, report, result, parts
 
 
@@ -118,7 +123,9 @@ def check_publication(parent, candidate, city):
         raise ValueError("Publication active audit/support pointers changed.")
     plan_path = prefix+"/plan.json"
     planned = read_json(asset_path(candidate, plan_path))
-    old, after, source, proposals, parts = geometry(parent, candidate, baseline)
+    # Historical road-only publication proofs did not assess separate paths.
+    old, after, source, proposals, parts = geometry(parent, candidate, baseline,
+                                                   assess_paths="assessed_path_ids" in planned)
     expected_plan = planner.plan_record((digest(parent), source_hash), old, baseline,
         planned["framework_sha256"], source, inventory(candidate, baseline, after), proposals)
     if planned != json.loads(json.dumps(expected_plan)):

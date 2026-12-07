@@ -30,10 +30,12 @@ The exact parent/expansion pair must pass the existing strict map, scene,
 collision, finish-state and descriptor preservation checks. This does not waive
 native verification or approve unsupported root contracts.
 
-Only added **road records** are assessed; inherited records remain a strict
-prefix and are never revisited. The entire prior ground envelope plus 0.25 m is
-reserved, including its empty acquisition buffer. Whole-object, actual road
-collision, greenery, entrance, crossing and other shared reservations also apply.
+Only added **road records and separately mapped sidewalk ways** are considered;
+inherited records remain untouched. Separate ways need explicit numeric widths
+and straight, supported alignment just as in the initial build. The entire prior
+ground envelope plus 0.25 m is reserved, including its empty acquisition buffer.
+Whole-object, actual road collision, greenery, entrance, crossing and other
+shared reservations also apply.
 This conservative policy can intentionally leave gaps.
 
 The shared sidewalk generator uses the inherited, frozen profile and mapped
@@ -45,8 +47,9 @@ sidewalk support check recognizes the same names.
 
 Retained tile and triangle counts consume the cumulative budgets before any
 new proposal is considered. No quota filling, narrower/sliver tiles or removal
-of previous choices is allowed. Stable added-road/side/slot anchors accompany
-observed evidence, inferred alignment/finish, footprints and support qualification.
+of previous choices is allowed. Stable road-side or path-slot anchors accompany
+observed evidence, footprints and support qualification. Path plans also bind
+the expanded source layout hash.
 Proposals contain no published scene or approved access claim.
 
 Plan freshness binds both manifests/file inventories, retained support inventory,

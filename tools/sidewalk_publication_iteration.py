@@ -44,7 +44,8 @@ def metadata(path, city, baseline, publication):
     enabled = run.get("enabled", {})
     if (run.get("kind") != "CITY_ITERATION_BUILD" or not isinstance(enabled, dict) or
             enabled.get("publish_expansion_sidewalks") is not True or
-            any(value is not False for key, value in enabled.items() if key != "publish_expansion_sidewalks") or
+            any(value is not False and not (key == "lane_markings" and value is None)
+                for key, value in enabled.items() if key != "publish_expansion_sidewalks") or
             run.get("source_city_sha256") != publication["source_city_sha256"] or
             run.get("source_map_sha256") != baseline["files"][baseline["map"]] or
             run.get("expansion_parent_sha256") != publication["expansion_parent_sha256"] or

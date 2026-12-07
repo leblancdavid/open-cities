@@ -126,17 +126,19 @@ class PublicationIterationTests(unittest.TestCase):
         self.assertFalse((self.root / "cities/not_built").exists())
 
     def test_unbound_or_altered_iteration_metadata_is_not_a_general_waiver(self):
-        candidate = city_pipeline.copy_package(self.candidate, self.root / "cities/bad_metadata")
-        city = validate(candidate)
-        relative = city["iteration"]
-        path = asset_path(candidate, relative)
-        run = read_json(path)
-        run["enabled"]["street_props"] = True
-        write_json(path, run)
-        city["files"][relative] = digest(path)
-        write_json(candidate, city)
-        with self.assertRaisesRegex(ValueError, "iteration metadata"):
-            native.preservation(self.parent, candidate)
+        for stage, value in (("street_props", True), ("lane_markings", "mapped")):
+            with self.subTest(stage=stage):
+                candidate = city_pipeline.copy_package(self.candidate, self.root / ("cities/bad_"+stage))
+                city = validate(candidate)
+                relative = city["iteration"]
+                path = asset_path(candidate, relative)
+                run = read_json(path)
+                run["enabled"][stage] = value
+                write_json(path, run)
+                city["files"][relative] = digest(path)
+                write_json(candidate, city)
+                with self.assertRaisesRegex(ValueError, "iteration metadata"):
+                    native.preservation(self.parent, candidate)
 
 
 if __name__ == "__main__":

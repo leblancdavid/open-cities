@@ -48,8 +48,10 @@ def fixture(owner, with_tiles=True, pipeline=False):
     return case, capture(case, case.parent, BOUNDS, "first")
 
 
-def path_fixture(owner):
+def path_fixture(owner, *, publication_paths=False, road_sides=False):
     raw = copy.deepcopy(acquisition_fixtures.RAW)
+    if road_sides:
+        raw["elements"][0]["tags"].update(sidewalk="left", **{"sidewalk:left:width": "4.5"})
 
     def sidewalk(identity, west, east, lat):
         return dict(type="way", id=identity, tags=dict(highway="footway", footway="sidewalk", width="2.5"),
@@ -68,6 +70,12 @@ def path_fixture(owner):
     for point in building["geometry"]:
         point["lon"] += .0006
     case.raw["elements"].append(sidewalk(203, .00095, .00160, -.00012))
+    if publication_paths:
+        case.raw["elements"].append(sidewalk(204, .00092, .00160, -.00023))
+        case.raw["elements"].append(sidewalk(205, .00056, .00105, -.00016))
+        unknown = sidewalk(206, .00098, .00160, -.00040)
+        unknown["tags"].pop("width")
+        case.raw["elements"].append(unknown)
     case.raw["elements"].reverse()
     return case, capture(case, case.parent, BOUNDS, "path_growth")
 

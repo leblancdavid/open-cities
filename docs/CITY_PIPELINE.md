@@ -295,8 +295,9 @@ an at-grade adjoining road deck and supported ground across the gap to the
 tile. Explicit reviewed at-grade expansion can retain finished separate-path
 tiles when their mapped alignment and width evidence are unchanged. It keeps
 the tiles and their original assets byte-for-byte and flags newly mapped paths
-for review. Expansion of constrained sidewalks still requires a dedicated
-preservation adapter.
+for review. The [expansion sidewalk planner and publisher](SIDEWALK_EXPANSION_PLANNING.md)
+can add qualified tiles on those new paths outside all inherited ground.
+Expansion of constrained sidewalks still requires a dedicated preservation adapter.
 
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate
