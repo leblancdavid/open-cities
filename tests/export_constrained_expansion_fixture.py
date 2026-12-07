@@ -19,6 +19,8 @@ def main():
                         help="Exercise bounded authored/native envelope rounding without altering old scene/collision.")
     parser.add_argument("--source-baseline", choices=("at-grade", "constrained"),
                         help="Use a genuine standalone imported parent, without coordinator provenance.")
+    parser.add_argument("--traffic-archive", choices=("at-grade", "constrained"),
+                        help="Preserve a separate later traffic snapshot and exact control carry-over.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase suffix.")
@@ -29,7 +31,13 @@ def main():
         raise ValueError("Use fresh outputs; existing packages are preserved.")
     owner = unittest.TestCase()
     try:
-        if args.source_baseline:
+        if args.traffic_archive:
+            if args.source_baseline and args.source_baseline != args.traffic_archive:
+                raise ValueError("Traffic and source-baseline fixture shapes must match.")
+            from tests.test_traffic_preservation import fixture as traffic_fixture
+            case = traffic_fixture(owner, constrained=args.traffic_archive == "constrained",
+                                   imported=bool(args.source_baseline))
+        elif args.source_baseline:
             from tests.test_source_baseline import fixture as import_fixture
             case = import_fixture(owner, constrained=args.source_baseline == "constrained")
         else:

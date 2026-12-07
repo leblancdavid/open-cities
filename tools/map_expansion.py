@@ -248,6 +248,20 @@ def plan(parent_path, requested_bounds, input_path=None, manifest_path=None):
             block("candidate_bounds_mismatch", "Cached manifest must declare the exact requested bbox.")
         if old_features and inherited_bounds:
             diff = feature_diff(old_features, incoming, inherited_bounds)
+            if city.get("traffic_data"):
+                from tools.map_traffic_preservation import carry_over
+                try:
+                    traffic_delta = carry_over(parent_path, city, data, incoming, diff["added"])
+                except (ValueError, KeyError, TypeError) as error:
+                    block("traffic_archive_preservation_required", "Traffic archive requires review: "+str(error))
+                else:
+                    retained = traffic_delta["retained"]
+                    for identity in traffic_delta["changed"]:
+                        block("traffic_source_changed",
+                              "Archived control source authority changed; explicit source review is required.", identity)
+                    if retained:
+                        diff["retained_traffic_controls"] = retained
+                        diff["added_in_inherited_area"] = sorted(set(diff["added_in_inherited_area"])-set(retained))
             for key in ("changed", "removed", "added_in_inherited_area"):
                 for feature_id in diff[key]:
                     block("source_" + key, "Preserve inherited content; this source change requires review.", feature_id)

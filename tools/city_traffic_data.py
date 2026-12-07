@@ -13,6 +13,52 @@ from tools.reconstruct import read_json, write_json
 from tools.road_metadata import road_facts, traffic_controls
 
 
+def projector(origin):
+    lon0, lat0 = origin
+
+    def project(coord):
+        return [EARTH_RADIUS*math.radians(coord[0]-lon0)*math.cos(math.radians(lat0)),
+                -EARTH_RADIUS*math.radians(coord[1]-lat0)]
+    return project
+
+
+def replay(data, features, project, *, maximum_horizontal_error_m=.15):
+    """Shared mapped-fact/association pass; caller supplies a private data copy."""
+    matched, missing = [], []
+    by_source = {}
+    for road in data["roads"]:
+        by_source.setdefault(road["source_feature_id"], []).append(road["id"])
+        f = features.get(road["source_feature_id"])
+        if not f:
+            missing.append(road["id"])
+            continue
+        kind, coords = f["geometry"]["type"], f["geometry"]["coordinates"]
+        lines = [coords] if kind == "LineString" else coords if kind == "MultiLineString" else []
+        if not lines:
+            raise ValueError("Source feature is not road linework: "+road["id"])
+        geometries = [LineString([project(p) for p in line]) for line in lines]
+        for p in road["centerline"]:
+            if min(line.distance(Point(p[0], p[2])) for line in geometries) > maximum_horizontal_error_m:
+                raise ValueError("Traffic snapshot does not match existing road geometry: "+road["id"])
+        reversed_geometry = str(road.get("properties", {}).get("source_oneway", road.get("properties", {}).get("oneway"))) == "-1"
+        road["traffic"] = road_facts(f.get("properties", {}), reversed_geometry)
+        matched.append(road["id"])
+    if not matched:
+        raise ValueError("No matching source roads for traffic enrichment.")
+    controls = traffic_controls(list(features.values()), project)
+    for control in controls:
+        control["exported_road_ids"] = sorted({rid for sid in control["source_way_ids"] for rid in by_source.get(sid, [])})
+        control["exported_road_association"] = "source_node_membership" if control["exported_road_ids"] else "unresolved"
+    data["traffic_controls"] = controls
+    return dict(schema_version=1, matched_road_ids=matched, missing_road_ids=missing,
+                control_counts={kind: sum(c["kind"] == kind for c in controls) for kind in sorted({c["kind"] for c in controls})},
+                roads_with_lane_counts=sum(r.get("traffic", {}).get("lanes", {}).get("total") is not None for r in data["roads"]),
+                roads_with_known_direction=sum(r.get("traffic", {}).get("direction", "unknown") != "unknown" for r in data["roads"]),
+                controls_linked_to_exported_roads=sum(bool(c["exported_road_ids"]) for c in controls),
+                geometry_changed=False, collision_changed=False, network_used=False,
+                unknown_policy="Missing tags remain unknown; unlinked nodes are retained without nearest-road guesses.")
+
+
 def run(manifest_path, layout_path, source_manifest_path, output):
     manifest_path, layout_path, source_manifest_path, output = map(
         Path, (manifest_path, layout_path, source_manifest_path, output))
@@ -33,46 +79,8 @@ def run(manifest_path, layout_path, source_manifest_path, output):
     if len(features) != len(layout["features"]):
         raise ValueError("Duplicate source feature IDs.")
     data = read_json(asset_path(manifest_path, manifest["map"]))
-    lon0, lat0 = data["georeference"]["origin_lon_lat"]
-
-    def project(coord):
-        return [EARTH_RADIUS*math.radians(coord[0]-lon0)*math.cos(math.radians(lat0)),
-                -EARTH_RADIUS*math.radians(coord[1]-lat0)]
-
-    matched, missing = [], []
-    by_source = {}
-    for road in data["roads"]:
-        by_source.setdefault(road["source_feature_id"], []).append(road["id"])
-        f = features.get(road["source_feature_id"])
-        if not f:
-            missing.append(road["id"])
-            continue
-        kind, coords = f["geometry"]["type"], f["geometry"]["coordinates"]
-        lines = [coords] if kind == "LineString" else coords if kind == "MultiLineString" else []
-        if not lines:
-            raise ValueError("Source feature is not road linework: "+road["id"])
-        geometries = [LineString([project(p) for p in line]) for line in lines]
-        for p in road["centerline"]:
-            if min(line.distance(Point(p[0], p[2])) for line in geometries) > .15:
-                raise ValueError("Traffic snapshot does not match existing road geometry: "+road["id"])
-        reversed_geometry = str(road.get("properties", {}).get("source_oneway", road.get("properties", {}).get("oneway"))) == "-1"
-        road["traffic"] = road_facts(f.get("properties", {}), reversed_geometry)
-        matched.append(road["id"])
-    if not matched:
-        raise ValueError("No matching source roads for traffic enrichment.")
-    controls = traffic_controls(layout["features"], project)
-    for control in controls:
-        control["exported_road_ids"] = sorted({rid for sid in control["source_way_ids"] for rid in by_source.get(sid, [])})
-        control["exported_road_association"] = "source_node_membership" if control["exported_road_ids"] else "unresolved"
-    data["traffic_controls"] = controls
-    report = dict(schema_version=1, source_manifest_sha256=digest(source_manifest_path),
-                  source_layout_sha256=digest(layout_path), matched_road_ids=matched, missing_road_ids=missing,
-                  control_counts={kind: sum(c["kind"] == kind for c in controls) for kind in sorted({c["kind"] for c in controls})},
-                  roads_with_lane_counts=sum(r.get("traffic", {}).get("lanes", {}).get("total") is not None for r in data["roads"]),
-                  roads_with_known_direction=sum(r.get("traffic", {}).get("direction", "unknown") != "unknown" for r in data["roads"]),
-                  controls_linked_to_exported_roads=sum(bool(c["exported_road_ids"]) for c in controls),
-                  geometry_changed=False, collision_changed=False, network_used=False,
-                  unknown_policy="Missing tags remain unknown; unlinked nodes are retained without nearest-road guesses.")
+    report = replay(data, features, projector(data["georeference"]["origin_lon_lat"]))
+    report.update(source_manifest_sha256=digest(source_manifest_path), source_layout_sha256=digest(layout_path))
     output.mkdir(parents=True)
     for relative in manifest["files"]:
         target = output / relative

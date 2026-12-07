@@ -18,6 +18,7 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/map_source_baseline.py",
+                  "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",
                   "tools/map_constrained_preservation.py", "tools/terrain_conform.py",
                   "tools/map_terrain_coverage.py",
                   "tools/map_roof_additions.py", "tools/city_open_roofs.py", "config/open_roofs.json",
@@ -76,6 +77,11 @@ def preservation(parent, candidate):
     if report.get("parent_manifest_sha256") != digest(parent):
         raise ValueError("Expansion parent lineage does not match.")
     before, after = [read_json(asset_path(path, data["map"])) for path, data in ((parent, old), (candidate, city))]
+    if old.get("traffic_data"):
+        from tools.map_traffic_preservation import check_preserved as check_traffic
+        check_traffic(parent, candidate, old, city, before, after, report.get("traffic_preservation"))
+    elif city.get("traffic_data") or report.get("traffic_preservation"):
+        raise ValueError("Unexpected traffic archive adoption during expansion.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, old):
         if report.get("source_baseline") != baseline.inventory(parent, old, before):
@@ -345,7 +351,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 from tools.map_constrained_preservation import check_bridge_drive
                 check_bridge_drive(bridge_drive, inherited_map)
                 receipt["inherited_bridge_drive"] = bridge_drive
-            if expansion.get("constrained_preservation") or expansion.get("source_baseline") or any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
+            if expansion.get("constrained_preservation") or expansion.get("source_baseline") or expansion.get("traffic_preservation") or any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
                 added = len(city.get("visual_layers", []))-len(old_city.get("visual_layers", []))
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
@@ -473,7 +479,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         old = validate(parent)
         expansion = read_json(asset_path(candidate, city["expansion"]))
-        if expansion.get("source_baseline"):
+        if expansion.get("source_baseline") or expansion.get("traffic_preservation"):
             required.add("inherited_visuals")
         if expansion.get("constrained_preservation"):
             required.add("inherited_visuals")
@@ -509,7 +515,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         inspect_package(parent)
         preservation(Path(parent), candidate)
-        if expansion.get("constrained_preservation") or expansion.get("source_baseline"):
+        if expansion.get("constrained_preservation") or expansion.get("source_baseline") or expansion.get("traffic_preservation"):
             visuals = read_json(receipt_path.parent/"inherited_visuals.json")
             if (visuals != receipt.get("inherited_visuals") or
                     visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or

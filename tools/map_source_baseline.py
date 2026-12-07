@@ -96,14 +96,23 @@ def inventory(parent, city, data):
                                          source[identity]["properties"].get("waterway") == "riverbank"):
             raise ValueError("Water baseline lacks mapped source evidence: "+identity)
         bound.add(identity)
+    traffic = None
+    if city.get("traffic_data"):
+        from tools.map_traffic_preservation import inventory as traffic_inventory
+        traffic = traffic_inventory(parent, city, data)
+    archived_controls = set(traffic["archived_control_ids"]) if traffic else set()
     for row in data.get("traffic_controls", []):
         identity = row["source_feature_id"]
+        if identity in archived_controls:
+            if identity in source:
+                bound.add(identity)
+            continue
         if (identity not in source or source[identity]["geometry"]["type"] != "Point" or
                 transform(project, shape(source[identity]["geometry"])).distance(
                     Point(row["position"][0], row["position"][2])) > tolerance):
             raise ValueError("Traffic control baseline lacks its mapped horizontal anchor: "+identity)
         bound.add(identity)
-    return dict(capability=CAPABILITY, kind="SOURCE_BACKED_STATIC_IMPORT_BASELINE",
+    result = dict(capability=CAPABILITY, kind="SOURCE_BACKED_STATIC_IMPORT_BASELINE",
                 parent_map_sha256=city["files"][city["map"]], parent_scene_sha256=city["files"][city["scene"]],
                 parent_files_sha256=signature(city["files"]), source_layout_sha256=city["files"][layout],
                 source_manifest_sha256=city["files"][manifest], source_count=len(source), scan_complete=True,
@@ -112,3 +121,6 @@ def inventory(parent, city, data):
                 building_count=len(data["buildings"]), road_record_count=len(data["roads"]),
                 omission_count=len(data.get("skipped", [])), generator_provenance_claimed=False,
                 inferred_profiles_regenerated=False, review_required=True)
+    if traffic:
+        result["traffic_archive"] = traffic
+    return result

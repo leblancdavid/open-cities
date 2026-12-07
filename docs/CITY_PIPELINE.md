@@ -103,6 +103,9 @@ Eligible standalone imports can also use the
 [source-backed static expansion baseline](SOURCE_BACKED_BASELINES.md) instead
 of fabricated coordinator provenance. This does not migrate arbitrary legacy
 finish/controller metadata or later source archives.
+The separate [traffic archive preservation contract](TRAFFIC_ARCHIVE_PRESERVATION.md)
+now retains verified historical mapped facts and associations through expansion,
+without merging archive authority or approving control support/behavior.
 For expansion, acquire with `--terrain-state <previous city.json>` and continue
 with terrain-aware pipeline `--state` choices. Planning rejects missing terrain,
 changed references or omitted inherited support instead of flattening the map.

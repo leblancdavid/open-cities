@@ -1,8 +1,68 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with reviewed source-backed static import baselines. This is the engineering handoff,
+Updated **2026-12-07**, with bounded historical traffic-archive preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current traffic-archive slice (after `53fdecb`)
+
+The shared `map_traffic_preservation` adapter now retains a verified historical
+`traffic_data` archive separately from active base-geometry sources, in explicit
+reviewed expansion. It reuses the original mapped-fact/association replay from
+`city_traffic_data`, checks complete licensed/hash-bound snapshots and original
+road/control scope, and pins full inherited rows without moving them.
+The generic assembler, coordinator, source-backed baseline and native receipts
+all use this contract; it is not a blanket legacy metadata allowlist.
+
+Preflight recognizes exact already-owned controls reappearing in new base
+captures. Changed archive evidence is blocked even when moved into new
+geography; unknown inherited-area points and conflicting continuation-road
+facts still require source-authority review. New base controls are separately
+accounted for and old associations/report counts remain historical.
+One known old conservative lane-count warning can be retained only for its
+exact unknown-both-way-lane source pattern with otherwise identical facts.
+No lane completion, proximity association or vertical-support approval occurs.
+
+Ten focused tests cover the linked/unresolved control batch, exact carry-over,
+changed/unknown/relocated source refusal, repeated expansion with new base
+controls, coordinator resume/export, road-fact conflicts, hashed dependencies/
+budgets/forged counts, pinned historical diagnostics, tampered positions/
+associations/proof and required native render evidence on generator-owned
+parents without layers. The first focused run exposed traffic metadata being
+compared by the older base geometry replay; only separately inventoried traffic
+fields are now excluded there, while every geometric/profile/property field
+and the actual inherited traffic rows remain exact.
+The frozen-code full regression passed **914 tests, zero skips**, in 878.5 s:
+`work/traffic_preservation_release_20261207_v1/summary.json`.
+
+At-grade and constrained native fixtures passed at
+`work/traffic_at_grade_native_20261207_v1/verification.json` and
+`work/traffic_constrained_native_20261207_v1/verification.json`. Captures,
+complete metrics and receipt freshness are reviewed separately below.
+Both receipts passed freshness checks. Native inherited-render comparison
+retained nine/twelve meshes, one original building collider and lighting.
+Ordinary/east-west seam drives passed, and the constrained pair also passed
+both directions on both bridges. Captures were inspected: coarse profiles
+and the known clean-parent/textured-new-land boundary remain visible, with no
+new sign/light geometry or traffic-behavior approval inferred.
+Receipt-required portable installation passed at
+`cities/traffic_preservation_portable_preview_20261207_v1`; it remains an
+unselected synthetic preview.
+
+Application was attempted against the selected
+`cities/reno_street_height_v3/city.json` at
+`work/selected_traffic_preservation_plan_20261207_v2.json`.
+The archive and source-backed baseline now assess successfully
+(`work/selected_traffic_archive_audit_20261207_v2.json`), binding all 58 controls
+to the later archive and retaining six historical diagnostic rows without
+changing lane facts. Remaining assembly blockers are unrelated legacy finish/
+controller contracts and nine enclosed-roof blockouts; their assets and
+metadata are not stripped. No real-map candidate was built or selected.
+The current selection is unchanged; no reload is needed.
+
+See [TRAFFIC_ARCHIVE_PRESERVATION.md](TRAFFIC_ARCHIVE_PRESERVATION.md). Further
+finish/controller families and legacy roof preservation need explicit adapters,
+not automatic source merging, regenerated assets or a permissive allowlist.
 
 ## Current source-backed baseline slice (after `710b3b5`)
 

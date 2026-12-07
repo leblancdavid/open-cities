@@ -1,6 +1,22 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "archived_traffic_preservation_v1": {
+      "owner": "tools/map_traffic_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_source_features": 100000,
+      "maximum_horizontal_error_m": 0.0001,
+      "maximum_json_bytes": 67108864,
+      "limits": [
+        "Explicit reviewed expansion preserves a hashed historical traffic snapshot, road facts and complete original control/source associations without moving them.",
+        "Source authority stays separate from the active base archive; only exact known archived control evidence may carry over into a new base capture.",
+        "Missing tags/unlinked nodes remain unknown; no proximity association, new controller, vertical-support approval or silent road-fact conflict resolution.",
+        "One known conservative historical lane-count warning may be retained only when both-way lanes remain unknown and all mapped facts exactly replay; no inferred lane completion.",
+        "Original report counts/scope stay pinned through expansion; extra base controls require their own active source evidence.",
+        "Independent ownership, terrain, finish and enclosed-roof gates remain; native inherited rendering/driving and current receipts are required."
+      ]
+    },
     "source_backed_static_baseline_v1": {
       "owner": "tools/map_source_baseline.py",
       "status": "available_with_review_limits",
@@ -496,7 +512,7 @@
       "minimum_building_clearance_m": 3,
       "maximum_road_grade": 0.25,
       "limits": [
-        "Generator-owned DEM blockouts and verified prior expansion base scenes only; wholly inherited water/bridge support islands require the dedicated constrained-preservation adapter and explicit reviewed mode.",
+        "Generator-owned DEM blockouts, dedicated source-backed static import baselines in explicit reviewed mode, and verified prior expansion base scenes; inherited water/bridge islands require their own preservation adapter.",
         "Mapped building passages are retained only when inherited source geometry and resolved support/collision records replay exactly.",
         "Explicit reviewed mode retains dimensioned roof visuals and can append qualified new-ground shells through the shared recipe and dedicated proof; unsupported new polygons stay reserved/unbuilt and legacy enclosed blockouts still block.",
         "Explicit reviewed expansion can also replay archived local dimensions for mapped spans and retain the original layer.",

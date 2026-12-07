@@ -64,7 +64,9 @@ This does not allowlist unknown finish/controller metadata, adopt later source
 archives by proximity, replace enclosed roof blockouts or regenerate reviewed
 geometry. Existing independent adapters must still validate their own state.
 
-Multi-archive source ownership is a separate follow-up. Controls introduced from
-a later traffic archive may be correctly placed but unsupported by the initial
-base archive. Preserve both evidence sets and add an explicit adapter; do not
-move the controls or widen a positional tolerance just to obtain acceptance.
+The [traffic archive adapter](TRAFFIC_ARCHIVE_PRESERVATION.md) now supports
+one bounded multi-archive contract: the base archive still owns geometry, and
+the verified historical traffic archive owns its original mapped road facts and
+control associations. Controls are not moved or rebound to a nearby road.
+Other archives and unrelated finish/controller families still need separate
+adapters; widening positional tolerances is not a migration strategy.

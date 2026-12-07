@@ -31,6 +31,12 @@ ownership. It uses complete source/geometry bindings and native inherited
 render proof; unknown finish/controller metadata and multi-archive ownership
 remain separate blockers.
 
+The [historical traffic archive adapter](TRAFFIC_ARCHIVE_PRESERVATION.md)
+preserves eligible `traffic_data` state independently of base-geometry sources.
+Only exact archived controls can carry over into a new base capture. Changed
+evidence, conflicting road facts and unknown inherited-area additions still
+require review; no general finish/controller allowlist is enabled.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

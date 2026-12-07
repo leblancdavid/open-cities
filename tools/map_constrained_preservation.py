@@ -89,7 +89,7 @@ def check_sources(record, source):
             raise ValueError("New water/bridge sources require a reconstruction adapter: "+identity)
 
 
-def check_replay(record, before, generated):
+def check_replay(record, before, generated, *, traffic_road_ids=()):
     replayed = copy.deepcopy(generated.get("water"))
     inherited = copy.deepcopy(before.get("water"))
     for water in (replayed, inherited):
@@ -100,6 +100,14 @@ def check_replay(record, before, generated):
     ids = set(record["retained_road_ids"])
     old = sorted((row for row in before["roads"] if row["id"] in ids), key=lambda row: row["id"])
     new = sorted((row for row in generated["roads"] if row["id"] in ids), key=lambda row: row["id"])
+    if traffic_road_ids:
+        # A separately validated archive owns these facts, not the base layout
+        # replay. Keep every geometric/profile/property field exact.
+        old, new = copy.deepcopy(old), copy.deepcopy(new)
+        for rows in (old, new):
+            for row in rows:
+                if row["id"] in traffic_road_ids:
+                    row.pop("traffic", None)
     if old != new:
         raise ValueError("Inherited bridge/approach road profile could not be replayed exactly.")
 

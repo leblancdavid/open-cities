@@ -55,13 +55,20 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
         block("visual_overrides_require_reviewed_mode",
               "Reviewed visual overrides require a preservation-aware migration adapter.",
               "Assess explicit preserve-reviewed mode; unsupported assets must remain protected.")
-    allowed = ALLOWED | (FIELDS | {"building_passages"} if preserve_reviewed else set())
+    allowed = ALLOWED | (FIELDS | {"building_passages", "traffic_data"} if preserve_reviewed else set())
     unsupported = sorted(set(city) - allowed)
     if unsupported:
         block("unsupported_parent_contracts",
               "Unsupported parent finish/runtime contracts require migration: " + ", ".join(unsupported),
               "Implement and test preservation adapters for these contracts; do not remove their metadata or assets.",
-              contracts=unsupported)
+               contracts=unsupported)
+    if city.get("traffic_data") and preserve_reviewed:
+        from tools.map_traffic_preservation import inventory as traffic_inventory
+        try:
+            traffic_inventory(parent, city, data)
+        except (ValueError, KeyError, TypeError) as error:
+            block("traffic_archive_preservation_required", str(error),
+                  "Review the exact hashed historical traffic archive and its original associations; do not move controls.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:
@@ -235,6 +242,9 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     report = preflight.plan(parent, metadata["bbox"], root / "layout.geojson", root / "manifest.json")
     if baseline_record:
         report["source_baseline"] = baseline_record
+    if city.get("traffic_data"):
+        from tools.map_traffic_preservation import inventory as traffic_inventory
+        report["traffic_preservation"] = traffic_inventory(parent, city, data)
     if not replan:
         preflight.check(read_json(root / "preflight.json"), parent, root / "layout.geojson", root / "manifest.json")
     accepted = {"reviewed_layer_migration_required"} if reviewed else set()
@@ -293,7 +303,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
                                         inherited_passage_entries=local_plan)
     if constrained_record:
-        constrained.check_replay(constrained_record, data, generated)
+        constrained.check_replay(constrained_record, data, generated,
+                                 traffic_road_ids=report.get("traffic_preservation", {}).get("historical_road_ids", ()))
     if retained_roofs:
         generated_omissions = {row["id"] for row in generated.get("skipped", [])
                                if row == open_structure_review(row["id"])}
@@ -423,6 +434,9 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     for row in manifest.get("normalization_warnings", []):
         if row not in result["source_warnings"]:
             result["source_warnings"].append(row)
+    if city.get("traffic_data"):
+        from tools.map_traffic_preservation import check_additions as check_traffic_additions
+        check_traffic_additions(parent, city, data, result)
     return city, data, metadata, report, result, additions, dict(
         added_buildings=len(new_buildings), added_road_records=len(tails),
         added_ground_faces=len(ground), added_road_faces=len(roads), added_triangles=triangle_count)
@@ -491,6 +505,8 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             record["constrained_preservation"] = report["constrained_preservation"]
         if report.get("source_baseline"):
             record["source_baseline"] = report["source_baseline"]
+        if report.get("traffic_preservation"):
+            record["traffic_preservation"] = report["traffic_preservation"]
         if report.get("added_open_structures"):
             record["added_open_structures"] = report["added_open_structures"]
             record["counts"]["added_base_triangles"] = counts["added_triangles"]
@@ -533,6 +549,9 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         from tools.city_coverage import publish
         publish(temporary / "city.json", prefix+"/coverage")
         final = validate(temporary / "city.json")
+        if city.get("traffic_data"):
+            from tools.map_traffic_preservation import inventory as traffic_inventory
+            traffic_inventory(temporary/"city.json", final, data)
         if contracts:
             from tools.map_finish_preservation import inventory as finish_inventory
             finish_inventory(temporary / "city.json", final, data)
