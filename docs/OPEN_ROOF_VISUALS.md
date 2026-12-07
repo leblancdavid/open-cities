@@ -1,0 +1,75 @@
+# Dimensioned mapped open-roof visuals
+
+`tools.city_open_roofs` adds **visual-only roof volumes**, not complete
+carports, engineered structures or photographic reconstructions. The same
+adapter runs first in the opt-in shared scenery batch, including generic
+pipeline/generator scenery jobs and selected-map batch iteration.
+
+## Evidence and support
+
+Eligibility requires:
+
+* An archived `building=roof`, `carport` or `canopy` polygon and the exact
+  source-import omission record. Existing enclosed blockouts are not replaced.
+* Explicit `roof:shape=flat`, metric `height` and `min_height`; no default
+  thickness, storey conversion or inferred roof form.
+* One rectangular four-corner polygon without holes, within
+  `config/open_roofs.json` area/span/height limits.
+* Full exported-ground coverage on unconstrained at-grade DEM terrain.
+  Holes, height ambiguity, excessive slope/relief and conflicts require review.
+
+The mapped heights are referenced to the highest local ground under the roof;
+that anchor and the neutral membrane palette are **inferences**. The report
+retains mapped dimensions, source-evidence hashes, local support fingerprints,
+recipe signature, conservative footprints and bounds. Roof geometry stays
+inside the mapped polygon, with open space below; no columns or foundations
+are fabricated.
+
+No collision, lights, animation, interiors, fuel-site associations or legal
+access are added. The roof may appear to float because its structural supports
+are unknown. `supports_verified`, `access_verified` and `collision_changed`
+remain false, and review remains required even when every eligible shell built.
+Do not promote it as a complete structural reconstruction.
+
+## Preservation and bounded continuation
+
+Inherited rows, scene bytes and layer descriptors are pinned and replay-checked.
+Changed dimensions, support, recipes, meshes or transforms require review,
+never regeneration. Source/candidate asset hashes and the source manifest are
+rechecked before publication to a new output.
+
+A pass adds at most eight roofs, scans at most 256 remaining source IDs and
+retains a cumulative 384-triangle budget. Each rectangular shell uses 12
+triangles. Reports separate retained, applied, unsupported, budget-deferred and
+unscanned work, with a next source ID when the scan is incomplete. Rerun an
+otherwise supported candidate for per-pass work; scan/cumulative caps require
+reviewed budget changes or source review, not clearance relaxation.
+
+Reviewed overrides and unrelated visual layers currently block new roof
+placement because the adapter cannot qualify their whole envelopes. A batch
+that added other scenery may therefore need envelope-aware continuation review.
+Missing source archives are explicitly unassessed, not zero eligible features.
+
+**Finished-map expansion migration is not implemented for this roof report.**
+The expansion assembler rejects that manifest contract rather than carrying
+unverified new-area roof state. The earlier omission-only continuation is a
+different capability. Water/bridge terrain and legacy enclosed roofs remain
+unsupported. The selected Reno package must not be reimported just to obtain
+this source-only capability.
+
+## Commands and review
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.city_open_roofs `
+  --city cities\source\city.json --output cities\roof_candidate
+
+.\.venv\Scripts\python.exe -m tests.export_open_roof_visual_fixture `
+  --suffix NEW_SYNTHETIC_SUFFIX
+```
+
+The fixture includes two eligible roofs and unsupported missing-dimension and
+non-flat examples, plus matched named inspection cameras. Verify source and
+candidate independently with the native generator gate, compare identical
+frozen cameras and unchanged collision/drive evidence, and review the
+`scenery_finish` and refreshed `detail_coverage` reports. The material role
+`OpenRoof_membrane` reuses the shared roof-membrane recipe.

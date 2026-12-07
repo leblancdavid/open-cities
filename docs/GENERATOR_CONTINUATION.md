@@ -1,8 +1,60 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with selected-map expansion diagnostics. This is the engineering handoff,
+Updated **2026-12-07**, with bounded dimensioned open-roof visuals. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Subsequent dimensioned open-roof visuals (2026-12-07)
+
+After `dfba093`, `tools.city_open_roofs` adds bounded **visual-only** flat roof
+volumes using explicit mapped rectangular outlines, `roof:shape=flat`, metric
+`height`/`min_height` and qualified unconstrained DEM ground. Material and the
+highest-local-ground height reference remain inferred. It fabricates no columns,
+foundations, collision, access or site associations; supporting structure is
+unknown and the roof can visibly float. This is not complete reconstruction.
+
+The same adapter runs first in the opt-in shared scenery batch, so generic
+pipeline/generator scenery jobs and selected-map batch iteration discover
+eligible features automatically. `config/open_roofs.json` owns the recipe and
+budgets. Existing rows, scene hashes, descriptors, evidence and support are
+pinned; scan, per-pass and cumulative deferrals are reported separately.
+Reviewed/unowned visuals, constrained terrain, missing dimensions and legacy
+enclosed roof blockouts remain review cases. Expansion migration of the new
+roof report is explicitly unsupported. See [OPEN_ROOF_VISUALS.md](OPEN_ROOF_VISUALS.md).
+
+Thirteen dedicated tests passed, covering bulk eligibility, missing evidence,
+whole-footprint holes/grade, overlap rejection, changed source order, pipeline
+integration, per-pass/scan continuation, inherited recipe/material/transform
+protection and a concurrent source-change refusal. Broader release/native
+results are recorded separately below when complete.
+
+The final combined release tree passed all **858 Python tests, zero skips**, in
+424.6 s (`work/open_roof_visuals_release_20261207_v1/summary.json`).
+
+The invented native pair at
+`cities/open_roof_visual_{source,candidate}_review_20261207_v1` has two eligible
+shells and two unsupported examples, with matched named inspection cameras.
+No real sources were acquired, no imagery/paid calls were made, and neither
+fixture is selected.
+
+Both source and candidate passed actual Godot 4.6.3 isolated import, integration,
+bounded drive and capture gates:
+`work/open_roof_visual_{source,candidate}_native_20261207_v1`. Both receipts were
+rechecked and are current. The candidate imported 24 added layer triangles
+while retaining the same single building collider and identical collision
+signature. Both drove 25.04/25.05 m with zero airborne/off-road frames or
+contacts. Matched close-ups and the overview were inspected: two textured roof
+slabs are present without enclosure, but they visibly float because supports
+are unknown. This is evidence of the limited visual shell, **not structural or
+finished-map visual approval**. No candidate was promoted.
+
+Application to `cities/reno_street_height_v3` was explicitly attempted with the
+standalone adapter. It discovered nine mapped open structures but refused the
+constrained river/bridge terrain before generating anything. No candidate
+package was created, no legacy/reviewed asset was replaced and the local
+selection remains unchanged. No reload is needed. Structural supports,
+collision and safe inherited constrained-support migration remain next, not
+an allowlist waiver or automatic replacement of those nine legacy blockouts.
 
 ## Current checkout follow-up (2026-12-07)
 
@@ -47,8 +99,8 @@ at `work/selected_open_structures_audit_20261207_v2.json`. The selected
 `cities/reno_street_height_v3` still contains legacy roof blockouts and retains
 all previously identified constrained-terrain/finish/ownership blockers.
 Nothing was reimported, rebuilt or selected in place; no reload is needed.
-The next geometry/migration milestone is still a bounded evidence-backed roof
-adapter and inherited constrained-support preservation, not a larger allowlist.
+The later visual adapter above does not resolve structural/collision geometry
+or inherited constrained-support preservation; neither is an allowlist waiver.
 
 The initial full regression of `0e058e1` ran 838 tests: 836 passed, two failed,
 zero skipped. Both failures were optional local snapshot expectations that

@@ -259,7 +259,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         recipe["scenery_stages"] = batch_stages
         recipe["enabled"].update(scenery_batch=True, auto_frontage="frontage" in applied,
                                  **{key: key in applied for key in ("frontage", "mapped_crossings", "mapped_paving",
-                                                                      "mapped_woodland", "bridge_finish", "mapped_grass", "mapped_plaza",
+                                                                       "mapped_woodland", "mapped_open_roofs", "bridge_finish", "mapped_grass", "mapped_plaza",
                                                                       "terrain_sidewalks", "street_life", "lamp_props",
                                                                       "graded_furniture", "graded_wayfinding")})
         recipe["enabled"]["lane_markings"] = lane_markings if "lane_markings" in applied else None
@@ -374,12 +374,13 @@ def verification(city_path, godot, output, root=ROOT):
         mapped_woodland = run.get("enabled", {}).get("mapped_woodland")
         lane_markings = run.get("enabled", {}).get("lane_markings")
         bridge_finish = run.get("enabled", {}).get("bridge_finish")
+        mapped_open_roofs = run.get("enabled", {}).get("mapped_open_roofs")
         mapped_grass = run.get("enabled", {}).get("mapped_grass")
         mapped_plaza = run.get("enabled", {}).get("mapped_plaza")
         scenery_batch = run.get("enabled", {}).get("scenery_batch")
         inspection_views = run.get("enabled", {}).get("inspection_views")
         if any((river_finish, frontage, mapped_crossings, mapped_paving, mapped_woodland, lane_markings, bridge_finish,
-                 mapped_grass, scenery_batch, passages, inspection_views)):
+                 mapped_grass, scenery_batch, passages, inspection_views, mapped_open_roofs)):
             drive_path = output / "drive.json"
             run_godot("drive", ["--headless", "--fixed-fps", "60", "--script", "tests/godot_generator_drive.gd",
                                 "--", uri, str(drive_path)])
@@ -416,7 +417,7 @@ def verification(city_path, godot, output, root=ROOT):
         for enabled, check in ((mapped_crossings, "crossing_integration"), (mapped_paving, "paving_integration"),
                                (mapped_woodland, "woodland_integration"), (lane_markings, "lane_integration"),
                                (bridge_finish, "bridge_finish_integration"), (mapped_grass, "grass_integration"),
-                               (mapped_plaza, "plaza_integration"),
+                                (mapped_plaza, "plaza_integration"), (mapped_open_roofs, "open_roof_integration"),
                                (inspection_views, "inspection_integration"),
                                (run.get("enabled", {}).get("auto_frontage"), "frontage_integration")):
             if not enabled:
@@ -498,6 +499,10 @@ def verification(city_path, godot, output, root=ROOT):
             from tools.city_bridge_finish import review_views as bridge_views
             report = read_json(asset_path(city_path, city["bridge_finish"]))
             views.extend(bridge_views(report))
+        if mapped_open_roofs:
+            from tools.city_open_roofs import review_views as roof_views
+            report = read_json(asset_path(city_path, city["mapped_open_roofs"]))
+            views.extend(roof_views(report))
         if run.get("enabled", {}).get("extend_street_props") or any(
                 row["stage"] == "lamp_props" and row["status"].startswith("applied")
                  for row in run.get("scenery_stages", [])):
@@ -635,6 +640,9 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if run.get("enabled", {}).get("bridge_finish") and not any(
             c.get("check") == "bridge_finish_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native bridge finish verification is missing.")
+    if run.get("enabled", {}).get("mapped_open_roofs") and not any(
+            c.get("check") == "open_roof_integration" and c["passed"] for c in receipt["checks"]):
+        raise ValueError("Native open-roof visual integration verification is missing.")
     if run.get("enabled", {}).get("building_passages") and not any(
             c.get("check") == "building_passages" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native building passage drive and clearance verification is missing.")

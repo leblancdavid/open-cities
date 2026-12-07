@@ -1,6 +1,19 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "mapped_flat_open_roof_visuals_v1": {
+      "owner": "tools/city_open_roofs.py",
+      "profile": "config/open_roofs.json",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Opt-in scenery batch or standalone additive adapter; explicit flat roof shape, rectangular footprint, metric min_height and height.",
+        "Qualified at-grade DEM only. Inferred neutral roof material and highest-local-ground reference, not a reconstruction.",
+        "Visual shells only; columns, structural support, collision and access remain unverified and require review.",
+        "Reviewed/legacy blockouts, unowned visual layers, missing evidence, complex roofs and constrained terrain are retained for review.",
+        "Frozen inherited rows and assets, finite cumulative budgets and explicit scan deferrals; no finished-map expansion migration."
+      ]
+    },
     "mapped_open_structure_geometry_v1": {
       "owner": "tools/map_layout.py",
       "status": "review_required",

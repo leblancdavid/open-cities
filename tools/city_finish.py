@@ -86,11 +86,12 @@ def prop_footprint(kind, p, tangent, outward):
                     [(-half_x, -half_z), (half_x, -half_z), (half_x, half_z), (-half_x, half_z)]])
 
 
-def existing_prop_footprints(manifest_path, manifest):
+def existing_prop_footprints(manifest_path, manifest, *, reserve_open_structures=True):
     """Use placement records rather than approximating whole batched mesh bounds."""
     paths = [("finish/report.json", "instances_data"), (manifest.get("pedestrian"), "planter_instances"),
               (manifest.get("wayfinding"), "instances"), (manifest.get("vegetation"), "trees"),
               (manifest.get("mapped_woodland"), "trees"),
+              (manifest.get("mapped_open_roofs"), "placements"),
               (manifest.get("riverfront"), "clusters"), (manifest.get("riverfront"), "benches"),
               (manifest.get("occupancy"), "vehicles"), (manifest.get("occupancy"), "trees"),
               (manifest.get("street_life"), "details"), (manifest.get("street_life"), "displays"),
@@ -110,7 +111,7 @@ def existing_prop_footprints(manifest_path, manifest):
             shapes.extend(Polygon(item["footprint"]) for item in junction.get("fixtures", []) if item.get("footprint"))
     # An omitted structure is unknown geometry, not empty space for scenery.
     relative = manifest.get("map")
-    if relative and relative in manifest["files"]:
+    if reserve_open_structures and relative and relative in manifest["files"]:
         data = read_json(asset_path(manifest_path, relative))
         omissions = [row for row in data.get("skipped", [])
                      if row.get("capability") == "mapped_open_structure_geometry_v1"]

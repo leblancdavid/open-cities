@@ -216,6 +216,13 @@ Their full mapped polygons remain conservative exclusions through the shared
 scenery reservation helper, so omission does not create empty lots for planting,
 paving, sidewalks or fixtures. Missing reservation evidence requires review.
 
+The opt-in scenery batch can now add [dimensioned flat open-roof visual
+shells](OPEN_ROOF_VISUALS.md) through the shared adapter. It requires an explicit
+flat shape, rectangular outline, metric `height`/`min_height`, qualified at-grade
+DEM support and no reviewed/unknown visual conflicts. Supports, collision and
+access remain unverified; unsupported source omissions remain in the review
+queue. This is not legacy roof replacement or finished-map expansion migration.
+
 ## Persistent choices and overrides
 
 The final manifest's `pipeline` field references a report; its `choices` path

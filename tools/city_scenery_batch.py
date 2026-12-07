@@ -21,6 +21,7 @@ def build(source, output, lane_profile=None):
     from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
     from tools.city_mapped_paving import GroundReviewRequired, build as ground
     from tools.city_mapped_woodland import WoodlandReviewRequired, build as woodland
+    from tools.city_open_roofs import RoofReviewRequired, build as open_roofs
     from tools.city_street_life import StorefrontReviewRequired, extend_displays
     from tools.city_terrain_sidewalks import build as sidewalks, review_evidence
 
@@ -56,14 +57,16 @@ def build(source, output, lane_profile=None):
                     stages[-1]["report"] = city[key]
                 return
             except (BridgeReviewRequired, CrossingReviewRequired, FurnitureReviewRequired, GroundReviewRequired,
-                    LaneReviewRequired, WoodlandReviewRequired, StorefrontReviewRequired, WayfindingReviewRequired) as error:
-                if not error.counts["candidate_count"] and not error.skipped and city.get(key):
+                    LaneReviewRequired, WoodlandReviewRequired, StorefrontReviewRequired, WayfindingReviewRequired,
+                    RoofReviewRequired) as error:
+                if (not error.counts["candidate_count"] and not error.skipped and city.get(key) and
+                        error.counts.get("source_discovery_complete", True)):
                     stages.append(dict(stage=key, status="retained", report=city[key], **error.counts))
                 else:
                     stages.append(dict(stage=key, status="review_required", reason=str(error),
                                         skipped=error.skipped, **error.counts))
                     if isinstance(error, (BridgeReviewRequired, FurnitureReviewRequired, StorefrontReviewRequired,
-                                          WayfindingReviewRequired)):
+                                          WayfindingReviewRequired, RoofReviewRequired)):
                         stages[-1]["deferred"] = error.deferred
                 return
             except ValueError as error:
@@ -79,7 +82,8 @@ def build(source, output, lane_profile=None):
                 return
             current = target/"city.json"
             city = validate(current)
-            status = ("applied_with_review" if any(report.get(name) for name in ("skipped", "unscanned_count", "deferred"))
+            status = ("applied_with_review" if report.get("review_required") or any(
+                report.get(name) for name in ("skipped", "unscanned_count", "deferred"))
                       else "applied")
             row = dict(stage=key, status=status, report=city[key])
             if key == "terrain_sidewalks":
@@ -101,7 +105,12 @@ def build(source, output, lane_profile=None):
                                                             "added_buildings", "skipped", "deferred", "deferred_count")})
             elif key == "bridge_finish":
                 row.update({name: report[name] for name in ("candidate_count", "retained_bridges", "added_bridges",
-                                                            "skipped", "deferred", "deferred_count")})
+                                                             "skipped", "deferred", "deferred_count")})
+            elif key == "mapped_open_roofs":
+                row.update({name: report[name] for name in ("candidate_count", "retained_roofs", "added_roofs",
+                                                            "scanned_count", "unscanned_count", "skipped",
+                                                            "deferred", "deferred_count", "scan_complete",
+                                                            "source_discovery_complete", "next_source_feature_id")})
             elif key == "lamp_props":
                 row.update({name: report[name] for name in ("considered_street_slots", "retained_instances",
                                                             "added_street_count", "added_wall_count", "deferred_count",
@@ -115,6 +124,8 @@ def build(source, output, lane_profile=None):
             stages.append(row)
             applied.add(key)
 
+        run("mapped_open_roofs", open_roofs,
+            ("Existing open-roof", "Inherited open-roof"), continuation=True)
         run("mapped_crossings", lambda src, dst: crossings(src, None, dst),
             ("Existing crossing work", "Crossing paint requires", "Crossing evidence requires"), continuation=True)
         run("lane_markings", lambda src, dst: lanes(src, dst, lane_profile),

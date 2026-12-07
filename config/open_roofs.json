@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "maximum_new_roofs": 8,
+  "maximum_scanned_sources": 256,
+  "maximum_cumulative_triangles": 384,
+  "recipe": {
+    "version": 1,
+    "color": [0.44, 0.46, 0.47],
+    "minimum_area_m2": 4,
+    "maximum_area_m2": 650,
+    "maximum_height_m": 12,
+    "maximum_thickness_m": 1,
+    "maximum_span_m": 32,
+    "support": {
+      "maximum_slope": 0.05,
+      "maximum_relief_m": 0.35,
+      "maximum_overlap_delta_m": 0.005,
+      "maximum_intersecting_triangles": 4096
+    }
+  }
+}

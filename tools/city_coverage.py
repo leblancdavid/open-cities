@@ -79,6 +79,7 @@ def inventory(city_path, city, data):
     collect(city.get("mapped_crossings"), [("placements", "crossing_paint")])
     collect(city.get("mapped_paving"), [("placements", "mapped_paving")])
     collect(city.get("mapped_woodland"), [("trees", "tree")])
+    collect(city.get("mapped_open_roofs"), [("placements", "open_roof_visual")])
     collect(city.get("lane_markings"), [("placements", "lane_paint")])
     collect(city.get("bridge_finish"), [("placements", "bridge_finish")])
     for passage in data.get("building_passages", []):
