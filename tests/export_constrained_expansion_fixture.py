@@ -15,6 +15,8 @@ def main():
     parser.add_argument("--suffix", required=True)
     parser.add_argument("--archived-support", action="store_true",
                         help="Use the same support samples in a hashed package sidecar.")
+    parser.add_argument("--native-precision", action="store_true",
+                        help="Exercise bounded authored/native envelope rounding without altering old scene/collision.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase suffix.")
@@ -39,6 +41,9 @@ def main():
         if args.archived_support:
             from tests.test_archived_terrain_support import externalize
             case.parent = externalize(case.parent, case.folder/"archived_parent")
+        if args.native_precision:
+            from tests.test_terrain_coverage import precision_parent
+            case.parent = precision_parent(case.parent, case.folder/"precision_parent")
         cache = capture(case, case.parent)
         shutil.copytree(case.parent.parent, parent)
         shutil.copytree(cache.parent, sources)

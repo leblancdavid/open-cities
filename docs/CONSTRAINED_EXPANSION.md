@@ -44,6 +44,10 @@ declared rectangle without overlap. Boolean face inventories use a 1e-8 m
 precision grid to prevent machine-epsilon shared-edge errors from producing
 spurious whole-cell holes. This affects only Boolean assessment, not exported
 positions, collision arrays, support samples or clearance requirements.
+The [native storage precision assessment](TERRAIN_COVERAGE_PRECISION.md) can
+also distinguish bounded Vector3 conversion differences from real coverage
+failures, using the unchanged area budget and conservative dual-footprint
+reservation. It never fills or rewrites inherited geometry.
 
 The hashed expansion report records `constrained_preservation`, with source
 evidence, retained road IDs, exact field/profile hashes and protected-area

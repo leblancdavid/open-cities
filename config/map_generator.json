@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "native_float32_terrain_coverage_v1": {
+      "owner": "tools/map_terrain_coverage.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_coverage_error_m2": 0.001,
+      "maximum_coordinate_rounding_m": 0.0001,
+      "maximum_faces": 500000,
+      "limits": [
+        "Read-only complete land/water coverage assessment at authored and native Vector3 float32 precision.",
+        "The original 0.001 square metre gap/overlap budget is unchanged; no coordinate welding, geometry filling or clearance relaxation.",
+        "Native precision acceptance requires bounded coordinate conversion, existing-edge locality and the same area budget after conversion.",
+        "Expansion reserves both authored and native inherited footprints before adding geometry; exact old scene and collision arrays remain immutable.",
+        "This does not migrate ownership, finish/controllers, boundary constraints or changed sources; native preservation/driving/review remain required."
+      ]
+    },
     "inherited_constrained_expansion_v1": {
       "owner": "tools/map_constrained_preservation.py",
       "status": "available_with_review_limits",

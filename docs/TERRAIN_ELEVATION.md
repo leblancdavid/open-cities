@@ -234,6 +234,9 @@ source/support coordinate or vertical references fail. The support grid may be
 finer than the original acquisition grid. The constrained expansion adapter uses
 this same loader and preserves sidecar bytes rather than repacking or adopting
 legacy terrain implicitly.
+Its [coverage precision proof](TERRAIN_COVERAGE_PRECISION.md) assesses authored
+and native Vector3 footprints without increasing the existing area budget or
+repairing inherited geometry. Both footprints remain reserved through expansion.
 
 Continue to pass the prior pipeline choices to the finish pipeline with `--state`.
 A migrated finished package's `pipeline` report points to

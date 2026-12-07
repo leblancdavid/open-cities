@@ -1,8 +1,61 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with archived terrain-support compatibility. This is the engineering handoff,
+Updated **2026-12-07**, with bounded native-precision terrain coverage. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current coverage-precision slice (after `5d3f08b`)
+
+The shared `tools.map_terrain_coverage` assessment now distinguishes authored
+coverage from Godot Vector3 float32 coverage without changing old geometry or
+raising the original 0.001 m² area budget. It measures the whole bounded
+land/water inventory, limits conversion displacement to 0.0001 m, records
+collapsed projected face counts and requires error locality at existing
+envelope/shoreline/land-join edges. Real native holes/overlaps remain blocked.
+
+The generic constrained expansion path records a replayed hashed proof only
+when the native-precision route is needed. It reserves both old representations
+and checks appended ground for overlap in both. Expanded metadata retains a
+bounded native boundary fringe; it does not fill a discrepancy with geometry.
+Authored strict parents keep their prior inventory and assembly gates.
+
+Ten focused tests cover numeric equivalence, another axis and feature order,
+real holes/overlaps/boundary gaps, missing/budget-exceeded inventories, excessive
+rounding, both reservations, a two-bridge batch, repeated expansion and forged
+proof/overlap/envelope refusal. Repeated expansion exposed newly clipped native
+zero-footprint vertical shards; the shared clipper now excludes only those new
+unsupported additions, leaving every inherited face unchanged.
+The frozen-code full regression passed **898 tests, zero skips**, in 614.7 s:
+`work/native_coverage_release_20261207_v1/summary.json`.
+
+The synthetic archived-support/native-precision candidate passed native gates
+at `work/native_coverage_native_20261207_v1/verification.json`: 12 inherited
+meshes, one building collider and lighting retained, both bridges driven each
+way for about 17.17 m with zero airborne/off-road frames, contacts or resets,
+plus ordinary and east/west seam drives. The two bridge close-ups were inspected;
+coarse inferred structures and the clean-parent/textured-new-land boundary remain
+limitations, not structural or finished-map approval.
+Receipt freshness and receipt-required installation passed at
+`cities/native_coverage_portable_preview_20261207_v1`; all 38 installed asset
+hashes match the verified candidate. Baseline images exactly match the previous
+archived-support fixture. Candidate images are not pixel-identical to that
+older candidate because the new boundary reservation changes added terrain;
+the native inherited-render comparison passes and both bridge views were
+inspected. This remains an unselected synthetic preview.
+
+The selected-map application attempt is recorded at
+`work/selected_native_precision_plan_20261207_v1.json`, with whole-inventory
+measurements at `work/selected_native_precision_coverage_20261207_v1.json`.
+Native coverage difference is about 0.000658 m² and overlap about 0.000560 m²,
+within the original budget; the prior 0.0177 m² authored discrepancy is not
+repaired or hidden. This removes the numeric coverage blocker, not the
+independent ownership, legacy finish/controller and enclosed-roof blockers.
+`cities/reno_street_height_v3/city.json` remains selected and unchanged; no
+real-map candidate was built/promoted and no reload is needed.
+
+See [TERRAIN_COVERAGE_PRECISION.md](TERRAIN_COVERAGE_PRECISION.md). Next work
+should address explicit source-backed legacy ownership/finish preservation,
+not fake generator provenance, blanket metadata allowlists or geometry repair.
 
 ## Current archived-support slice (after `0fea9ac`)
 

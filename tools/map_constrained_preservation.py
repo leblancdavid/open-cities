@@ -15,6 +15,12 @@ CAPABILITY = "inherited_constrained_expansion_v1"
 FIELDS = ("water", "bridge_rails", "bridge_collision_faces", "bridge_assumptions", "reference_route")
 
 
+class ConstrainedReviewRequired(ValueError):
+    def __init__(self, reason, coverage):
+        self.assessment = coverage
+        super().__init__(reason)
+
+
 def active(data):
     return bool(data.get("water") or data.get("bridge_rails") or
                 data.get("terrain", {}).get("capability") == CONSTRAINED_CAPABILITY)
@@ -26,7 +32,8 @@ def protected(data, support=None):
 
 
 def inventory(parent, city, data):
-    from tools.map_expansion_build import ground_box, union_faces
+    from tools.map_expansion_build import ground_box
+    from tools.map_terrain_coverage import require as require_coverage
 
     cfg = read_json(ROOT/"config/map_generator.json")["capabilities"][CAPABILITY]
     if cfg["status"] != "available_with_review_limits" or cfg["automatic_selection"] is not False:
@@ -37,14 +44,11 @@ def inventory(parent, city, data):
             support.get("processing", {}).get("conformance") != CONFORMANCE_METHOD or not data.get("water")):
         raise ValueError("Inherited constrained support requires an explicit water-aware DEM contract.")
     envelope = ground_box(data)
-    water = union_faces(data["water"]["triangles"])
-    land = union_faces(data["ground_collision_faces"])
-    if (water.is_empty or land.intersection(water).area > .001 or
-            land.union(water).symmetric_difference(envelope).area > .001):
-        raise ValueError("Inherited land/water cutout does not cover the declared terrain envelope.")
+    coverage = require_coverage(data)
     area = protected(data, support)
     if area.is_empty or not envelope.buffer(-.25).covers(area):
-        raise ValueError("Inherited water/bridge support reaches the expansion boundary; reconstruction required.")
+        raise ConstrainedReviewRequired(
+            "Inherited water/bridge support reaches the expansion boundary; reconstruction required.", coverage)
     source = features(read_json(asset_path(parent, source_paths(city)[0])))
     ids = set(data["water"]["source_feature_ids"])
     roads = []
@@ -67,6 +71,8 @@ def inventory(parent, city, data):
         record["archived_support"] = dict(path=terrain["support"],
                                           sha256=digest(asset_path(parent, terrain["support"])),
                                           resolved_support_sha256=signature(support))
+    if coverage["mode"] == "native_float32":
+        record["coverage_precision"] = coverage
     return record
 
 
@@ -127,6 +133,12 @@ def check_preserved(parent, candidate, old, city, before, after, record):
                     after["road_collision_faces"][len(before["road_collision_faces"]):],
                     after["buildings"][len(before["buildings"]):],
                     after["roads"][len(before["roads"]):], support=before_support)
+    if expected.get("coverage_precision"):
+        from tools.map_terrain_coverage import check_new_ground, conservative_reservation
+        from tools.map_expansion_build import ground_box
+        if not ground_box(after).buffer(1e-8, join_style="mitre").covers(conservative_reservation(before)):
+            raise ValueError("Expanded metadata envelope lost inherited native terrain ownership.")
+        check_new_ground(before, after["ground_collision_faces"][len(before["ground_collision_faces"]):])
 
 
 def check_bridge_drive(report, data):

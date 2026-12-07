@@ -76,7 +76,8 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             constrained_record = constrained.inventory(parent, city, data)
         except (ValueError, KeyError, TypeError) as error:
             block("constrained_terrain_adapter_required", str(error),
-                  "Review the bounded inherited water/bridge support contract; no regeneration or boundary extension.")
+                  "Review the bounded inherited water/bridge support contract; no regeneration or boundary extension.",
+                  **({"terrain_coverage": error.assessment} if hasattr(error, "assessment") else {}))
     elif (constrained.active(data) or data.get("terrain", {}).get("capability") != settings()["capability"]):
         block("constrained_terrain_adapter_required",
               "Water/bridge/constrained-support expansion needs a dedicated adapter.",
@@ -140,7 +141,10 @@ def clipped_faces(faces, reserved, field, offset, tolerance):
                 if Polygon(triangle).area > tolerance*tolerance:
                     face = upward([[x, field.height(x, z)+offset, z] for x, z in triangle])
                     vertices = np.asarray(face, dtype="<f4")
-                    if np.linalg.norm(np.cross(vertices[1]-vertices[0], vertices[2]-vertices[0])) > 1e-9:
+                    # A terrain/road face needs native horizontal support area,
+                    # not merely a nonzero 3-D normal: a sub-ULP edge can
+                    # collapse into a vertical shard after float32 storage.
+                    if abs(np.cross(vertices[1]-vertices[0], vertices[2]-vertices[0])[1]) > 1e-9:
                         result.append(face)
     return result
 
@@ -303,13 +307,26 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     if generated["georeference"] != data["georeference"]:
         raise ValueError("Expanded geographic/vertical frame changed.")
     reserved = ground_box(data)
+    if constrained_record and constrained_record.get("coverage_precision"):
+        from tools.map_terrain_coverage import conservative_reservation
+        reserved = conservative_reservation(data)
     if not ground_box(generated).covers(reserved):
-        raise ValueError("Expanded terrain envelope would shrink the parent.")
+        precision = (constrained_record or {}).get("coverage_precision")
+        margin = 2*precision["maximum_coordinate_rounding_m"]+1e-8 if precision else 0
+        if not precision or not ground_box(generated).buffer(margin, join_style="mitre").covers(reserved):
+            raise ValueError("Expanded terrain envelope would shrink the parent.")
+        # Keep the old native boundary fringe in the expanded metadata envelope,
+        # not a new strip of invented/fill geometry. All old faces stay exact.
+        lo_x, lo_z, hi_x, hi_z = ground_box(generated).union(reserved).bounds
+        generated["ground"]["center"][0] = (lo_x+hi_x)/2
+        generated["ground"]["center"][2] = (lo_z+hi_z)/2
+        generated["ground"]["size"][0] = hi_x-lo_x
+        generated["ground"]["size"][2] = hi_z-lo_z
     tolerance = limits["boundary_tolerance_m"]
     ground_coverage = union_faces(data["ground_collision_faces"])
     if constrained_record:
         ground_coverage = ground_coverage.union(union_faces(data["water"]["triangles"]))
-    if not ground_coverage.symmetric_difference(reserved).area < tolerance:
+    if not (constrained_record and constrained_record.get("coverage_precision")) and not ground_coverage.symmetric_difference(reserved).area < tolerance:
         raise ValueError("Parent ground is not a supported rectangular blockout surface.")
     field = SupportGrid(support)
     old_ids = {row["id"] for row in data["buildings"]}
@@ -331,6 +348,9 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     if expected_buildings - actual_sources:
         raise ValueError("Unsupported new building geometry requires review: " + ", ".join(sorted(expected_buildings-actual_sources)))
     ground = clipped_faces(generated["ground_collision_faces"], reserved, field, 0, tolerance)
+    if constrained_record and constrained_record.get("coverage_precision"):
+        from tools.map_terrain_coverage import check_new_ground
+        check_new_ground(data, ground)
     paving = union_faces(data["road_collision_faces"])
     roads = clipped_faces(generated["road_collision_faces"], paving, field, .025, tolerance)
     old_bounds = report["parent"]["source_bounds"]

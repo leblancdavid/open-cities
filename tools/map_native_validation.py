@@ -18,6 +18,7 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/map_constrained_preservation.py", "tools/terrain_conform.py",
+                  "tools/map_terrain_coverage.py",
                   "tools/map_roof_additions.py", "tools/city_open_roofs.py", "config/open_roofs.json",
                   "tools/map_expansion.py", "tools/map_expansion_build.py",
                   "tools/visual_primitives.py", "tools/reconstruct.py", "tools/building_templates.py",
