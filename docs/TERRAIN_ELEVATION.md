@@ -227,6 +227,14 @@ The importer automatically consumes this state, including for water-aware maps.
 Conflicting new building/water constraints require review instead of moving
 existing support.
 
+`load_city_state` resolves both inline and separately archived support.
+Referenced elevation/support files must be included in the package hash
+inventory; conflicting inline/archived copies, invalid samples and incompatible
+source/support coordinate or vertical references fail. The support grid may be
+finer than the original acquisition grid. The constrained expansion adapter uses
+this same loader and preserves sidecar bytes rather than repacking or adopting
+legacy terrain implicitly.
+
 Continue to pass the prior pipeline choices to the finish pipeline with `--state`.
 A migrated finished package's `pipeline` report points to
 `terrain/expansion_choices.json`; terrain-aware choices record the support hash

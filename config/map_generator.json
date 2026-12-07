@@ -9,6 +9,7 @@
         "Explicit preserve-reviewed mode, generator-owned water-aware constrained DEM parents only.",
         "All inherited water, bridge and approach support must be wholly inside the protected parent envelope.",
         "Exact source evidence, profiles, collision, rails, water metadata and overlapping support are retained.",
+        "Terrain support may be inline or a hashed package sidecar resolved by the shared terrain-state loader; conflicting representations or reference frames require review.",
         "No new water, bridges, boundary-constrained extensions, inferred access or legacy finish/controller migration.",
         "Bridge-bearing packages require complete bidirectional native evidence for every retained bridge; the bounded gate supports at most 16 straight bridges, 5-80 m long and at least 4 m wide.",
         "Replay and native preservation, bridge driving and matched visual review remain required."

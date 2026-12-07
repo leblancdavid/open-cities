@@ -354,7 +354,7 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
         raise ValueError("New paving conflicts with inherited building collision.")
     tails = road_tails(data["roads"], generated["roads"], field, tolerance)
     if constrained_record:
-        constrained.check_additions(data, ground, roads, new_buildings, tails)
+        constrained.check_additions(data, ground, roads, new_buildings, tails, support=previous)
     if reviewed:
         from tools.map_reviewed_preservation import check_additions
         check_additions(reviewed, roads, new_buildings, limits["minimum_building_clearance_m"])

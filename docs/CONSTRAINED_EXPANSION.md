@@ -11,6 +11,15 @@ including conservative approach margins, must lie wholly inside the inherited
 ground envelope. New water, bridges, tunnels, altered constrained sources or
 constraints reaching the expansion boundary still block the build.
 
+The terrain-state loader accepts inline `support_grid` or a hashed package
+`support` sidecar. Archived support is resolved read-only and bound into the
+preservation inventory by path, file hash and resolved-state hash. The source
+elevation must also be hashed. Conflicting dual representations, invalid samples,
+or changed horizontal/vertical references are rejected. A finer support grid
+than the acquisition grid is legitimate; samples are never resampled merely
+to change storage form. Inline parents retain the existing inventory format.
+This is storage compatibility, not legacy ownership/finish adoption.
+
 ## What is retained
 
 The adapter discovers all inherited water sources, bridge roads and roads
@@ -57,6 +66,8 @@ For a synthetic two-water/two-bridge fixture:
 
 ```powershell
 .\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --suffix NEW_SUFFIX
+# Same synthetic geometry, with archived rather than inline parent support:
+.\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --archived-support --suffix OTHER_SUFFIX
 ```
 
 No network, paid inference, map selection or approval is performed.

@@ -44,9 +44,19 @@ def load_city_state(city_path):
     terrain = data.get("terrain", {})
     if terrain.get("status") != "applied":
         raise ValueError("Expansion state city has no applied terrain")
-    elevation = read_json(asset_path(city_path, terrain["source"]))
-    support = (read_json(asset_path(city_path, terrain["support"])) if terrain.get("support")
-               else terrain.get("support_grid", elevation))
+    def archived(relative):
+        if relative not in city["files"]:
+            raise ValueError("Terrain state requires a hashed package asset: "+str(relative))
+        return read_json(asset_path(city_path, relative))
+
+    elevation = archived(terrain["source"])
+    support = archived(terrain["support"]) if terrain.get("support") else terrain.get("support_grid", elevation)
+    if terrain.get("support") and "support_grid" in terrain and terrain["support_grid"] != support:
+        raise ValueError("Conflicting inline and archived terrain support; explicit review required")
+    SupportGrid(elevation)
+    SupportGrid(support)
+    if any(elevation[key] != support[key] for key in ("origin_lon_lat", "vertical_origin_m")):
+        raise ValueError("Terrain source and support coordinate/vertical references differ")
     return elevation, support
 
 

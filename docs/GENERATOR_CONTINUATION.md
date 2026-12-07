@@ -1,8 +1,72 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with bounded inherited water/bridge-island preservation. This is the engineering handoff,
+Updated **2026-12-07**, with archived terrain-support compatibility. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current archived-support slice (after `0fea9ac`)
+
+Constrained expansion now uses `terrain_elevation.load_city_state` for both
+inline and separately archived terrain support, instead of assuming an inline
+grid. All protected-region and overlap checks use the resolved support without
+mutating the original map, sidecar, elevation source, assets or collision.
+Archived support gets explicit path/file/resolved-state hash bindings in the
+preservation inventory. Inline inventories retain their original shape.
+
+The shared loader now requires hashed source/support assets, validates grids,
+rejects conflicting inline/archived representations and checks consistent
+horizontal/vertical references. Acquisition spacing and refined support spacing
+may differ. This is format compatibility, not generator ownership, terrain
+adoption or legacy finish migration.
+
+Six synthetic tests cover a two-water/two-bridge batch, exact equivalence of
+inline/archived expansion additions, read-only loading/inventory, repeated
+expansion with changed storage form and source order, at-grade compatibility,
+resumable coordinator export and missing/unhashed/conflicting/invalid/
+reference-changed state refusal. Focused terrain/elevation regressions passed;
+full release results are recorded when complete.
+The first full run (`work/archived_support_release_20261207_v1`) ran 888 tests
+with zero skips but exposed one preflight integration error: rejecting an
+unhashed terrain asset raised before returning the existing structured blocker.
+Preflight now records `invalid_parent_terrain_state` alongside the unhashed
+dependency blocker and leaves terrain unassessed; it does not bypass loader
+validation. All 18 expansion-preflight tests and the archived-state refusal
+matrix then passed. A fresh full/native run covers the final frozen code.
+The final full regression passed **888 tests, zero skips**, in 596.1 s:
+`work/archived_support_release_20261207_v2/summary.json`.
+
+The archived-support native fixture passed at
+`work/archived_support_native_20261207_v1/verification.json`. Captures,
+bridge metrics and final receipt freshness are reviewed separately below.
+It retained 12 inherited meshes, one building collider and lighting. Both
+bridges drove about 17.17 m each way with zero airborne/off-road frames,
+contacts or resets; ordinary and east/west seam drives passed too.
+The two bridge close-ups were inspected, and all eight frozen baseline/
+candidate images exactly match the prior inline-support fixture. The known
+coarse inferred profiles and clean-parent/textured-new-land boundary remain,
+not structural or finished-map visual approval. Receipt-required installation
+to `cities/archived_support_portable_preview_20261207_v1` passed; all 37
+installed asset hashes match the verified candidate. This is an unselected
+synthetic preview only.
+The final-code native run at
+`work/archived_support_native_20261207_v2/verification.json` also passed.
+Receipt freshness and all eight image hashes were rechecked against the
+inspected first run with no image changes. The first receipt remains archived
+but is stale after the preflight integration fix; use the final-code receipt.
+Final-code receipt-required installation also passed at
+`cities/archived_support_portable_preview_20261207_v2`; it remains unselected.
+
+Application was attempted against the current
+`cities/reno_street_height_v3/city.json`, with explicit reviewed blockers at
+`work/selected_archived_support_blockers_20261207_v1.json`. The storage mismatch
+is resolved, exposing the separate land/water envelope coverage check.
+Read-only measurements at `work/selected_archived_support_coverage_20261207_v1.json`
+record about 0.01056 m² missing and 0.00711 m² outside the declared envelope;
+no geometry was filled, changed or reclassified to bypass this gate.
+Generator ownership, unsupported legacy finish/controllers, legacy enclosed
+roofs and constrained-boundary migration remain independent blockers.
+No selected-map candidate was built or promoted; selection is unchanged and
+no reload is needed.
 
 ## Current inherited constrained-support slice (after `1467588`)
 

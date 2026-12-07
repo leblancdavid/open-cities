@@ -4,12 +4,12 @@ import math
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from tools.city_package import asset_path
+from tools.city_package import asset_path, digest
 from tools.map_expansion import features, source_evidence, source_overlap, source_paths
 from tools.map_generator import signature
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_conform import CONFORMANCE_METHOD, CONSTRAINED_CAPABILITY, water_support_areas
-from tools.terrain_elevation import SupportGrid
+from tools.terrain_elevation import SupportGrid, load_city_state
 
 CAPABILITY = "inherited_constrained_expansion_v1"
 FIELDS = ("water", "bridge_rails", "bridge_collision_faces", "bridge_assumptions", "reference_route")
@@ -20,8 +20,8 @@ def active(data):
                 data.get("terrain", {}).get("capability") == CONSTRAINED_CAPABILITY)
 
 
-def protected(data):
-    grid = SupportGrid(data["terrain"]["support_grid"])
+def protected(data, support=None):
+    grid = SupportGrid(data["terrain"]["support_grid"] if support is None else support)
     return unary_union(list(water_support_areas(data, grid.spacing)))
 
 
@@ -32,7 +32,7 @@ def inventory(parent, city, data):
     if cfg["status"] != "available_with_review_limits" or cfg["automatic_selection"] is not False:
         raise ValueError("Inherited constrained-support expansion requires its bounded capability.")
     terrain = data.get("terrain", {})
-    support = terrain.get("support_grid", {})
+    _, support = load_city_state(parent)
     if (terrain.get("status") != "applied" or terrain.get("capability") != CONSTRAINED_CAPABILITY or
             support.get("processing", {}).get("conformance") != CONFORMANCE_METHOD or not data.get("water")):
         raise ValueError("Inherited constrained support requires an explicit water-aware DEM contract.")
@@ -42,7 +42,7 @@ def inventory(parent, city, data):
     if (water.is_empty or land.intersection(water).area > .001 or
             land.union(water).symmetric_difference(envelope).area > .001):
         raise ValueError("Inherited land/water cutout does not cover the declared terrain envelope.")
-    area = protected(data)
+    area = protected(data, support)
     if area.is_empty or not envelope.buffer(-.25).covers(area):
         raise ValueError("Inherited water/bridge support reaches the expansion boundary; reconstruction required.")
     source = features(read_json(asset_path(parent, source_paths(city)[0])))
@@ -57,12 +57,17 @@ def inventory(parent, city, data):
             roads.append(road)
     if not ids <= source.keys():
         raise ValueError("Inherited water/bridge evidence is missing from archived sources.")
-    return dict(capability=CAPABILITY, source_evidence={key: source_evidence(source[key]) for key in sorted(ids)},
+    record = dict(capability=CAPABILITY, source_evidence={key: source_evidence(source[key]) for key in sorted(ids)},
                 retained_road_ids=sorted(row["id"] for row in roads),
                 fields_sha256=signature({key: data.get(key) for key in FIELDS}),
                 retained_roads_sha256=signature(sorted(roads, key=lambda row: row["id"])),
                 protected_area_sha256=signature(area.wkb_hex), geometry_generated=False,
                 support_policy="exact_inherited_overlap", review_required=True)
+    if terrain.get("support"):
+        record["archived_support"] = dict(path=terrain["support"],
+                                          sha256=digest(asset_path(parent, terrain["support"])),
+                                          resolved_support_sha256=signature(support))
+    return record
 
 
 def check_sources(record, source):
@@ -93,10 +98,10 @@ def check_replay(record, before, generated):
         raise ValueError("Inherited bridge/approach road profile could not be replayed exactly.")
 
 
-def check_additions(before, ground, roads, buildings, tails=()):
+def check_additions(before, ground, roads, buildings, tails=(), *, support=None):
     from tools.map_expansion_build import union_faces
 
-    area = protected(before)
+    area = protected(before, support)
     if (union_faces(ground).intersection(area).area > 1e-6 or
             union_faces(roads).intersection(area).area > 1e-6 or
             any(Polygon([(p[0], p[2]) for p in row["footprint"]]).buffer(.25).intersects(area)
@@ -111,15 +116,17 @@ def check_preserved(parent, candidate, old, city, before, after, record):
     if record != expected:
         raise ValueError("Inherited constrained-support preservation inventory is missing or changed.")
     check_sources(expected, features(read_json(asset_path(candidate, source_paths(city)[0]))))
+    _, before_support = load_city_state(parent)
+    _, after_support = load_city_state(candidate)
     if (any(before.get(key) != after.get(key) for key in FIELDS) or
             after.get("terrain", {}).get("capability") != CONSTRAINED_CAPABILITY or
-            not source_overlap(before["terrain"]["support_grid"], after["terrain"]["support_grid"])):
+            not source_overlap(before_support, after_support)):
         raise ValueError("Inherited water/bridge collision, support or metadata changed.")
     check_additions(before,
                     after["ground_collision_faces"][len(before["ground_collision_faces"]):],
                     after["road_collision_faces"][len(before["road_collision_faces"]):],
                     after["buildings"][len(before["buildings"]):],
-                    after["roads"][len(before["roads"]):])
+                    after["roads"][len(before["roads"]):], support=before_support)
 
 
 def check_bridge_drive(report, data):

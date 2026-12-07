@@ -206,29 +206,31 @@ def plan(parent_path, requested_bounds, input_path=None, manifest_path=None):
             relative = data["terrain"].get(key)
             if relative and relative not in city["files"]:
                 block("unhashed_terrain_dependency", "Parent terrain dependency must be hashed: " + relative)
-        previous_elevation, previous_support = load_city_state(parent_path)
-        SupportGrid(previous_elevation)
-        SupportGrid(previous_support)
-        terrain = dict(state_record(previous_elevation, previous_support),
-                       provider=previous_elevation["provider"],
-                       processing=previous_elevation["processing"],
-                       support_spacing_m=previous_support["spacing_m"],
-                       source_tiles={tile["path"]: tile["sha256"]
-                                     for tile in previous_elevation["provenance"].get("source_tiles", [])})
-        if previous_elevation["origin_lon_lat"] != origin or previous_support["origin_lon_lat"] != origin:
-            block("terrain_origin_mismatch", "Parent terrain, support and map must share one horizontal origin.")
-        vertical = previous_elevation["vertical_origin_m"]
-        if (previous_support["vertical_origin_m"] != vertical or
-                data.get("georeference", {}).get("vertical_origin_m", vertical) != vertical):
-            block("terrain_vertical_reference_mismatch", "Parent source, support and map vertical references must agree.")
-        elevation_path = asset_path(parent_path, data["terrain"]["source"])
-        for tile in previous_elevation["provenance"].get("source_tiles", []):
-            relative = (Path(data["terrain"]["source"]).parent / tile["path"]).as_posix()
-            if relative not in city["files"] or digest(asset_path(elevation_path, tile["path"])) != tile["sha256"]:
-                block("parent_source_tile_integrity", "Inherited provider tile must be hashed and unchanged: " + relative)
-        for key in ("zoom", "smoothing_sigma_m", "buffer_m"):
-            if key not in previous_elevation["processing"]:
-                block("incomplete_terrain_processing", "Inherited acquisition settings missing: " + key)
+        try:
+            previous_elevation, previous_support = load_city_state(parent_path)
+        except (ValueError, KeyError, TypeError) as error:
+            block("invalid_parent_terrain_state", "Parent terrain state requires review: "+str(error))
+        else:
+            terrain = dict(state_record(previous_elevation, previous_support),
+                           provider=previous_elevation["provider"],
+                           processing=previous_elevation["processing"],
+                           support_spacing_m=previous_support["spacing_m"],
+                           source_tiles={tile["path"]: tile["sha256"]
+                                         for tile in previous_elevation["provenance"].get("source_tiles", [])})
+            if previous_elevation["origin_lon_lat"] != origin or previous_support["origin_lon_lat"] != origin:
+                block("terrain_origin_mismatch", "Parent terrain, support and map must share one horizontal origin.")
+            vertical = previous_elevation["vertical_origin_m"]
+            if (previous_support["vertical_origin_m"] != vertical or
+                    data.get("georeference", {}).get("vertical_origin_m", vertical) != vertical):
+                block("terrain_vertical_reference_mismatch", "Parent source, support and map vertical references must agree.")
+            elevation_path = asset_path(parent_path, data["terrain"]["source"])
+            for tile in previous_elevation["provenance"].get("source_tiles", []):
+                relative = (Path(data["terrain"]["source"]).parent / tile["path"]).as_posix()
+                if relative not in city["files"] or digest(asset_path(elevation_path, tile["path"])) != tile["sha256"]:
+                    block("parent_source_tile_integrity", "Inherited provider tile must be hashed and unchanged: " + relative)
+            for key in ("zoom", "smoothing_sigma_m", "buffer_m"):
+                if key not in previous_elevation["processing"]:
+                    block("incomplete_terrain_processing", "Inherited acquisition settings missing: " + key)
         reviews.extend(data["terrain"].get("review_required", []))
 
     candidate = None

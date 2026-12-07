@@ -13,6 +13,8 @@ from tools.reconstruct import ROOT, read_json, write_json
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suffix", required=True)
+    parser.add_argument("--archived-support", action="store_true",
+                        help="Use the same support samples in a hashed package sidecar.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase suffix.")
@@ -34,6 +36,9 @@ def main():
                 city["inspection_views"].append(dict(name="Inherited "+road["id"], target=target,
                     position=[target[0]+16, target[1]+12, target[2]+20], fov=60))
         write_json(case.parent, city)
+        if args.archived_support:
+            from tests.test_archived_terrain_support import externalize
+            case.parent = externalize(case.parent, case.folder/"archived_parent")
         cache = capture(case, case.parent)
         shutil.copytree(case.parent.parent, parent)
         shutil.copytree(cache.parent, sources)
