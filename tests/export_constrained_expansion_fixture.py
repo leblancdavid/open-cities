@@ -17,6 +17,8 @@ def main():
                         help="Use the same support samples in a hashed package sidecar.")
     parser.add_argument("--native-precision", action="store_true",
                         help="Exercise bounded authored/native envelope rounding without altering old scene/collision.")
+    parser.add_argument("--source-baseline", choices=("at-grade", "constrained"),
+                        help="Use a genuine standalone imported parent, without coordinator provenance.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase suffix.")
@@ -27,7 +29,11 @@ def main():
         raise ValueError("Use fresh outputs; existing packages are preserved.")
     owner = unittest.TestCase()
     try:
-        case = fixture(owner, double=True)
+        if args.source_baseline:
+            from tests.test_source_baseline import fixture as import_fixture
+            case = import_fixture(owner, constrained=args.source_baseline == "constrained")
+        else:
+            case = fixture(owner, double=True)
         city = validate(case.parent)
         data = read_json(asset_path(case.parent, city["map"]))
         city["inspection_views"] = []

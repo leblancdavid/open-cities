@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "source_backed_static_baseline_v1": {
+      "owner": "tools/map_source_baseline.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_source_features": 100000,
+      "maximum_horizontal_error_m": 0.0001,
+      "limits": [
+        "Explicit preserve-reviewed mode for archived source-backed static DEM imports; this never fabricates generator.json or generator history.",
+        "Whole source scan, mapped horizontal building/road bindings, licensed same-frame archives and the shared flat embedded static-export contract are required.",
+        "Original inferred vertical/profile/material choices and all old assets/collision stay frozen; unmodeled source IDs are reported, not filled.",
+        "Incomplete coordinator provenance, unknown map contracts and unsupported finish/controller metadata still block.",
+        "Native inherited-render, collision/driving/seam gates and current receipts are required before separate visual review/selection."
+      ]
+    },
     "native_float32_terrain_coverage_v1": {
       "owner": "tools/map_terrain_coverage.py",
       "status": "available_with_review_limits",

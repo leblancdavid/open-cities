@@ -62,10 +62,16 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
               "Unsupported parent finish/runtime contracts require migration: " + ", ".join(unsupported),
               "Implement and test preservation adapters for these contracts; do not remove their metadata or assets.",
               contracts=unsupported)
-    if ("generator.json" not in city["files"] or
-            read_json(asset_path(parent, "generator.json")).get("kind") != "MAP_GENERATOR_BUILD"):
-        block("generator_ownership_required", "Assembly currently requires a generator-owned blockout parent.",
-              "Provide a tested inherited-map migration adapter; do not invent generator provenance.")
+    from tools import map_source_baseline as baseline
+    if not baseline.generator_owned(parent, city):
+        try:
+            if not preserve_reviewed:
+                raise ValueError("Explicit preserve-reviewed mode is required for a source-backed static import.")
+            baseline.inventory(parent, city, data)
+        except (ValueError, KeyError, TypeError) as error:
+            block("generator_ownership_required",
+                  "Assembly requires a generator-owned parent or verified source-backed static baseline: "+str(error),
+                  "Review the source-baseline adapter and exact archives; do not invent generator provenance.")
     if data.get("terrain", {}).get("status") != "applied":
         block("dem_parent_required", "A DEM parent is required; flat-ground migration is not expansion.",
               "Migrate terrain in a separate reviewed candidate before expansion.")
@@ -176,15 +182,20 @@ def road_tails(previous, generated, field, tolerance):
     return sorted(result, key=lambda row: row["id"])
 
 
+def check_exporter_scene(scene):
+    """Shared bounded static-export layout gate, independent of generation history."""
+    allowed = {"asset", "scene", "scenes", "nodes", "meshes", "materials", "accessors", "bufferViews", "buffers"}
+    if (set(scene) - allowed or scene.get("scene") != 0 or len(scene["scenes"]) != 1 or
+            scene["scenes"][0]["nodes"] != list(range(len(scene["nodes"]))) or
+            any(set(node) - {"name", "mesh", "extras"} for node in scene["nodes"]) or
+            any(not buffer.get("uri", "").startswith("data:") for buffer in scene["buffers"])):
+        raise ValueError("Base-scene format requires a migration adapter; only flat embedded exporter scenes are supported.")
+
+
 def merge_scene(parent, added, prefix):
     """Append exporter-owned glTF arrays without changing any inherited index/value."""
-    allowed = {"asset", "scene", "scenes", "nodes", "meshes", "materials", "accessors", "bufferViews", "buffers"}
     for scene in (parent, added):
-        if (set(scene) - allowed or scene.get("scene") != 0 or len(scene["scenes"]) != 1 or
-                scene["scenes"][0]["nodes"] != list(range(len(scene["nodes"]))) or
-                any(set(node) - {"name", "mesh", "extras"} for node in scene["nodes"]) or
-                any(not buffer.get("uri", "").startswith("data:") for buffer in scene["buffers"])):
-            raise ValueError("Base-scene format requires a migration adapter; only flat embedded exporter scenes are supported.")
+        check_exporter_scene(scene)
     result, addition = copy.deepcopy(parent), copy.deepcopy(added)
     offsets = {key: len(result[key]) for key in ("buffers", "bufferViews", "accessors", "materials", "meshes", "nodes")}
     for view in addition["bufferViews"]:
@@ -215,11 +226,15 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     city = validate(parent)
     data = read_json(asset_path(parent, city["map"]))
     reviewed = eligible(parent, city, data, preserve_reviewed)
+    from tools import map_source_baseline as baseline
+    baseline_record = baseline.inventory(parent, city, data) if not baseline.generator_owned(parent, city) else None
     metadata = validate_cache(cache)
     root = cache.parent
     if metadata["parent_manifest_sha256"] != digest(parent):
         raise ValueError("Expansion cache belongs to a different parent revision.")
     report = preflight.plan(parent, metadata["bbox"], root / "layout.geojson", root / "manifest.json")
+    if baseline_record:
+        report["source_baseline"] = baseline_record
     if not replan:
         preflight.check(read_json(root / "preflight.json"), parent, root / "layout.geojson", root / "manifest.json")
     accepted = {"reviewed_layer_migration_required"} if reviewed else set()
@@ -474,6 +489,8 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             record["open_structure_preservation"] = report["open_structure_preservation"]
         if report.get("constrained_preservation"):
             record["constrained_preservation"] = report["constrained_preservation"]
+        if report.get("source_baseline"):
+            record["source_baseline"] = report["source_baseline"]
         if report.get("added_open_structures"):
             record["added_open_structures"] = report["added_open_structures"]
             record["counts"]["added_base_triangles"] = counts["added_triangles"]

@@ -99,6 +99,10 @@ wholly inherited water/bridge support islands during distant land expansion;
 new constraints and boundary-spanning water still require separate review.
 Water-aware imports can preserve inherited inferred water/bridge profiles while
 conforming surrounding land. Finished-map migration uses `tools.city_elevation`.
+Eligible standalone imports can also use the
+[source-backed static expansion baseline](SOURCE_BACKED_BASELINES.md) instead
+of fabricated coordinator provenance. This does not migrate arbitrary legacy
+finish/controller metadata or later source archives.
 For expansion, acquire with `--terrain-state <previous city.json>` and continue
 with terrain-aware pipeline `--state` choices. Planning rejects missing terrain,
 changed references or omitted inherited support instead of flattening the map.

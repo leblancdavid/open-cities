@@ -1,8 +1,60 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with bounded native-precision terrain coverage. This is the engineering handoff,
+Updated **2026-12-07**, with reviewed source-backed static import baselines. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current source-backed baseline slice (after `710b3b5`)
+
+The generic expansion assembler/coordinator now accepts a separate
+`source_backed_static_baseline_v1` contract in explicit reviewed mode for
+eligible standalone DEM imports. It never fabricates `generator.json`,
+historical source locks or current-recipe ownership of old inferred choices.
+Complete licensed source discovery, mapped horizontal building/road/control
+bindings and the shared static embedded-export layout are required. Unknown
+map contracts and incomplete coordinator provenance still block.
+
+The hashed `source_baseline` inventory records map/scene/file/source evidence,
+bound and unmodeled IDs and exact static baseline counts. Native preservation
+recreates it and rejects missing/forged proofs. Actual inherited render/collision
+comparison and current receipts are mandatory even without visual layers.
+Unmodeled sources are not generated and independent finish/terrain gates are
+unchanged. See [SOURCE_BACKED_BASELINES.md](SOURCE_BACKED_BASELINES.md).
+
+Six focused tests cover genuine standalone importer/packager parents on both
+at-grade and constrained terrain, two inherited bridges/water bodies, repeated
+expansion with reordered sources, coordinator export/resume, missing/changed
+source geometry and unknown map-contract refusal, forged inventory rejection
+and required inherited-render receipt evidence without layers.
+The frozen-code full regression passed **904 tests, zero skips**, in 679.4 s:
+`work/source_baseline_release_20261207_v1/summary.json`.
+
+Native at-grade and constrained fixtures passed respectively at
+`work/source_baseline_at_grade_native_20261207_v1/verification.json` and
+`work/source_baseline_constrained_native_20261207_v1/verification.json`.
+They retained nine/twelve original meshes, one original building collider and
+lighting; ordinary/east-west seam drives passed. The constrained fixture also
+passed bidirectional driving on both inherited bridges. The at-grade overview
+and constrained bridge close-up were inspected: geometry remains a coarse
+inferred blockout with the known inherited/new-ground material boundary.
+This is not whole-map reconstruction, structural or finished-map visual approval.
+Both native receipts passed freshness checks. Receipt-required portable
+installation also passed at `cities/source_baseline_portable_preview_20261207_v1`;
+this remains an unselected synthetic preview with no fabricated generator record.
+
+Application to the selected map is recorded at
+`work/selected_source_baseline_plan_20261207_v1.json` and
+`work/selected_source_baseline_audit_20261207_v1.json`.
+The source-baseline audit refuses to bind its traffic controls to the initial
+base archive. Read-only investigation at
+`work/selected_source_baseline_control_review_20261207_v1.json` found all 58
+controls within the existing tolerance in later traffic/scenery archives,
+not in the initial base archive. They are not necessarily misplaced and were
+not moved. Multi-archive source ownership needs its own preservation contract.
+Unsupported legacy finish/controllers and enclosed-roof blockouts remain
+independent blockers. No real-map candidate was built/promoted;
+`cities/reno_street_height_v3/city.json` is still selected and unchanged.
+No reload is needed.
 
 ## Current coverage-precision slice (after `5d3f08b`)
 

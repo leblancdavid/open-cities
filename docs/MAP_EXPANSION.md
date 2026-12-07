@@ -25,6 +25,12 @@ explicit reviewed mode. It requires exact evidence/profile/collision/support
 preservation and complete native bridge driving; it does not extend waterways
 or bridges across the old boundary or migrate legacy finished-map contracts.
 
+An explicit [source-backed static baseline](SOURCE_BACKED_BASELINES.md) can
+preserve eligible standalone DEM imports without fabricating coordinator
+ownership. It uses complete source/geometry bindings and native inherited
+render proof; unknown finish/controller metadata and multi-archive ownership
+remain separate blockers.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:
