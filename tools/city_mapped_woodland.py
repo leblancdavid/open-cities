@@ -42,6 +42,17 @@ def review_views(report):
     return views
 
 
+def tree_envelope(x, z, form, scale):
+    radii, _ = TREE_FORMS[form]
+    dx, dz = radii[0]*scale+.08, radii[2]*scale+.08
+    return box(x-dx, z-dz, x+dx, z+dz)
+
+
+def tree_base(x, z, scale):
+    half = .11*scale
+    return box(x-half, z-half, x+half, z+half)
+
+
 def place(source_id, area, surface, occupied, cfg, budget):
     """Find bounded, stable per-source placements with an exact trunk-base check."""
     records = []
@@ -51,15 +62,12 @@ def place(source_id, area, surface, occupied, cfg, budget):
         random = rng(anchor)
         form = int(random.integers(len(TREE_FORMS)))
         scale = float(random.uniform(.95, 1.26))
-        radii, _ = TREE_FORMS[form]
         for (x, z), group in cluster_candidates(source_id, anchor, area, cfg):
-            dx, dz = radii[0]*scale+.08, radii[2]*scale+.08
-            envelope = box(x-dx, z-dz, x+dx, z+dz)
+            envelope = tree_envelope(x, z, form, scale)
             if not area.covers(envelope) or occupied.intersects(envelope.buffer(cfg["crown_gap_m"])):
                 continue
-            half = .11*scale
             try:
-                support = surface.qualify(box(x-half, z-half, x+half, z+half), limits)
+                support = surface.qualify(tree_base(x, z, scale), limits)
             except ValueError:
                 continue
             record = dict(anchor_id=anchor, source_feature_id=source_id, form=form, scale=scale, cluster=group,

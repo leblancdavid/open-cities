@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from tools import city_lane_markings as lanes, city_mapped_crossings as crossings
 from tools import city_mapped_paving as ground, city_scenery_batch as scenery
+from tools import city_mapped_woodland as woodland
 from tools import map_acquisition as acquisition, map_expansion as preflight, map_native_validation as native
 from tools import map_expansion_build as assembler, map_generator as generator
 from tools.city_package import asset_path, digest, validate
@@ -45,7 +46,7 @@ def fixture(test, extend_roads=True, decorate_parent=None, bounds=None, curve=No
     return case, cache
 
 
-def ground_finish_fixture(owner):
+def ground_finish_fixture(owner, *, with_woodland=False):
     raw = copy.deepcopy(fixtures.RAW)
     parking = dict(amenity="parking", parking="surface", surface="asphalt")
 
@@ -60,6 +61,9 @@ def ground_finish_fixture(owner):
         area(202, -.00025, -.00042, dict(landuse="grass")),
         area(203, .00003, -.00042, dict(highway="pedestrian", area="yes", surface="concrete")),
     ])
+    if with_woodland:
+        raw["elements"].extend([area(301, -.00049, .00024, dict(natural="wood")),
+                                area(302, -.00024, .00024, dict(natural="wood"))])
     case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
     owner.addCleanup(case.doCleanups)
     with patch.object(fixtures, "RAW", raw):
@@ -75,6 +79,14 @@ def ground_finish_fixture(owner):
     write_json(paving, report)
     city["files"][city["mapped_paving"]] = digest(paving)
     write_json(case.parent, city)
+    if with_woodland:
+        output = case.folder/"woodland_parent"
+        report = woodland.build(case.parent, output)
+        case.parent = output/"city.json"
+        city = validate(case.parent)
+        city["inspection_views"] = [dict(view, name=f"Mapped grove {index + 1}")
+                                    for index, view in enumerate(woodland.review_views(report))]
+        write_json(case.parent, city)
     bounds = [-.0011, -.0007, .0018, .0015]
     case.raw["elements"][0]["geometry"][0]["lon"] = bounds[0]
     case.raw["elements"][0]["geometry"][-1]["lon"] = bounds[2]
@@ -83,6 +95,8 @@ def ground_finish_fixture(owner):
         point["lon"] += .0006
     case.raw["elements"].extend([area(204, .00094, -.00043, parking),
                                  area(205, .00119, -.00043, dict(parking, surface="gravel"))])
+    if with_woodland:
+        case.raw["elements"].append(area(303, .00094, .00024, dict(natural="wood")))
     case.raw["elements"].reverse()
     with patch.object(acquisition, "download_bbox", side_effect=case.download), \
             patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):
@@ -127,6 +141,34 @@ class MappedGroundExpansionTests(unittest.TestCase):
         city["files"][city["generation_sources"]["layout"]] = digest(layout)
         write_json(candidate, city)
         with self.assertRaisesRegex(ValueError, "ground placement lost its source"):
+            native.preservation(case.parent, candidate)
+
+    def test_woodland_and_inspection_views_survive_expansion(self):
+        case, cache = ground_finish_fixture(self, with_woodland=True)
+        original = validate(case.parent)
+        output = case.folder/"expanded_woodland"
+        record = assembler.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        contracts = record["reviewed_preservation"]["finish_contracts"]
+        bindings = contracts["mapped_woodland"]["bindings"]
+        self.assertEqual({key.split("/woodland-tree/")[0] for key in bindings}, {"osm/way/301", "osm/way/302"})
+        self.assertEqual(contracts["inspection_views"]["count"], 2)
+        self.assertEqual(city["mapped_woodland"], original["mapped_woodland"])
+        self.assertEqual(city["inspection_views"], original["inspection_views"])
+        self.assertEqual(city["visual_layers"], original["visual_layers"])
+        native.preservation(case.parent, candidate)
+
+        later = case.folder/"new_woodland"
+        finished = woodland.build(candidate, later)
+        self.assertEqual(finished["retained_trees"], len(bindings))
+        new_trees = finished["trees"][len(bindings):]
+        self.assertEqual({row["source_feature_id"] for row in new_trees}, {"osm/way/303"})
+        self.assertEqual(validate(later/"city.json")["inspection_views"], original["inspection_views"])
+
+        city["inspection_views"][0]["target"][0] += .5
+        write_json(candidate, city)
+        with self.assertRaisesRegex(ValueError, "Inherited finish contract reference changed"):
             native.preservation(case.parent, candidate)
 
 

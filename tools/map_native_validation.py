@@ -78,7 +78,8 @@ def preservation(parent, candidate):
     for key in ("visual_overrides", "visual_layers"):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
-    if (any(old.get(key) != city.get(key) for key in GROUND_FIELDS | ROAD_PAINT_FIELDS | {"presentation"}) or
+    static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | {"presentation", "mapped_woodland", "inspection_views"}
+    if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")
     if any(old.get(key) for key in FIELDS | {"visual_overrides", "visual_layers"}):
@@ -343,6 +344,8 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if city.get("mapped_woodland"):
             from tools.city_mapped_woodland import review_views as woodland_views
             views.extend(woodland_views(read_json(asset_path(candidate, city["mapped_woodland"]))))
+        views.extend(dict(name=f"inspection_{index:02}", position=view["position"], target=view["target"],
+                          fov=view["fov"]) for index, view in enumerate(city.get("inspection_views", [])))
         if city.get("street_life"):
             from tools.city_street_life import review_views as storefront_views
             views.extend(storefront_views(read_json(asset_path(candidate, city["street_life"]))))

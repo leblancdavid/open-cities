@@ -273,6 +273,7 @@
         "Retains pipeline seeds, existing rows, registries/profiles and material signatures without regeneration.",
         "Retains mapped parking, grass and plaza reports and layers only with unchanged source evidence; new ground remains unassessed.",
         "Retains mapped crossings and regional lane dividers with their producer layers and unchanged source path or inherited road evidence.",
+        "Retains mapped woodland and named inspection cameras; tree bases must reproduce their exported support and camera coordinates stay fixed.",
         "New feature rows remain unassessed/review-required; metadata adopts the inherited expanded terrain frame.",
         "Static world-coordinate opaque presentation and lighting only; no landscape, glazing or controllers.",
         "Old report/state/profile bytes remain archived; new active continuation never approves new-area finishing."

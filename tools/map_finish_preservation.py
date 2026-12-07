@@ -1,7 +1,9 @@
 """Preserve bounded pipeline decision state and static presentation, without finishing new geography."""
 import copy
+import math
+import re
 
-from tools.city_package import asset_path, digest, validate_presentation
+from tools.city_package import asset_path, digest, validate_inspection_views, validate_presentation, vector
 from tools.city_mapped_paving import GROUND_FINISHES, MAX_TRIANGLES, ground_candidate, material
 from tools.map_generator import atomic_json, signature
 from tools.map_road_paint_preservation import FIELDS as ROAD_PAINT_FIELDS, inventory as road_paint_inventory
@@ -10,7 +12,8 @@ from tools.terrain_elevation import load_city_state, state_record
 
 CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
-FIELDS = {"pipeline", "presentation", "terrain_sidewalks", "iteration"} | GROUND_FIELDS | ROAD_PAINT_FIELDS
+FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views"}
+          | GROUND_FIELDS | ROAD_PAINT_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
 
@@ -39,7 +42,7 @@ def ground_inventory(parent, city, data, limits):
     from shapely.geometry import shape
     from shapely.ops import transform
     from tools.city_scenery import projection
-    from tools.map_expansion import METADATA_TAGS, features, source_paths
+    from tools.map_expansion import features, source_evidence, source_paths
 
     layout, _ = source_paths(city)
     source = features(read_json(asset_path(parent, layout)))
@@ -72,8 +75,7 @@ def ground_inventory(parent, city, data, limits):
             mapped = transform(project, shape(feature["geometry"]))
             if (not area.is_valid or area.area < 20 or not mapped.buffer(1e-7).covers(area)):
                 raise ValueError("Inherited mapped ground footprint no longer fits its source area: "+field)
-            evidence[identity] = signature(dict(geometry=feature["geometry"],
-                properties={key: value for key, value in tags.items() if key not in METADATA_TAGS}))
+            evidence[identity] = source_evidence(feature)
             scenes.add(scene)
             triangles += row["triangles"]
         if triangles > MAX_TRIANGLES or ("triangles" in report and report["triangles"] != triangles):
@@ -81,6 +83,59 @@ def ground_inventory(parent, city, data, limits):
         result[field] = dict(report=path, report_sha256=city["files"][path], source_evidence=evidence,
                              triangles=triangles)
     return result
+
+
+def woodland_inventory(parent, city, data, limits):
+    from shapely.geometry import Polygon, shape
+    from shapely.ops import transform
+    from tools.city_mapped_woodland import MAX_TREES, tree_base, tree_envelope
+    from tools.city_occupancy import TREE_FORMS
+    from tools.city_scenery import projection
+    from tools.city_urban_surfaces import ground_faces
+    from tools.map_expansion import features, source_evidence, source_paths
+    from tools.placement_surfaces import TriangleSurface, support_policy
+
+    path = city["mapped_woodland"]
+    report = document(parent, city, path, limits)
+    trees = report.get("trees")
+    if (report.get("schema_version") != 1 or report.get("kind") != "MAPPED_WOODLAND_TREES" or
+            report.get("collision_changed") is not False or report.get("access_verified") is not False or
+            report.get("source_layout_sha256") not in city["files"].values() or
+            not isinstance(trees, list) or not 1 <= len(trees) <= MAX_TREES):
+        raise ValueError("Unsupported inherited woodland placement report.")
+    layout, _ = source_paths(city)
+    source = features(read_json(asset_path(parent, layout)))
+    project = projection(data["georeference"]["origin_lon_lat"])
+    surface = TriangleSurface(ground_faces(parent, city))
+    support_limits = support_policy()
+    layers = {row["scene"]: row for row in city.get("visual_layers", [])}
+    bindings, scenes = {}, set()
+    for tree in trees:
+        identity, anchor = tree["source_feature_id"], tree["anchor_id"]
+        scene, position, scale, form = (tree.get(key) for key in ("scene", "position", "scale", "form"))
+        feature = source.get(identity)
+        if (anchor in bindings or not re.fullmatch(re.escape(identity)+r"/woodland-tree/[0-5]", anchor) or
+                scene in scenes or scene not in layers or not re.fullmatch(r"mapped_woodland/[0-9a-f]{16}/tree_\d+\.gltf", scene) or
+                not vector(position) or layers[scene].get("translation") != position or
+                type(scale) not in (int, float) or not .95 <= scale <= 1.26 or
+                type(form) is not int or not 0 <= form < len(TREE_FORMS) or
+                tree.get("kit") != "park_planting" or tree.get("kit_version") != 4 or
+                tree.get("basis") != "mapped_woodland_inferred_tree" or
+                feature is None or feature["properties"].get("natural") != "wood"):
+            raise ValueError("Inherited woodland tree lost its source or original layer binding.")
+        x, y, z = position
+        envelope = tree_envelope(x, z, form, scale)
+        area = transform(project, shape(feature["geometry"]))
+        if (area.geom_type not in ("Polygon", "MultiPolygon") or not area.is_valid or
+                not area.buffer(1e-7).covers(envelope) or not Polygon(tree["footprint"]).equals(envelope)):
+            raise ValueError("An inherited woodland crown no longer fits its mapped woodland.")
+        support = surface.qualify(tree_base(x, z, scale), support_limits)
+        if (support["support_sha256"] != tree.get("support", {}).get("support_sha256") or
+                not math.isclose(support["elevation_m"]-.02, y, abs_tol=1e-8, rel_tol=0)):
+            raise ValueError("Inherited woodland trunk support changed.")
+        bindings[anchor] = dict(scene=scene, source=source_evidence(feature), support=support["support_sha256"])
+        scenes.add(scene)
+    return dict(report=path, report_sha256=city["files"][path], bindings=bindings)
 
 
 def inventory(parent, city, data):
@@ -93,6 +148,12 @@ def inventory(parent, city, data):
         result["mapped_ground"] = ground
     if any(city.get(field) for field in ROAD_PAINT_FIELDS):
         result["road_paint"] = road_paint_inventory(parent, city, data, limits)
+    if city.get("mapped_woodland"):
+        result["mapped_woodland"] = woodland_inventory(parent, city, data, limits)
+    if city.get("inspection_views"):
+        validate_inspection_views(city["inspection_views"])
+        result["inspection_views"] = dict(count=len(city["inspection_views"]),
+                                          sha256=signature(city["inspection_views"]))
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -243,6 +304,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
     if (any(city.get(field) for field in ROAD_PAINT_FIELDS) or "road_paint" in contracts) and (
             road_paint_inventory(candidate, city, after, policy()) != contracts.get("road_paint", {})):
         raise ValueError("Inherited road paint report or source evidence changed.")
+    if "mapped_woodland" in contracts and woodland_inventory(candidate, city, after, policy()) != contracts["mapped_woodland"]:
+        raise ValueError("Inherited woodland source or support evidence changed.")
     if "iteration" in contracts:
         from tools.map_iteration_preservation import check_preserved as check_iteration
         check_iteration(parent, candidate, old, city, before, after, contracts["iteration"])

@@ -271,6 +271,10 @@ not finish newly mapped ground; a later scenery batch can assess it.
 Mapped crossing paint and regional lane dividers can likewise be retained.
 Their producer layers stay linked to the original path or road record; a road
 extension has its own identity and does not inherit an inferred paint pattern.
+Mapped woodland trees retain their original assets, placements, mapped extents,
+and verifiable trunk support. Named inspection cameras retain their original
+coordinates and are included in matched native captures. Newly mapped woodland
+can be assessed in a later scenery pass.
 When a subsequent pipeline plan sees a protected asset, its prior inferred
 archetype/variant/template provenance and material pins remain distinct from
 current mapped observations; retaining that metadata is not regeneration approval.

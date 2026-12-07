@@ -9,7 +9,7 @@ from tools.city_lane_markings import MAX_TRIANGLES as LANE_TRIANGLES, elevated, 
 from tools.city_mapped_crossings import MAX_TRIANGLES as CROSSING_TRIANGLES, eligible_crossing, mapped_zebra, single_line
 from tools.city_package import asset_path
 from tools.city_scenery import projection
-from tools.map_expansion import METADATA_TAGS, features, source_paths
+from tools.map_expansion import features, source_evidence, source_paths
 from tools.map_generator import signature
 from tools.reconstruct import read_json
 
@@ -28,11 +28,6 @@ def triangle_count(parent, scene):
                 raise ValueError("Inherited road paint must have indexed triangle geometry.")
             total += count//3
     return total
-
-
-def evidence(feature):
-    return signature(dict(geometry=feature["geometry"],
-                          properties={k: v for k, v in feature["properties"].items() if k not in METADATA_TAGS}))
 
 
 def crossing_inventory(parent, city, data, report, layers, load_report):
@@ -82,8 +77,8 @@ def crossing_inventory(parent, city, data, report, layers, load_report):
                     road is None or elevated(road) or not mapped_zebra(feature["properties"],
                                                                      [node["properties"] for node in nodes])):
                 raise ValueError("Inherited clipped crossing lost its zebra evidence or road-deck binding.")
-            bindings[identity] = dict(scene=scene, report=path, source=evidence(feature),
-                                      nodes=[evidence(node) for node in nodes], road=signature(road))
+            bindings[identity] = dict(scene=scene, report=path, source=source_evidence(feature),
+                                      nodes=[source_evidence(node) for node in nodes], road=signature(road))
     if bindings.keys() != placements.keys() or triangles > CROSSING_TRIANGLES or (
             "triangles" in report and report["triangles"] != triangles):
         raise ValueError("Inherited crossing layers or triangle totals do not match the active report.")

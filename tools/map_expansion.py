@@ -65,6 +65,11 @@ def features(data):
     return result
 
 
+def source_evidence(feature):
+    return signature(dict(geometry=feature["geometry"],
+                          properties={k: v for k, v in feature["properties"].items() if k not in METADATA_TAGS}))
+
+
 def feature_diff(previous, candidate, inherited_bounds):
     region = box(*inherited_bounds)
     result = {key: [] for key in ("unchanged", "metadata_only", "boundary_extensions",
