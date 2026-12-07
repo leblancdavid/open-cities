@@ -18,6 +18,7 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/map_source_baseline.py",
+                  "tools/map_glazing_preservation.py", "tools/city_glazing.py",
                   "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",
                   "tools/map_constrained_preservation.py", "tools/terrain_conform.py",
                   "tools/map_terrain_coverage.py",
@@ -124,7 +125,7 @@ def preservation(parent, candidate):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
     static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
-                                                       "mapped_open_roofs"}
+                                                        "mapped_open_roofs", "glazing"}
     if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")

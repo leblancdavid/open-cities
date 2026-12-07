@@ -13,7 +13,7 @@ from tools.terrain_elevation import load_city_state, state_record
 CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
-           "mapped_open_roofs"}
+            "mapped_open_roofs", "glazing"}
           | GROUND_FIELDS | ROAD_PAINT_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
@@ -164,6 +164,8 @@ def inventory(parent, city, data):
     if not any(city.get(field) for field in FIELDS):
         return None
     limits = policy()
+    if city.get("glazing") and not city.get("presentation"):
+        raise ValueError("Inherited glazing requires its frozen presentation profile.")
     result = dict(capability=CAPABILITY)
     ground = ground_inventory(parent, city, data, limits)
     if ground:
@@ -189,6 +191,10 @@ def inventory(parent, city, data):
         profile = document(parent, city, relative, limits)
         validate_presentation(profile)
         allowed = {"schema_version", "description", "policy", "lighting", "materials", "paving_axis", "furniture"}
+        if city.get("glazing") or "architectural_glazing" in profile:
+            from tools.map_glazing_preservation import inventory as glazing_inventory
+            result["glazing"] = glazing_inventory(parent, city, data)
+            allowed.add("architectural_glazing")
         lighting_keys = {"sun_energy", "sun_color", "ambient_energy", "ambient_color", "shadow_distance_m"}
         material_keys = {"kind", "color", "variation", "joint_spacing_m", "joint_width_m", "coordinates"}
         if (set(profile)-allowed or set(profile.get("lighting", {}))-lighting_keys or
@@ -325,6 +331,10 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited presentation reference changed.")
     if old.get("mapped_open_roofs") != city.get("mapped_open_roofs"):
         raise ValueError("Inherited open-roof report reference changed.")
+    if "glazing" in contracts:
+        from tools.map_glazing_preservation import inventory as glazing_inventory
+        if old.get("glazing") != city.get("glazing") or glazing_inventory(candidate, city, after) != contracts["glazing"]:
+            raise ValueError("Inherited glazing report, slots or shader profile changed.")
     if ground_inventory(candidate, city, after, policy()) != contracts.get("mapped_ground", {}):
         raise ValueError("Inherited mapped ground report or source evidence changed.")
     if (any(city.get(field) for field in ROAD_PAINT_FIELDS) or "road_paint" in contracts) and (

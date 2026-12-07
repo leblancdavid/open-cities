@@ -71,6 +71,10 @@ def inventory(parent, city, data):
     transfer_profile(parent)  # Includes archived resources; native support is broader than handoff.
     entries = [("override", e) for e in city["visual_overrides"]]
     entries += [("layer", e) for e in city.get("visual_layers", [])]
+    glazing = None
+    if city.get("glazing") or any("glazing_materials" in entry for scope, entry in entries):
+        from tools.map_glazing_preservation import inventory as glazing_inventory
+        glazing = glazing_inventory(parent, city, data)
     if len(entries) > limits["maximum_instances"]:
         raise ValueError("Reviewed instance budget exceeded; inherited content cannot be dropped.")
     center, size = data["ground"]["center"], data["ground"]["size"]
@@ -80,7 +84,8 @@ def inventory(parent, city, data):
     buildings = {row["id"] for row in data["buildings"]}
     assets, records, vertices, identities = {}, [], 0, set()
     for scope, entry in entries:
-        unrecognized = set(entry) - (OVERRIDE_KEYS if scope == "override" else COMMON_KEYS)
+        override_keys = OVERRIDE_KEYS | ({"glazing_materials"} if glazing else set())
+        unrecognized = set(entry) - (override_keys if scope == "override" else COMMON_KEYS)
         path_marker = (scope == "layer" and entry.get("kind") == "terrain_sidewalk_support"
                        and entry.get("road_fixture_support") is False and city.get("terrain_sidewalks"))
         if unrecognized and not (unrecognized == {"road_fixture_support"} and path_marker):

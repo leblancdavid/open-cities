@@ -8,6 +8,17 @@ from tools.city_package import asset_path, digest, material_names, validate, val
 from tools.reconstruct import ROOT, read_json, write_json
 
 
+def named_surfaces(gltf, material_names):
+    """Shared selection of authored material slots; no geometry/material writes."""
+    materials = gltf.get("materials", [])
+    available = {materials[p["material"]].get("name")
+                 for mesh in gltf["meshes"] for p in mesh["primitives"] if "material" in p}
+    names = [name for name in material_names if name in available]
+    count = sum(materials[p["material"]].get("name") in names
+                for mesh in gltf["meshes"] for p in mesh["primitives"] if "material" in p)
+    return names, count
+
+
 def run(manifest_path, output, profile_path=ROOT / "config/architectural_glazing.json"):
     manifest_path, output = Path(manifest_path), Path(output)
     data = validate(manifest_path)
@@ -43,14 +54,9 @@ def run(manifest_path, output, profile_path=ROOT / "config/architectural_glazing
         if Path(entry["scene"]).suffix != ".gltf":
             raise ValueError("Glazing selection adapter requires embedded generated glTF.")
         gltf = read_json(asset_path(manifest_path, entry["scene"]))
-        materials = gltf.get("materials", [])
-        available = {materials[p["material"]].get("name")
-                     for mesh in gltf["meshes"] for p in mesh["primitives"] if "material" in p}
-        names = [name for name in profile["material_names"] if name in available]
+        names, count = named_surfaces(gltf, profile["material_names"])
         if not names:
             continue
-        count = sum(materials[p["material"]].get("name") in names
-                    for mesh in gltf["meshes"] for p in mesh["primitives"] if "material" in p)
         if count:
             entry["glazing_materials"] = names
             selected.append(dict(building_id=entry["building_id"], materials=names, surfaces=count))

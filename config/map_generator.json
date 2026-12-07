@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "analytic_glazing_preservation_v1": {
+      "owner": "tools/map_glazing_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_overrides": 256,
+      "maximum_surfaces": 4096,
+      "maximum_json_bytes": 16777216,
+      "limits": [
+        "Explicit reviewed expansion preserves an existing bounded opaque analytic glazing profile and exact authored material selections.",
+        "Shared named-surface selection, complete selected/excluded inventories, report/profile hashes and actual glTF slots must agree.",
+        "Embedded report choices win over current defaults; no new-area glazing, mesh regeneration, collision, scene reflection or interior/reconstruction approval.",
+        "The existing static presentation/geometry gates remain; landscape, unrelated controllers and unsupported finish metadata are not enabled.",
+        "Native inherited rendering checks exact shader code/uniform ownership, material signatures, transforms, geometry and collision; driving, captures and fresh receipts remain required."
+      ]
+    },
     "archived_traffic_preservation_v1": {
       "owner": "tools/map_traffic_preservation.py",
       "status": "available_with_review_limits",
