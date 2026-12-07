@@ -18,7 +18,7 @@ import numpy as np
 from tools.city_package import asset_path, digest, validate
 from tools.gltf_mesh import set_mesh
 from tools.reconstruct import ROOT, read_json, write_json
-from tools.terrain_conform import conform_map, lift, split_triangle, support_field
+from tools.terrain_conform import CONSTRAINED_CAPABILITY, conform_map, lift, split_triangle, support_field
 from tools.terrain_elevation import SupportGrid, acquire, settings, state_record
 
 
@@ -254,7 +254,7 @@ def _build(city_path, output, elevation_path=None, allow_download=False, state_p
             delta = field.height(view["target"][0], view["target"][2])
             view["position"][1] += delta
             view["target"][1] += delta
-    migrated["terrain"] = dict(status="applied", capability="inherited_constrained_dem_v1",
+    migrated["terrain"] = dict(status="applied", capability=CONSTRAINED_CAPABILITY,
                                source="terrain/source_elevation.json", support="terrain/support.json",
                                processing=constrained["processing"], provenance=elevation["provenance"],
                                review_required=["Water/bridge elevations remain inherited, not surveyed",

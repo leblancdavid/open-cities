@@ -8,8 +8,26 @@ import math
 
 import numpy as np
 from shapely.geometry import LineString, Polygon, box
+from shapely.ops import unary_union
 
 from tools.terrain_elevation import SupportGrid
+
+
+CONSTRAINED_CAPABILITY = "inherited_constrained_dem_v1"
+CONFORMANCE_METHOD = "protected_support_patches_v1"
+
+
+def water_support_areas(data, spacing):
+    """Horizontal areas pinned during inherited water and bridge conformance."""
+    water = data.get("water")
+    if not water:
+        return
+    area = unary_union([Polygon([p[::2] for p in tri]) for tri in water["triangles"]])
+    margin = data.get("bridge_assumptions", {}).get("approach_length_m", 0)+spacing*2
+    yield area.buffer(margin)
+    for road in data["roads"]:
+        if road.get("is_bridge"):
+            yield LineString([p[::2] for p in road["centerline"]]).buffer(margin+road["width_m"])
 
 
 def support_field(data, elevation, building_bounds=(), previous=None):
@@ -51,17 +69,9 @@ def support_field(data, elevation, building_bounds=(), previous=None):
         pin(Polygon([(p[0], p[2]) for p in building["footprint"]]).envelope.buffer(2))
     for bounds in building_bounds:
         pin(box(*bounds).buffer(1))
-    water = data.get("water")
-    if water:
-        # Keep the inherited water, banks, bridge decks and network approaches
-        # together. Their reviewed relative geometry is not DEM evidence.
-        from shapely.ops import unary_union
-        area = unary_union([Polygon([(p[0], p[2]) for p in tri]) for tri in water["triangles"]])
-        margin = data.get("bridge_assumptions", {}).get("approach_length_m", 0)+grid.spacing*2
-        pin(area.buffer(margin), True)
-        for road in data["roads"]:
-            if road.get("is_bridge"):
-                pin(LineString([(p[0], p[2]) for p in road["centerline"]]).buffer(margin+road["width_m"]), True)
+    # Keep inherited water, banks, bridge decks and approaches together.
+    for area in water_support_areas(data, grid.spacing):
+        pin(area, True)
     members, water_groups = {}, set()
     for indices, is_water in groups:
         key = root(min(indices))
@@ -99,7 +109,7 @@ def support_field(data, elevation, building_bounds=(), previous=None):
         values = np.where(locked, values, .5*values+.5*averaged)
     result = copy.deepcopy(elevation)
     result["heights_m"] = (values+elevation["vertical_origin_m"]).tolist()
-    result["processing"] = {**result.get("processing", {}), "conformance": "protected_support_patches_v1",
+    result["processing"] = {**result.get("processing", {}), "conformance": CONFORMANCE_METHOD,
                             "transition_iterations": 12, "locked_samples": int(locked.sum()),
                              "inherited_support": previous is not None}
     from tools.terrain_elevation import settings

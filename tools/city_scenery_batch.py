@@ -120,8 +120,9 @@ def build(source, output, lane_profile=None):
             ("Lane paint needs", "Existing road visuals", "Existing lane paint"), continuation=bool(lane_profile),
             unavailable=None if lane_profile else "Select a regional lane paint profile explicitly.")
         run("terrain_sidewalks", sidewalks, ("Mapped terrain sidewalks require inherited applied DEM support.",
-            "Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter.",
-            "No inspectable shared bare ground", "Sidewalk scenery-material coverage requires review."),
+             "Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter.",
+             "Constrained sidewalk", "Constrained terrain sidewalk",
+             "No inspectable shared bare ground", "Sidewalk scenery-material coverage requires review."),
             requires_tiles=True)
         if stages[-1]["status"] == "review_required":
             stages[-1]["evidence"] = review_evidence(current, city)

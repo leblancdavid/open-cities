@@ -286,9 +286,11 @@ The sidewalk pass can finish separately mapped `highway=footway`,
 alignment for full-width tiles on qualified DEM ground and leaves protected
 endpoints, roads, crossings and obstructions clear. Missing widths, curves and
 unsupported grade separation go to review. These visual paths do not create
-road associations or qualify sites for lamps, furniture or signs. Constrained
-water/bridge terrain and expansion of finished separate-path packages still
-require dedicated adapters.
+road associations or qualify sites for lamps, furniture or signs. On recognized
+river-and-bridge terrain, a separate path must stay outside the inherited water,
+bank, deck, rail and approach protection areas. The whole tile must also match
+exported ground collision. Road-side sidewalks on constrained terrain and
+expansion of finished separate-path packages still require dedicated adapters.
 
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate

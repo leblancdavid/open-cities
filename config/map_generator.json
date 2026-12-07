@@ -227,6 +227,7 @@
         "Opt-in visual-only overlays on exported applied DEM ground; no new collision, ramps, crossings or access approval.",
         "Explicit mapped sidewalk sides and numeric widths, supported surface/road family and source-direction binding required.",
         "Separately mapped straight sidewalk ways need explicit widths and exported ground. No inferred road association or fixture support.",
+        "On recognized constrained terrain, separate paths require matching rendered and collision ground outside protected river, bridge and approach areas.",
         "Whole-width straight tiles with full support, grade/overlap and inherited-object exclusions; blocked tiles remain gaps.",
         "Finite source/candidate/tile/triangle budgets, stable road/side/slot identities, original bytes and choices retained.",
         "No automatic continuation, separate-path expansion migration or general street-replacement migration."

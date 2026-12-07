@@ -20,11 +20,13 @@ from tools.city_urban_surfaces import ground_faces, reservations as shared_reser
 from tools.placement_surfaces import TriangleSurface
 from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.scenery_materials import audit
+from tools.terrain_conform import CONFORMANCE_METHOD, CONSTRAINED_CAPABILITY, water_support_areas
 
 CAPABILITY = "mapped_terrain_sidewalks_v1"
 KIND = "MAPPED_TERRAIN_SIDEWALKS"
 PATH_BASIS = "mapped_path_alignment_and_width_inferred_finish"
 NUMERIC_WIDTH = re.compile(r"\d+(?:\.\d+)?\s*(?:m)?")
+ROAD_SIDE_BLOCKER = "Road-side sidewalks on constrained terrain need a dedicated adapter."
 
 
 def signature(value):
@@ -177,12 +179,54 @@ def reservations(city_path, city, data):
     return unary_union(shapes)
 
 
-def generate(data, faces, forbidden, cfg, *, paths=()):
-    roads = data["roads"]
+def constrained_reservations(data, spacing):
+    water = data.get("water")
+    bridge_roads = any(road.get("is_bridge") for road in data["roads"])
+    decks = data.get("bridge_collision_faces", [])
+    rails = data.get("bridge_rails", [])
+    approach = data.get("bridge_assumptions", {}).get("approach_length_m")
+    if (water and not water.get("triangles") or bridge_roads and not decks or rails and not decks
+            or (water or decks) and (type(approach) not in (int, float) or not math.isfinite(approach) or approach < 0)):
+        raise ValueError("Constrained sidewalk safety needs an inspectable water and bridge approach inventory.")
+    # Expand the conformance envelope by a source cell to keep the banks and
+    # transitions near inferred bridge approaches out of the path adapter.
+    shapes = [area.buffer(spacing) for area in water_support_areas(data, spacing)]
+    shapes.extend(Polygon([p[::2] for p in tri]).buffer(spacing) for tri in decks)
+    shapes.extend(Polygon([p[::2] for p in rail["vertices"][:4]]).buffer(spacing) for rail in rails)
+    if not water:
+        shapes.extend(LineString([p[::2] for p in road["centerline"]]).buffer(approach+spacing+road["width_m"])
+                      for road in data["roads"] if road.get("is_bridge"))
+    return unary_union(shapes)
+
+
+def collision_qualification(area, rendered, collision, limits):
+    """Compare the two clipped piecewise planes, including their internal seams."""
+    try:
+        qualification = collision.qualify(area, limits)
+    except ValueError as error:
+        raise ValueError("Ground collision does not fully support this sidewalk tile: "+str(error)) from error
+    for visual_index in rendered.tree.query(area, predicate="intersects"):
+        visual = rendered.polygons[visual_index].intersection(area)
+        for physical_index in collision.tree.query(visual, predicate="intersects"):
+            common = visual.intersection(collision.polygons[physical_index])
+            xy = shapely.get_coordinates(common)
+            if not len(xy):
+                continue
+            sx, sz, base = rendered.planes[visual_index]-collision.planes[physical_index]
+            if np.any(np.abs(xy[:, 0]*sx+xy[:, 1]*sz+base) > .0003):
+                raise ValueError("Rendered ground and ground collision disagree within the sidewalk tile.")
+    return qualification
+
+
+def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
+    roads = data["roads"] if constrained is None else []
     if len(roads) > cfg["maximum_road_records"] or len({row["id"] for row in roads}) != len(roads):
         raise ValueError("Sidewalk road inventory exceeds its budget or has duplicate stable IDs.")
     support = TriangleSurface(faces)
     placed, skipped, geometry = [], [], []
+    collision, protected = constrained if constrained is not None else (None, None)
+    if constrained is not None:
+        skipped.append(dict(reason=ROAD_SIDE_BLOCKER))
     examined, used = 0, 0
     occupied = Polygon()
 
@@ -190,9 +234,16 @@ def generate(data, faces, forbidden, cfg, *, paths=()):
         nonlocal used, occupied
         if len(placed) >= cfg["maximum_tiles"]:
             raise ValueError("Cumulative sidewalk tile budget exhausted.")
+        if protected is not None and protected.intersects(area):
+            raise ValueError("Whole-width tile enters protected water, bridge, rail or approach terrain.")
         if forbidden.intersects(area) or occupied.intersection(area).area > 1e-8:
             raise ValueError("Whole-width tile conflicts with inherited roads, buildings, greenery, water, paving or props.")
         qualification = support.qualify(area, cfg["support"])
+        support_record = dict(kind="exported_ground_triangles", qualification=qualification,
+                              offset_m=cfg["surface_offset_m"])
+        if collision is not None:
+            support_record["ground_collision_qualification"] = collision_qualification(
+                area, support, collision, cfg["support"])
         parts = supported_paving_faces(support, area, cfg["surface_offset_m"], color=cfg.get("sidewalk_color"))
         if not parts or used+len(parts) > cfg["triangle_budget"]:
             raise ValueError("Sidewalk triangle budget exhausted; no partial tile published.")
@@ -203,8 +254,7 @@ def generate(data, faces, forbidden, cfg, *, paths=()):
         placed.append(dict(record, kit="street_paving", kit_version=1, profile_version=cfg["version"],
                            footprint=[list(point) for point in area.exterior.coords],
                            bounds_min=xyz.min(axis=0).tolist(), bounds_max=xyz.max(axis=0).tolist(),
-                           support=dict(kind="exported_ground_triangles", qualification=qualification,
-                                        offset_m=cfg["surface_offset_m"]), triangles=len(parts)))
+                           support=support_record, triangles=len(parts)))
         geometry.append(parts)
         used += len(parts)
         occupied = occupied.union(area)  # Shared tile edges are allowed, never area overlaps.
@@ -303,6 +353,10 @@ def terrain_blocker(data):
     terrain = data.get("terrain", {})
     if terrain.get("status") != "applied":
         return "Mapped terrain sidewalks require inherited applied DEM support."
+    if terrain.get("capability") == CONSTRAINED_CAPABILITY:
+        if terrain.get("processing", {}).get("conformance") != CONFORMANCE_METHOD:
+            return "Constrained sidewalk paths require the recognized inherited terrain conformance."
+        return None
     if data.get("water") or data.get("bridge_rails") or terrain.get("capability") != settings()["capability"]:
         return "Constrained water/bridge/ramp terrain requires a dedicated sidewalk adapter."
     return None
@@ -334,6 +388,8 @@ def review_evidence(city_path, city):
                   else "Requires an eligible straight path and continuous exported ground support.")
         paths.append(dict(source_feature_id=feature["id"], mapped_width=width, reason=reason))
     return dict(terrain_blocker=terrain_blocker(data), road_side_evidence_count=eligible_roads,
+                 road_side_terrain_blocker=(ROAD_SIDE_BLOCKER
+                     if data.get("terrain", {}).get("capability") == CONSTRAINED_CAPABILITY else None),
                 road_side_review_count=len(road_rows), road_side_review=road_rows[:100],
                 source_layout_sha256=layout_hash, separate_paths_count=len(paths) if layout_hash else None,
                 separate_paths_missing_width_count=sum(row["mapped_width"] is None or
@@ -357,8 +413,18 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
     elevation, terrain_support = load_city_state(city_path)
     cfg = policy(profile)
     paths, layout_hash = separate_paths(city_path, original)
+    constrained = None
+    if data["terrain"]["capability"] == CONSTRAINED_CAPABILITY:
+        if not any(NUMERIC_WIDTH.fullmatch(str(path["properties"].get("width", "")).strip()) for path in paths):
+            raise ValueError("Constrained terrain sidewalk paths need mapped numeric widths; "+ROAD_SIDE_BLOCKER)
+        physical = data.get("ground_collision_faces", [])
+        if not physical:
+            raise ValueError("Constrained sidewalk paths require inspectable inherited ground collision.")
+        spacing = max(terrain_support["spacing_m"], elevation["spacing_m"])
+        constrained = TriangleSurface(np.asarray(physical, dtype=np.float32)), constrained_reservations(data, spacing)
     placed, skipped, geometry = generate(data, ground_faces(city_path, original),
-                                          reservations(city_path, original, data), cfg, paths=paths)
+                                          reservations(city_path, original, data), cfg, paths=paths,
+                                          constrained=constrained)
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".terrain-sidewalks-", dir=output.parent))
     try:

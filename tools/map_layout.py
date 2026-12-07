@@ -165,7 +165,7 @@ def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
         from tools.terrain_elevation import apply
         if (terrain_state and terrain_state.get("processing", {}).get("conformance")) or any(f.get("properties", {}).get("natural") == "water"
                                 or f.get("properties", {}).get("waterway") == "riverbank" for f in data["features"]):
-            from tools.terrain_conform import conform_faces, conform_map, support_field
+            from tools.terrain_conform import CONSTRAINED_CAPABILITY, conform_faces, conform_map, support_field
             from tools.terrain_elevation import SupportGrid
             surfaces, report = _build_layout(data, manifest, cfg)
             if "ground_collision_faces" not in report:
@@ -187,7 +187,7 @@ def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
                          if len(points) == 4 else [points])
                 output.extend((name, tri, color, solid) for tri in conform_faces(faces, field))
             report = conform_map(report, field)
-            report["terrain"] = dict(status="applied", capability="inherited_constrained_dem_v1",
+            report["terrain"] = dict(status="applied", capability=CONSTRAINED_CAPABILITY,
                                      source="elevation/elevation.json", support_grid=constrained,
                                      processing=constrained["processing"], provenance=elevation["provenance"],
                                      review_required=["Water/bridge profiles and support pads remain inferred"])

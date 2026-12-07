@@ -214,7 +214,8 @@ Supported finishes include:
 
 Already authored textures and custom materials remain protected. Clear glass
 receives extremely restrained optical variation; lettering is intentionally clean
-to avoid damaging readability. River water retains its existing animated ripple
+to avoid damaging readability. Mapped blockout water keeps its authored flat
+material until a landscape finish is applied. Finished river water retains its existing animated ripple
 normal/color shader. These are explicit coverage categories, not missing textures
 silently counted as successes. Unknown roles become `review_required` entries.
 

@@ -1,4 +1,6 @@
 import copy
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,11 +11,15 @@ from shapely.ops import transform
 
 from tests import test_map_expansion_acquisition as acquisition_fixtures
 from tests import test_map_native_validation as native_fixtures
+from tests.test_city_elevation import river_fixture
 from tests.test_placement_surfaces import rectangle
+from tests.test_terrain_elevation import fixture as elevation_fixture
 from tools import city_terrain_sidewalks as sidewalks, city_pipeline
 from tools import city_iterate, map_native_validation as native
 from tools.city_lamp_props import sidewalk_faces, Paving, street_placements, policy as lamp_policy
-from tools.city_package import asset_path, digest, select, validate
+from tools.city_package import asset_path, build as package_city, digest, select, validate
+from tools.map_layout import run as layout_city
+from tools.placement_surfaces import TriangleSurface
 from tools.map_generator import tree_hashes
 from tools.reconstruct import ROOT, read_json, write_json
 
@@ -58,6 +64,34 @@ def separate_path_source(source, *, reverse=False):
     write_json(source, city)
 
 
+def constrained_path_source(folder):
+    layout, manifest, cfg = river_fixture()
+    water = next(row for row in layout["features"] if row["id"] == "fixture/water")
+    for point in water["geometry"]["coordinates"][0]:
+        point[0] *= 2.5
+    layout["features"].append(dict(type="Feature", id="demo/approach/bank", properties=dict(highway="residential", width="7"),
+        geometry=dict(type="LineString", coordinates=[[-.00135, -.00128], [-.00130, -.00128], [.00135, -.00128]])))
+    for identity, lo, hi, lat in (
+        ("dry_inner", -.00125, -.00072, -.00074),
+        ("dry_outer", -.00124, -.00071, -.00096),
+        ("near_water", -.00125, -.00072, -.00018),
+        ("near_approach", -.00043, .00020, -.00042),
+        ("across_water", -.00110, -.00110, 0),
+    ):
+        points = [[lo, lat], [hi, lat]] if lo != hi else [[lo, -.00035], [hi, .00035]]
+        layout["features"].append(dict(type="Feature", id="fixture/path/"+identity,
+            properties=dict(highway="footway", footway="sidewalk", width="2.5"),
+            geometry=dict(type="LineString", coordinates=points)))
+    folder.mkdir()
+    manifest["elevation"] = "elevation.json"
+    write_json(folder/"input.geojson", layout)
+    write_json(folder/"manifest.json", manifest)
+    write_json(folder/"elevation.json", elevation_fixture())
+    layout_city(folder/"input.geojson", folder/"manifest.json", folder/"layout", cfg)
+    package_city(folder/"layout", folder/"city", "constrained_sidewalk_fixture", "Constrained sidewalk fixture")
+    return folder/"city/city.json"
+
+
 def fixture():
     road = dict(id="synthetic/road/line/0", source_feature_id="synthetic/road", width_m=6,
         centerline=[[0, 3, 0], [112, 5.8, 0]], traffic=dict(geometry_reversed_from_source=False),
@@ -66,6 +100,16 @@ def fixture():
 
 
 class TerrainSidewalkGeometryTests(unittest.TestCase):
+    def test_ground_agreement_detects_an_interior_collision_seam(self):
+        a, b, c, d = [0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]
+        visible = TriangleSurface([[a, b, c], [a, c, d]])
+        center = [5, .02, 5]
+        physical = TriangleSurface([[a, b, center], [b, c, center], [c, d, center], [d, a, center]])
+        area = box(0, 0, 10, 10)
+        self.assertTrue(sidewalks.collision_qualification(area, visible, visible, sidewalks.policy()["support"]))
+        with self.assertRaisesRegex(ValueError, "ground collision disagree"):
+            sidewalks.collision_qualification(area, visible, physical, sidewalks.policy()["support"])
+
     def test_profile_palette_is_explicit_inferred_style_and_does_not_change_existing_street_defaults(self):
         from tools.city_design import STREET_PALETTE
         data, faces = fixture()
@@ -258,6 +302,27 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
         self.assertNotIn("graded_wayfinding", city)
         self.assertTrue(before["files"].items() <= city["files"].items())
         self.assertEqual(before["map"], city["map"])
+
+    def test_constrained_paths_publish_only_on_matched_dry_ground(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = constrained_path_source(root/"fixture")
+            before = validate(source)
+            output = root/"candidate"
+            city_pipeline.build(source, output, scenery_batch=True)
+            manifest = output/"city.json"
+            city = validate(manifest)
+            report = read_json(asset_path(manifest, city["terrain_sidewalks"]))
+            self.assertEqual({row["source_path_id"] for row in report["placements"]},
+                             {"fixture/path/dry_inner", "fixture/path/dry_outer"})
+            self.assertTrue(all("ground_collision_qualification" in row["support"] for row in report["placements"]))
+            for identity in ("near_water", "near_approach", "across_water"):
+                self.assertTrue(any(row.get("source_path_id") == "fixture/path/"+identity
+                                    and "protected water" in row["reason"] for row in report["skipped"]))
+            self.assertTrue(any(row["reason"] == sidewalks.ROAD_SIDE_BLOCKER for row in report["skipped"]))
+            self.assertFalse(sidewalks.support_entries(manifest, city, road_only=True))
+            self.assertTrue(before["files"].items() <= city["files"].items())
+            self.assertEqual(before["map"], city["map"])
 
     def test_additive_package_materials_coverage_and_existing_fixture_kit_support(self):
         source = read_json(self.case.parent)
