@@ -2,6 +2,7 @@ import copy
 import unittest
 from unittest.mock import patch
 
+from tools import city_lane_markings as lanes, city_mapped_crossings as crossings
 from tools import city_mapped_paving as ground, city_scenery_batch as scenery
 from tools import map_acquisition as acquisition, map_expansion as preflight, map_native_validation as native
 from tools import map_expansion_build as assembler, map_generator as generator
@@ -126,6 +127,80 @@ class MappedGroundExpansionTests(unittest.TestCase):
         city["files"][city["generation_sources"]["layout"]] = digest(layout)
         write_json(candidate, city)
         with self.assertRaisesRegex(ValueError, "ground placement lost its source"):
+            native.preservation(case.parent, candidate)
+
+
+def road_paint_fixture(owner):
+    raw = copy.deepcopy(fixtures.RAW)
+    raw["elements"][0]["tags"].update(oneway="yes", surface="asphalt", lanes="2", width="8")
+
+    def crossing(identity, lon, marking="zebra"):
+        return dict(type="way", id=identity, tags=dict(highway="footway", footway="crossing",
+                    **{"crossing:markings": marking}), geometry=[
+                        dict(lon=lon, lat=-.000032), dict(lon=lon, lat=.000032)])
+
+    raw["elements"].extend([crossing(201, -.00024), crossing(202, .00022), crossing(203, 0, "toucan")])
+    case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
+    owner.addCleanup(case.doCleanups)
+    with patch.object(fixtures, "RAW", raw):
+        case.setUp()
+    plan = case.folder/"crossing_plan.json"
+    write_json(plan, dict(schema_version=1, source_city_sha256=digest(case.parent),
+                          source_feature_ids=["osm/way/201"]))
+    first = case.folder/"paint_one"
+    crossings.build(case.parent, plan, first)
+    painted = case.folder/"paint_preserved"
+    crossings.build(first/"city.json", None, painted)
+    lane_output = case.folder/"lane_parent"
+    lanes.build(painted/"city.json", lane_output, "us_urban_oneway")
+    case.parent = lane_output/"city.json"
+    bounds = [-.0011, -.0007, .0018, .0015]
+    case.raw["elements"][0]["geometry"][0]["lon"] = bounds[0]
+    case.raw["elements"][0]["geometry"][-1]["lon"] = bounds[2]
+    building = next(row for row in case.raw["elements"] if row["id"] == 102)
+    for point in building["geometry"]:
+        point["lon"] += .0006
+    case.raw["elements"].append(crossing(204, .0012))
+    case.raw["elements"].reverse()
+    with patch.object(acquisition, "download_bbox", side_effect=case.download), \
+            patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):
+        generator.acquire_expansion(case.parent, bounds, case.job, allow_download=True)
+    return case, generator.export(case.job, case.folder/"cache")
+
+
+class RoadPaintExpansionTests(unittest.TestCase):
+    def test_road_paint_keeps_both_crossing_generations_and_original_lane_road(self):
+        case, cache = road_paint_fixture(self)
+        original = validate(case.parent)
+        output = case.folder/"expanded_paint"
+        record = assembler.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        paint = record["reviewed_preservation"]["finish_contracts"]["road_paint"]
+        sources = paint["mapped_crossings"]["bindings"]
+        self.assertEqual(set(sources), {"osm/way/201", "osm/way/202"})
+        self.assertNotEqual(sources["osm/way/201"]["scene"], sources["osm/way/202"]["scene"])
+        self.assertEqual(set(paint["lane_markings"]["bindings"]), {"osm/way/100/line/0"})
+        self.assertEqual(original["visual_layers"], city["visual_layers"])
+        self.assertLessEqual(original["files"].items(), city["files"].items())
+        native.preservation(case.parent, candidate)
+
+        finished = case.folder/"later_paint"
+        stages, applied = scenery.build(candidate, finished, lane_profile="us_urban_oneway")
+        self.assertIn("mapped_crossings", applied)
+        stage = next(row for row in stages if row["stage"] == "mapped_crossings")
+        self.assertEqual(stage["added_crossings"], 1)
+        grown = validate(finished/"city.json")
+        self.assertLessEqual(city["files"].items(), grown["files"].items())
+
+        layout = asset_path(candidate, city["generation_sources"]["layout"])
+        source = read_json(layout)
+        next(feature for feature in source["features"]
+             if feature["id"] == "osm/way/201")["properties"]["crossing:markings"] = "toucan"
+        write_json(layout, source)
+        city["files"][city["generation_sources"]["layout"]] = digest(layout)
+        write_json(candidate, city)
+        with self.assertRaisesRegex(ValueError, "crossing lost its mapped path"):
             native.preservation(case.parent, candidate)
 
 

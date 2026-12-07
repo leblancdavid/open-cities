@@ -19,6 +19,7 @@ from tools.scenery_materials import audit
 
 MAX_AUTOMATIC_CANDIDATES = 2048
 MAX_AUTOMATIC_ADDITIONS = 48
+MAX_TRIANGLES = 8000
 
 
 class CrossingReviewRequired(ValueError):
@@ -247,7 +248,7 @@ def build(city_path, plan_path, output):
         except ValueError as error:
             skipped.append(dict(source_feature_id=identity, reason=str(error)))
             continue
-        if previous_triangles+len(geometry)+len(faces) > 8000:
+        if previous_triangles+len(geometry)+len(faces) > MAX_TRIANGLES:
             skipped.append(dict(source_feature_id=identity, reason="Cumulative crossing triangle budget exhausted."))
             continue
         geometry.extend(faces)

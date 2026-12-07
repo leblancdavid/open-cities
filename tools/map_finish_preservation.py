@@ -4,12 +4,13 @@ import copy
 from tools.city_package import asset_path, digest, validate_presentation
 from tools.city_mapped_paving import GROUND_FINISHES, MAX_TRIANGLES, ground_candidate, material
 from tools.map_generator import atomic_json, signature
+from tools.map_road_paint_preservation import FIELDS as ROAD_PAINT_FIELDS, inventory as road_paint_inventory
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
 CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
-FIELDS = {"pipeline", "presentation", "terrain_sidewalks", "iteration"} | GROUND_FIELDS
+FIELDS = {"pipeline", "presentation", "terrain_sidewalks", "iteration"} | GROUND_FIELDS | ROAD_PAINT_FIELDS
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
 
@@ -90,6 +91,8 @@ def inventory(parent, city, data):
     ground = ground_inventory(parent, city, data, limits)
     if ground:
         result["mapped_ground"] = ground
+    if any(city.get(field) for field in ROAD_PAINT_FIELDS):
+        result["road_paint"] = road_paint_inventory(parent, city, data, limits)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -237,6 +240,9 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited presentation reference changed.")
     if ground_inventory(candidate, city, after, policy()) != contracts.get("mapped_ground", {}):
         raise ValueError("Inherited mapped ground report or source evidence changed.")
+    if (any(city.get(field) for field in ROAD_PAINT_FIELDS) or "road_paint" in contracts) and (
+            road_paint_inventory(candidate, city, after, policy()) != contracts.get("road_paint", {})):
+        raise ValueError("Inherited road paint report or source evidence changed.")
     if "iteration" in contracts:
         from tools.map_iteration_preservation import check_preserved as check_iteration
         check_iteration(parent, candidate, old, city, before, after, contracts["iteration"])

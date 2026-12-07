@@ -68,9 +68,9 @@ def active_report(source, metadata, additions, plan):
 def geometry(parent, path, baseline, *, assess_paths=True, report_deferrals=True):
     from tools.city_urban_surfaces import ground_faces
     from tools.map_expansion_build import ALLOWED
-    from tools.map_finish_preservation import GROUND_FIELDS
+    from tools.map_finish_preservation import GROUND_FIELDS, ROAD_PAINT_FIELDS
     after = read_json(asset_path(path, baseline["map"]))
-    allowed = ALLOWED | {"pipeline", "presentation", "terrain_sidewalks"} | GROUND_FIELDS
+    allowed = ALLOWED | {"pipeline", "presentation", "terrain_sidewalks"} | GROUND_FIELDS | ROAD_PAINT_FIELDS
     if baseline.get("iteration"):
         from tools.map_iteration_preservation import inventory, KIND
         report = read_json(asset_path(path, baseline["iteration"]))
