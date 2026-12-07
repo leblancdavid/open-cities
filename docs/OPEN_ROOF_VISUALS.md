@@ -50,12 +50,23 @@ placement because the adapter cannot qualify their whole envelopes. A batch
 that added other scenery may therefore need envelope-aware continuation review.
 Missing source archives are explicitly unassessed, not zero eligible features.
 
-**Finished-map expansion migration is not implemented for this roof report.**
-The expansion assembler rejects that manifest contract rather than carrying
-unverified new-area roof state. The earlier omission-only continuation is a
-different capability. Water/bridge terrain and legacy enclosed roofs remain
-unsupported. The selected Reno package must not be reimported just to obtain
-this source-only capability.
+**Bounded reviewed expansion can retain these existing visual shells.** On an
+otherwise supported generator-owned at-grade DEM parent, explicit
+`--preserve-reviewed` replays the same shared roof contract and retains the
+original reports, source archives, row/scene hashes, layer descriptors, material
+pins, local support and cumulative triangle inventory. It generates no roof
+geometry and transfers no structural, access, visual or native approval.
+
+The finish-preservation inventory is checked again on the expanded package and
+by the native preservation gate. Reordered input features and repeated expansion
+retain the same bindings. Existing unmodeled roof omissions remain distinct
+from actual visual shells.
+
+New roof sources, changed dimensions/geometry/support, recipe or asset changes,
+water/bridge terrain, legacy enclosed roofs, controllers and unsupported
+iteration metadata still block. The earlier omission-only continuation is a
+different capability. The selected Reno package must not be reimported or
+stripped of legacy assets just to obtain this bounded capability.
 
 ## Commands and review
 
@@ -65,6 +76,9 @@ this source-only capability.
 
 .\.venv\Scripts\python.exe -m tests.export_open_roof_visual_fixture `
   --suffix NEW_SYNTHETIC_SUFFIX
+
+.\.venv\Scripts\python.exe -m tests.export_roof_preservation_fixture `
+  --suffix NEW_EXPANSION_SUFFIX --pipeline
 ```
 
 The fixture includes two eligible roofs and unsupported missing-dimension and

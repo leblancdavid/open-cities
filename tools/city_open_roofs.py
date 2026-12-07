@@ -112,6 +112,71 @@ def review_views(report):
     return result
 
 
+def roof_report(city_path, city):
+    """Read the bounded immutable producer report, not a new placement decision."""
+    relative = city.get(FIELD)
+    if not relative:
+        return {}
+    if relative not in city["files"]:
+        raise ValueError("Existing open-roof report must be present and hashed.")
+    path = asset_path(city_path, relative)
+    if path.stat().st_size > 16*1024*1024:
+        raise ValueError("Existing open-roof report exceeds its byte budget.")
+    prior = read_json(path)
+    rows = prior.get("placements") if isinstance(prior, dict) else None
+    if (not isinstance(rows, list) or not rows or len(rows)*12 > MAX_TRIANGLES or
+            any(not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row[key]
+                                                    for key in ("source_feature_id", "scene")) for row in rows) or
+            prior.get("kind") != "MAPPED_FLAT_OPEN_ROOF_VISUALS" or prior.get("schema_version") != 1 or
+            prior.get("capability") != CAPABILITY or prior.get("triangles") != len(rows)*12 or
+            any(prior.get(key) is not False for key in ("collision_changed", "access_verified", "supports_verified")) or
+            prior.get("review_required") is not True):
+        raise ValueError("Existing open-roof state requires migration review.")
+    return prior
+
+
+def retained_roofs(city_path, city, data, source, *, surface=None, prior=None):
+    """Replay the shared roof contract without changing assets, rows or support."""
+    prior = roof_report(city_path, city) if prior is None else prior
+    retained = copy.deepcopy(prior.get("placements", []))
+    if not retained:
+        return [], set()
+    terrain = data.get("terrain", {})
+    from tools.terrain_elevation import settings
+    if (terrain.get("status") != "applied" or terrain.get("capability") != settings()["capability"] or
+            data.get("water") or data.get("bridge_rails")):
+        raise ValueError("Inherited open-roof support needs unconstrained at-grade DEM terrain.")
+    surface = TriangleSurface(ground_faces(city_path, city)) if surface is None else surface
+    project = projection(data["georeference"]["origin_lon_lat"])
+    layers = {row["scene"]: row for row in city.get("visual_layers", [])}
+    omissions = {row["id"] for row in data.get("skipped", []) if row == open_structure_review(row["id"])}
+    built = {row["source_feature_id"] for row in data["buildings"]}
+    seen, owned = set(), set()
+    for row in retained:
+        identity, scene = row["source_feature_id"], row["scene"]
+        if (identity in seen or scene in owned or identity not in source or scene not in layers or
+                identity not in omissions or identity in built):
+            raise ValueError("Inherited open-roof inventory lost its unique source/layer/omission binding.")
+        try:
+            expected, parts, _ = shell(source[identity], project, surface)
+        except ValueError as error:
+            raise ValueError("Inherited open-roof evidence/support requires review: "+str(error)) from error
+        origin = np.array(expected["bounds_min"])
+        descriptor = dict(scene=scene, attribution=(Path(scene).parent/"ATTRIBUTION.md").as_posix(),
+                          translation=origin.tolist())
+        if (row != dict(expected, scene=scene, scene_sha256=city["files"][scene]) or layers[scene] != descriptor or
+                sum(layer["scene"] == scene for layer in city.get("visual_layers", [])) != 1):
+            raise ValueError("Inherited open-roof evidence, recipe or support changed; retain and review, never regenerate.")
+        actual = np.asarray(gltf_triangles(asset_path(city_path, scene), NODE))
+        if actual.shape != (12, 3, 3) or not np.allclose(actual, triangles(parts, origin), atol=1e-5, rtol=0):
+            raise ValueError("Inherited open-roof shell geometry changed.")
+        seen.add(identity)
+        owned.add(scene)
+    if prior.get("source_layout_sha256") not in city["files"].values():
+        raise ValueError("Inherited open-roof producer source archive is no longer hashed.")
+    return retained, owned
+
+
 def build(city_path, output):
     capability = read_json(ROOT/"config/map_generator.json")["capabilities"][CAPABILITY]
     if capability["status"] != "available_with_review_limits" or capability["automatic_selection"] is not False:
@@ -132,13 +197,8 @@ def build(city_path, output):
         raise RoofReviewRequired("Open-roof candidate discovery requires valid hashed source archives: "+str(error),
                                  undiscovered, [], []) from error
     candidates = {key: value for key, value in source.items() if classify(value["properties"])[0] == "roof_only"}
-    prior = read_json(asset_path(city_path, city[FIELD])) if city.get(FIELD) else {}
+    prior = roof_report(city_path, city)
     retained = copy.deepcopy(prior.get("placements", []))
-    if prior and (prior.get("kind") != "MAPPED_FLAT_OPEN_ROOF_VISUALS" or prior.get("schema_version") != 1 or
-                  prior.get("triangles") != len(retained)*12 or
-                  any(prior.get(key) is not False for key in ("collision_changed", "access_verified", "supports_verified")) or
-                  prior.get("review_required") is not True):
-        raise ValueError("Existing open-roof state requires migration review.")
     counts = dict(candidate_count=len(candidates)-len(retained), retained_roofs=len(retained), added_roofs=0,
                   scanned_count=0, unscanned_count=0, deferred_count=0,
                   scan_complete=False, source_discovery_complete=True)
@@ -160,28 +220,8 @@ def build(city_path, output):
         raise RoofReviewRequired("Open roofs require inspectable exported ground.", counts, skipped, []) from error
     project = projection(data["georeference"]["origin_lon_lat"])
     layers = {row["scene"]: row for row in city.get("visual_layers", [])}
-    seen, owned = set(), set()
-    for row in retained:
-        identity, scene = row["source_feature_id"], row["scene"]
-        if identity in seen or scene in owned or identity not in candidates or scene not in layers:
-            raise ValueError("Inherited open-roof inventory lost its unique source/layer binding.")
-        try:
-            expected, parts, _ = shell(candidates[identity], project, surface)
-        except ValueError as error:
-            raise ValueError("Inherited open-roof evidence/support requires review: "+str(error)) from error
-        origin = np.array(expected["bounds_min"])
-        descriptor = dict(scene=scene, attribution=(Path(scene).parent/"ATTRIBUTION.md").as_posix(),
-                          translation=origin.tolist())
-        if (row != dict(expected, scene=scene, scene_sha256=city["files"][scene]) or layers[scene] != descriptor or
-                sum(layer["scene"] == scene for layer in city.get("visual_layers", [])) != 1):
-            raise ValueError("Inherited open-roof evidence, recipe or support changed; retain and review, never regenerate.")
-        actual = np.asarray(gltf_triangles(asset_path(city_path, scene), NODE))
-        if actual.shape != (12, 3, 3) or not np.allclose(actual, triangles(parts, origin), atol=1e-5, rtol=0):
-            raise ValueError("Inherited open-roof shell geometry changed.")
-        seen.add(identity)
-        owned.add(scene)
-    if len(retained)*12 > MAX_TRIANGLES:
-        raise ValueError("Inherited open-roof budget exceeds capacity; do not discard placements.")
+    retained, owned = retained_roofs(city_path, city, data, source, surface=surface, prior=prior)
+    seen = {row["source_feature_id"] for row in retained}
     remaining = sorted(set(candidates)-seen)
     counts["candidate_count"] = len(remaining)
     counts["unscanned_count"] = max(0, len(remaining)-MAX_SCAN)

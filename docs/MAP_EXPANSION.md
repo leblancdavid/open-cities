@@ -79,10 +79,39 @@ blockouts, new open structures, missing review records, changed source geometry
 or dimensions, constrained terrain, columns or access. Those remain blockers.
 No geometry or collision is removed from the parent.
 
-Synthetic source/expansion fixture (new output suffix required):
+Synthetic omission source/expansion fixture (new output suffix required):
 
 ```powershell
 .\.venv\Scripts\python.exe -m tests.export_open_structure_fixture --suffix YOUR_NEW_SUFFIX
+```
+
+### Dimensioned open-roof visual preservation
+
+Explicit `--preserve-reviewed` can also retain the bounded
+[`mapped_open_roofs`](OPEN_ROOF_VISUALS.md) visual contract on otherwise supported
+generator-owned at-grade DEM maps. The same roof replay used by continuation
+validates original omission/source bindings, explicit dimensions, recipe
+signatures, whole-footprint exported support, exact scene hashes, descriptors
+and cumulative triangles. Reports and assets stay byte-for-byte unchanged,
+and the new finish-contract inventory records retained roof IDs separately
+from the original omission-only inventory.
+
+The native gate requires the original report reference and the complete bound
+finish inventory, rechecks source/support on the expanded package and tests
+actual inherited rendering. Existing pipeline choices and named cameras can
+continue alongside the roofs. Repeated expansion preserves the same producer
+bindings without resetting budgets or generating roof geometry.
+
+New roofs, changed dimensions/geometry/support, recipe or mesh changes, missing
+records, legacy enclosed roof blockouts, constrained terrain, controllers and
+unsupported old iteration records still block. `--replan` never waives these
+limits. Floating visual shells remain floating and structurally unverified:
+preservation is not reconstruction, access permission or transferred approval.
+
+Synthetic combined pipeline/roof expansion fixture (new output suffix required):
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_roof_preservation_fixture --suffix YOUR_NEW_SUFFIX --pipeline
 ```
 
 ## Check a cached larger-area acquisition

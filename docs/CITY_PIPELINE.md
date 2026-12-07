@@ -221,7 +221,10 @@ shells](OPEN_ROOF_VISUALS.md) through the shared adapter. It requires an explici
 flat shape, rectangular outline, metric `height`/`min_height`, qualified at-grade
 DEM support and no reviewed/unknown visual conflicts. Supports, collision and
 access remain unverified; unsupported source omissions remain in the review
-queue. This is not legacy roof replacement or finished-map expansion migration.
+queue. Bounded explicit reviewed at-grade expansion can retain their exact
+reports/assets/source/support through the shared finish-preservation adapter.
+It does not generate new roofs or replace legacy blockouts, and it transfers no
+structural, collision, visual or access approval.
 
 ## Persistent choices and overrides
 

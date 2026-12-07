@@ -12,7 +12,8 @@ from tools.terrain_elevation import load_city_state, state_record
 
 CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
-FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views"}
+FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
+           "mapped_open_roofs"}
           | GROUND_FIELDS | ROAD_PAINT_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
@@ -138,6 +139,27 @@ def woodland_inventory(parent, city, data, limits):
     return dict(report=path, report_sha256=city["files"][path], bindings=bindings)
 
 
+def roof_inventory(parent, city, data, limits):
+    from tools.city_open_roofs import CAPABILITY as ROOF_CAPABILITY, retained_roofs, roof_report
+    from tools.map_expansion import features, source_paths
+
+    capability = "mapped_flat_open_roof_preservation_v1"
+    policy = read_json(ROOT/"config/map_generator.json")["capabilities"][capability]
+    if policy["status"] != "available_with_review_limits" or policy["automatic_selection"] is not False:
+        raise ValueError("Open-roof preservation requires its declared review-limited capability.")
+    path = city["mapped_open_roofs"]
+    document(parent, city, path, limits)
+    report = roof_report(parent, city)
+    layout, _ = source_paths(city)
+    source = features(read_json(asset_path(parent, layout)))
+    rows, _ = retained_roofs(parent, city, data, source, prior=report)
+    return dict(capability=capability, visual_capability=ROOF_CAPABILITY, report=path, report_sha256=city["files"][path],
+                placements_sha256=signature(rows), triangles=report["triangles"],
+                retained_source_ids=sorted(row["source_feature_id"] for row in rows),
+                supports_verified=False, access_verified=False, collision_changed=False,
+                new_roof_geometry=False)
+
+
 def inventory(parent, city, data):
     if not any(city.get(field) for field in FIELDS):
         return None
@@ -150,6 +172,8 @@ def inventory(parent, city, data):
         result["road_paint"] = road_paint_inventory(parent, city, data, limits)
     if city.get("mapped_woodland"):
         result["mapped_woodland"] = woodland_inventory(parent, city, data, limits)
+    if city.get("mapped_open_roofs"):
+        result["mapped_open_roofs"] = roof_inventory(parent, city, data, limits)
     if city.get("inspection_views"):
         validate_inspection_views(city["inspection_views"])
         result["inspection_views"] = dict(count=len(city["inspection_views"]),
@@ -299,6 +323,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited finish-state inventory changed.")
     if old.get("presentation") != city.get("presentation"):
         raise ValueError("Inherited presentation reference changed.")
+    if old.get("mapped_open_roofs") != city.get("mapped_open_roofs"):
+        raise ValueError("Inherited open-roof report reference changed.")
     if ground_inventory(candidate, city, after, policy()) != contracts.get("mapped_ground", {}):
         raise ValueError("Inherited mapped ground report or source evidence changed.")
     if (any(city.get(field) for field in ROAD_PAINT_FIELDS) or "road_paint" in contracts) and (
@@ -306,6 +332,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited road paint report or source evidence changed.")
     if "mapped_woodland" in contracts and woodland_inventory(candidate, city, after, policy()) != contracts["mapped_woodland"]:
         raise ValueError("Inherited woodland source or support evidence changed.")
+    if "mapped_open_roofs" in contracts and roof_inventory(candidate, city, after, policy()) != contracts["mapped_open_roofs"]:
+        raise ValueError("Inherited open-roof source, assets or support evidence changed.")
     if "iteration" in contracts:
         from tools.map_iteration_preservation import check_preserved as check_iteration
         check_iteration(parent, candidate, old, city, before, after, contracts["iteration"])

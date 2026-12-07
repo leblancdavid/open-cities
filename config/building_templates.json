@@ -8,7 +8,7 @@
       "profile": "config/open_roofs.json",
       "status": "available_with_review_limits",
       "automatic_pipeline_adapter": "opt_in_scenery_batch",
-      "limits": ["explicit flat shape, rectangular mapped outline and metric height/min_height", "visual-only roof volume on qualified at-grade DEM", "no supports, collision, access or legacy replacement", "finished-map expansion migration remains unsupported"]
+      "limits": ["explicit flat shape, rectangular mapped outline and metric height/min_height", "visual-only roof volume on qualified at-grade DEM", "no supports, collision, access or legacy replacement", "bounded explicit reviewed at-grade expansion can retain existing shells; other migrations remain unsupported"]
     },
     "additive_lowrise_facade_relief": {
       "id": "verified_lowrise_relief_v1",

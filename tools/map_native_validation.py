@@ -95,7 +95,8 @@ def preservation(parent, candidate):
     for key in ("visual_overrides", "visual_layers"):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
-    static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | {"presentation", "mapped_woodland", "inspection_views"}
+    static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
+                                                       "mapped_open_roofs"}
     if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")

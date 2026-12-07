@@ -1,8 +1,57 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with bounded dimensioned open-roof visuals. This is the engineering handoff,
+Updated **2026-12-07**, with preservation-aware open-roof visual expansion. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current roof-preservation slice (after `5b52b2f`)
+
+The bounded dimensioned visual roof contract can now continue through explicit
+`--preserve-reviewed` at-grade expansion. The roof adapter and finish
+preservation use the same replay validator for original report/source/omission
+bindings, dimensions, recipe, exact scene hashes and layer descriptors, and
+whole-footprint exported support. The original report rows/assets/material
+pins and cumulative triangle inventory remain unchanged. Generic native
+preservation requires the report reference and the complete finish inventory
+and rechecks it on the expanded package.
+
+Seven dedicated tests passed (61.7 s), including two retained shells alongside
+two unsupported omissions, a real generic-pipeline parent, source reordering,
+another expansion shape and repeated expansion, resumable coordinator
+export/resume, changed/new-source refusal, tampered source/support/recipe/
+approval/descriptor/omission records and missing native inventory rejection.
+The first focused run exposed a synthetic output-name collision with its own
+capture job; the fixture path was corrected without weakening destination
+safety. Broader release/native results are recorded below when complete.
+
+The final combined release tree passed all **865 Python tests, zero skips**, in
+520.6 s (`work/roof_preservation_release_20261207_v1/summary.json`).
+
+The combined generic-pipeline/roof expansion fixture passed actual Godot 4.6.3
+native gates at `work/roof_preservation_native_20261207_v1/verification.json`,
+and receipt freshness was rechecked. It retained 11 inherited meshes, both roof
+instances, the original building collider and lighting. The expanded candidate
+still has only the same 24 roof-layer triangles; ordinary and east/west seam
+drives passed, about 35 m per seam direction with zero airborne/off-road frames,
+contacts or resets. North remains explicitly uncovered, not full-map drive
+coverage. Matched frozen roof close-ups and overview were inspected: roofs and
+materials remain unchanged as terrain extends; baseline ground-texture aliasing
+and unmodeled/floating supports remain visible. No structural, rights or
+finished-map visual approval was inferred, and no fixture was selected.
+A receipt-required install also passed at
+`cities/roof_preservation_portable_preview_20261207_v1`; all 53 installed file
+hashes exactly match the native-verified candidate. This remains an unselected
+synthetic preview, not application to the real local map.
+
+No new roof geometry, supports, collision, access or approval are generated.
+New roofs, changed evidence, legacy enclosed blockouts, constrained terrain and
+unsupported iteration/controller contracts remain explicit blockers.
+This does not make the currently selected Reno map expandable.
+The current selection was re-read as `cities/reno_street_height_v3/city.json`
+and application was attempted through the network-free expansion plan at
+`work/selected_roof_preservation_audit_20261207_v1.json`. It remains blocked by
+legacy finish/ownership/constrained-terrain contracts and legacy enclosed roof
+blockouts. No selected-map candidate was built or promoted; no reload is needed.
 
 ## Subsequent dimensioned open-roof visuals (2026-12-07)
 
@@ -20,7 +69,9 @@ budgets. Existing rows, scene hashes, descriptors, evidence and support are
 pinned; scan, per-pass and cumulative deferrals are reported separately.
 Reviewed/unowned visuals, constrained terrain, missing dimensions and legacy
 enclosed roof blockouts remain review cases. Expansion migration of the new
-roof report is explicitly unsupported. See [OPEN_ROOF_VISUALS.md](OPEN_ROOF_VISUALS.md).
+roof report was unsupported in the initial `5b52b2f` slice; the bounded
+continuation described above is the subsequent extension.
+See [OPEN_ROOF_VISUALS.md](OPEN_ROOF_VISUALS.md).
 
 Thirteen dedicated tests passed, covering bulk eligibility, missing evidence,
 whole-footprint holes/grade, overlap rejection, changed source order, pipeline
