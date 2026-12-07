@@ -2,7 +2,7 @@
 
 `iteration_state_expansion_v1` extends the existing offline
 `assemble-expansion --preserve-reviewed` path for a **bounded typed input**:
-scoped sidewalk-publication iteration records, mapped-span retrofit iteration
+scoped sidewalk-publication iteration records, passage retrofit iteration
 records with their exact archived source manifest, or historical state produced
 by this adapter. General old iteration modes and fixture roots remain unsupported.
 

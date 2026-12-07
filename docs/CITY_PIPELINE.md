@@ -121,8 +121,11 @@ exactly. With `--preserve-reviewed`, the builder can also replay the archived
 local dimension plan and retain its original visual layer. For a selected-map
 passage iteration with an archived source manifest, expansion retains the old
 iteration report as history and requires fresh verification. New passages,
-split-blockout retrofits, unresolved connectors and regrading of existing
-passages still require review or a dedicated adapter.
+unresolved connectors and regrading of existing passages still require review
+or a dedicated adapter. Completed DEM split-blockout retrofits can expand in
+reviewed mode when the archived source, original retrofit meshes and the wing
+foundations and collision replay exactly. Older split packages without the
+archive remain outside this workflow.
 
 For a selected package, `city_iterate build --passage-plan` can supply modeled
 dimensions for a mapped span or split a combined, level source blockout into two

@@ -37,10 +37,10 @@ def policy():
 
 
 def eligible(parent, city, data, preserve_reviewed=False):
-    from tools.city_building_passages import inherited_span_entries
-    local_spans = inherited_span_entries(parent, city, data)
-    if local_spans and not preserve_reviewed:
-        raise ValueError("Expansion of locally dimensioned mapped spans requires preserve-reviewed mode.")
+    from tools.city_building_passages import inherited_passage_entries
+    local_passages = inherited_passage_entries(parent, city, data)
+    if local_passages and not preserve_reviewed:
+        raise ValueError("Expansion of locally dimensioned passages requires preserve-reviewed mode.")
     reviewed = any(city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration"))
     if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
@@ -186,7 +186,7 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     source = read_json(root / "layout.geojson")
     manifest = read_json(root / "manifest.json")
     from tools.building_passages import is_connector
-    from tools.city_building_passages import inherited_span_entries
+    from tools.city_building_passages import inherited_passage_entries
     passages = data.get("building_passages", [])
     passage_roads = {row["source_feature_id"] for row in passages}
     passage_spans = {row["building_id"] for row in passages}
@@ -208,10 +208,17 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
             raise ValueError("Water, bridges and tunnels are outside the blockout assembler's capability.")
     _, previous = load_city_state(parent)
     elevation = read_json(asset_path(root / "manifest.json", manifest["elevation"]))
+    local_plan = inherited_passage_entries(parent, city, data, replay_split=True)
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
-                                       inherited_span_entries=inherited_span_entries(parent, city, data))
+                                       inherited_passage_entries=local_plan)
     if generated.get("building_passages", []) != passages:
         raise ValueError("Expansion could not reproduce inherited mapped passage support and overhead collision.")
+    split_ids = {row["building_id"] for row in passages if row["mode"] == "split_blockout"}
+    if split_ids:
+        prior_wings = {row["id"]: row for row in data["buildings"] if row["id"] in split_ids}
+        replayed_wings = {row["id"]: row for row in generated["buildings"] if row["id"] in split_ids}
+        if split_ids != prior_wings.keys() or prior_wings != replayed_wings:
+            raise ValueError("Expansion could not reproduce inherited split-blockout wing support and collision.")
     support = generated["terrain"]["support_grid"]
     if not preflight.source_overlap(previous, support):
         raise ValueError("Generated support changed the inherited overlap.")

@@ -152,15 +152,25 @@ def coordinates(geometry):
     return list(walk(value))
 
 
-def build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, inherited_span_entries=None):
+def build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, inherited_passage_entries=None):
     from tools.building_passages import apply
     surfaces, report = _build_layout(data, manifest, cfg, elevation, terrain_state)
     report, replaced, additions = apply(report, data)
-    if inherited_span_entries:
-        report, _, inherited = apply(report, data, inherited_span_entries)
+    foundation_meshes = set()
+    if inherited_passage_entries:
+        split_ids = {row["building_id"] for row in inherited_passage_entries.values()
+                     if row["mode"] == "split_blockout"}
+        if split_ids:
+            from tools.terrain_foundations import isolate_passage_candidates
+            surfaces, _ = isolate_passage_candidates(surfaces, report)
+            foundation_meshes = {row["foundation"]["scene_mesh"] for row in report["buildings"]
+                                 if row["id"] in split_ids and "scene_mesh" in row.get("foundation", {})}
+        report, local_replaced, inherited = apply(report, data, inherited_passage_entries)
+        replaced.update(local_replaced)
         additions.extend(inherited)
     prefixes = tuple(prefix for group in replaced.values() for prefix in group)
-    return [face for face in surfaces if not face[0].startswith(prefixes)]+additions, report
+    return [face for face in surfaces if face[0] not in foundation_meshes and
+            not face[0].startswith(prefixes)]+additions, report
 
 
 def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):

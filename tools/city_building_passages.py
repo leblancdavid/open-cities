@@ -33,38 +33,59 @@ def entries(plan, source_hash):
     return plan["passages"]
 
 
-def inherited_span_entries(parent, city, data):
-    """Read the archived dimensions for a single, reviewed mapped-span retrofit."""
+def inherited_passage_entries(parent, city, data, *, replay_split=False):
+    """Read the archived dimensions for a single reviewed retrofit."""
     passages = data.get("building_passages", [])
+    if any(row.get("mode") != "mapped_span" and row.get("basis") == "mapped_polygon_and_dimensions"
+           for row in passages):
+        raise ValueError("Unsupported source-derived passage mode.")
     local = [row for row in passages
              if row.get("basis") != "mapped_polygon_and_dimensions"]
     relative = city.get("building_passages")
-    if any(row.get("mode") != "mapped_span" for row in passages):
-        raise ValueError("Expansion of split-blockout passages needs a dedicated preservation adapter.")
     if not local and relative is None:
         return {}
     if (not local or not isinstance(relative, str) or relative not in city["files"] or
             any(row.get("basis") != "local_inferred_dimensions" for row in local)):
-        raise ValueError("Expansion of locally modeled passages requires a reviewed mapped-span retrofit.")
+        raise ValueError("Expansion of locally modeled passages requires a reviewed retrofit.")
     report = read_json(asset_path(parent, relative))
     plan_path = report.get("plan")
     source_hash = report.get("source_city_sha256")
     if (report.get("kind") != "BUILDING_PASSAGE_RETROFIT" or report.get("schema_version") != 1 or
-            report.get("placements") != local or report.get("replaced_meshes") != [] or
+            report.get("placements") != local or not isinstance(report.get("replaced_meshes"), list) or
             not isinstance(source_hash, str) or not isinstance(plan_path, str) or plan_path not in city["files"]):
-        raise ValueError("Inherited mapped-span retrofit report or plan binding changed.")
+        raise ValueError("Inherited passage retrofit report or plan binding changed.")
     prefix = f"building_passages/{source_hash[:16]}"
     if relative != prefix+"/report.json" or plan_path != prefix+"/plan.json":
-        raise ValueError("Unexpected inherited mapped-span retrofit namespace.")
+        raise ValueError("Unexpected inherited passage retrofit namespace.")
     selection = entries(read_json(asset_path(parent, plan_path)), source_hash)
     if ({row["source_feature_id"] for row in local} != selection.keys() or
-            any(selection[row["source_feature_id"]]["mode"] != "mapped_span" or
+            any(selection[row["source_feature_id"]]["mode"] != row.get("mode") or
                 selection[row["source_feature_id"]]["building_id"] != row["building_id"] for row in local)):
-        raise ValueError("Inherited passage dimensions do not cover the reviewed mapped spans.")
+        raise ValueError("Inherited passage dimensions do not cover the reviewed passages.")
     layer = (PurePosixPath(relative).parent / "connectors.gltf").as_posix()
     if sum(entry.get("scene") == layer and entry.get("translation") == [0, 0, 0]
            for entry in city.get("visual_layers", [])) != 1:
-        raise ValueError("Inherited mapped-span retrofit lost its original visual layer.")
+        raise ValueError("Inherited passage retrofit lost its original visual layer.")
+    if any(row["mode"] == "split_blockout" for row in selection.values()):
+        archive = prefix+"/source_city.json"
+        if report.get("source_city") != archive or city["files"].get(archive) != source_hash:
+            raise ValueError("Split-blockout expansion needs the exact archived retrofit source manifest.")
+        if replay_split:
+            before = read_json(asset_path(parent, archive))
+            if not before["files"].items() <= city["files"].items():
+                raise ValueError("Split-blockout expansion lost original source assets.")
+            archived_map, archived_scene = prefix+"/map.json", prefix+"/blockout.gltf"
+            if any(path not in city["files"] for path in (archived_map, archived_scene)):
+                raise ValueError("Split-blockout expansion lost original retrofit assets.")
+            plan = read_json(asset_path(parent, plan_path))
+            replayed, scene, geometry, removed = revision(parent, before, plan, source_manifest_sha256=source_hash)
+            if (removed != report["replaced_meshes"] or
+                    replayed != read_json(asset_path(parent, archived_map)) or
+                    scene != read_json(asset_path(parent, archived_scene))):
+                raise ValueError("The inherited split retrofit no longer replays from its archived source.")
+            verify_connector_geometry(parent, layer, geometry)
+    elif report["replaced_meshes"]:
+        raise ValueError("A mapped-span-only retrofit cannot replace inherited meshes.")
     return selection
 
 
@@ -88,8 +109,8 @@ def owned_foundation_node(data, building, scene, buffers):
     return nodes[0]
 
 
-def revision(source, city, plan):
-    selection = entries(plan, digest(source))
+def revision(source, city, plan, *, source_manifest_sha256=None):
+    selection = entries(plan, source_manifest_sha256 or digest(source))
     source_layout = "sources/source_layout.geojson"
     if source_layout not in city["files"]:
         raise ValueError("Building passages require the hashed normalized source layout.")
@@ -203,8 +224,12 @@ def verify_preservation(source, candidate, original, city):
     layers = city.get("visual_layers", [])[len(original.get("visual_layers", [])):]
     if len(layers) != 1 or layers[0].get("translation") != [0, 0, 0]:
         raise ValueError("Expected exactly one new passage visual layer.")
+    verify_connector_geometry(candidate, layers[0]["scene"], geometry)
+
+
+def verify_connector_geometry(candidate, layer, geometry):
     with tempfile.TemporaryDirectory(prefix="passage_replay_") as temp:
         expected = Path(temp)/"connectors.gltf"
         export_gltf(geometry, expected, batch_prefixes=BATCHES)
-        if digest(expected) != digest(asset_path(candidate, layers[0]["scene"])):
+        if digest(expected) != digest(asset_path(candidate, layer)):
             raise ValueError("Passage visuals differ from the source-pinned geometry.")

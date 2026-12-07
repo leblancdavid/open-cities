@@ -113,10 +113,10 @@ def inventory(path, city, data):
     if not passage_build and report.get("source_map_sha256") != city["files"][city["map"]]:
         raise ValueError("Iteration report map frame is stale; migrate it explicitly.")
     if passage_build:
-        from tools.city_building_passages import inherited_span_entries
+        from tools.city_building_passages import inherited_passage_entries
         if (city["map"] != city["building_passages"].removesuffix("report.json")+"map.json" or
-                not inherited_span_entries(path, city, data)):
-            raise ValueError("Historical passage iteration does not describe the active mapped-span retrofit.")
+                not inherited_passage_entries(path, city, data)):
+            raise ValueError("Historical passage iteration does not describe the active retrofit.")
     elif report["kind"] == "CITY_ITERATION_BUILD":
         from tools.sidewalk_publication_iteration import metadata
         if not city.get("terrain_sidewalks"):

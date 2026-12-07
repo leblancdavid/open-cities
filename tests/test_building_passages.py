@@ -61,7 +61,7 @@ def foundation_candidate_layout():
     return layout
 
 
-def passage_expansion_fixture(owner, *, local_span=False, via_iteration=False):
+def passage_expansion_fixture(owner, *, local_span=False, via_iteration=False, split_blockouts=False):
     raw = copy.deepcopy(acquisition.RAW)
     scale = 180/(EARTH_RADIUS*math.pi)
 
@@ -72,7 +72,9 @@ def passage_expansion_fixture(owner, *, local_span=False, via_iteration=False):
     for identity, z in ((300, 19), (400, 46)):
         road = dict(highway="residential", width="8")
         span = {"building:part": "yes", "bridge": "yes", "layer": "1"}
-        if identity != 300 or not local_span:
+        if split_blockouts:
+            span = {"building": "commercial", "height": "20"}
+        elif identity != 300 or not local_span:
             span.update(height="10", min_height="6")
         raw["elements"].extend([
             way(identity, [(-45, z), (-7, z)], road),
@@ -84,7 +86,7 @@ def passage_expansion_fixture(owner, *, local_span=False, via_iteration=False):
     owner.addCleanup(case.doCleanups)
     with patch.object(acquisition, "RAW", raw):
         case.setUp()
-    if local_span:
+    if local_span or split_blockouts:
         if via_iteration:
             root = case.folder/"project"
             case.parent = city_pipeline.copy_package(case.parent, root/"cities/source")
@@ -92,8 +94,13 @@ def passage_expansion_fixture(owner, *, local_span=False, via_iteration=False):
             shutil.copyfile(ROOT/"config/mapillary.json", root/"config/mapillary.json")
             select(case.parent, root)
         plan_path = case.folder/"modeled_span.json"
-        selection = {"osm/way/301": dict(mode="mapped_span", building_id="osm/way/303",
-                                          clearance_m=5.2, span_height_m=4, basis="synthetic fixture")}
+        if split_blockouts:
+            selection = {f"osm/way/{identity+1}": dict(mode="split_blockout", building_id=f"osm/way/{identity+3}",
+                         clearance_m=5.2, span_height_m=4, side_margin_m=1, basis="synthetic fixture")
+                         for identity in (300, 400)}
+        else:
+            selection = {"osm/way/301": dict(mode="mapped_span", building_id="osm/way/303",
+                                              clearance_m=5.2, span_height_m=4, basis="synthetic fixture")}
         write_json(plan_path, dict(schema_version=1, source_city_sha256=digest(case.parent), passages=selection))
         if via_iteration:
             output = root/"cities/modeled_parent"
@@ -334,6 +341,37 @@ class BuildingPassageTests(unittest.TestCase):
         data = read_json(asset_path(case.parent, old["map"]))
         with self.assertRaisesRegex(ValueError, "source map frame changed"):
             expansion.eligible(case.parent, old, data, preserve_reviewed=True)
+
+    def test_expansion_keeps_two_split_blockouts_and_wing_foundations(self):
+        case, cache = passage_expansion_fixture(self, via_iteration=True, split_blockouts=True)
+        old = validate(case.parent)
+        original = read_json(asset_path(case.parent, old["map"]))
+        self.assertEqual([row["mode"] for row in original["building_passages"]], ["split_blockout"]*2)
+        output = case.folder/"expanded_split_passages"
+        expansion.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        self.assertLessEqual(old["files"].items(), city["files"].items())
+        self.assertEqual(old["visual_layers"], city["visual_layers"])
+        current = read_json(asset_path(candidate, city["map"]))
+        self.assertEqual(current["building_passages"], original["building_passages"])
+        self.assertEqual(current["buildings"][:len(original["buildings"])], original["buildings"])
+        self.assertGreater(len(current["ground_collision_faces"]), len(original["ground_collision_faces"]))
+        native.preservation(case.parent, candidate)
+
+        next_cache = capture(case, candidate, [-.0013, -.0009, .0022, .0018], "split_again")
+        second = case.folder/"expanded_split_passages_again"
+        expansion.build(candidate, next_cache, second, preserve_reviewed=True)
+        native.preservation(candidate, second/"city.json")
+
+        map_path = asset_path(candidate, city["map"])
+        wing = next(row for row in current["buildings"] if row["id"] == "osm/way/303")
+        wing["passage_ground_triangles"].pop()
+        write_json(map_path, current)
+        city["files"][city["map"]] = digest(map_path)
+        write_json(candidate, city)
+        with self.assertRaisesRegex(ValueError, "map/collision prefix changed: buildings"):
+            native.preservation(case.parent, candidate)
 
     def test_combined_blockout_requires_local_plan_and_preserves_inherited_files(self):
         layout = source(combined=True)
