@@ -15,6 +15,7 @@ def build(source, output, lane_profile=None):
     from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
     from tools.city_mapped_paving import GroundReviewRequired, build as ground
     from tools.city_mapped_woodland import WoodlandReviewRequired, build as woodland
+    from tools.city_street_life import StorefrontReviewRequired, extend_displays
     from tools.city_terrain_sidewalks import build as sidewalks, review_evidence
 
     stages = []
@@ -41,12 +42,15 @@ def build(source, output, lane_profile=None):
             target = temporary/key
             try:
                 report = adapter(current, target)
-            except (CrossingReviewRequired, GroundReviewRequired, LaneReviewRequired, WoodlandReviewRequired) as error:
-                if not error.counts["candidate_count"] and city.get(key):
+            except (CrossingReviewRequired, GroundReviewRequired, LaneReviewRequired, WoodlandReviewRequired,
+                    StorefrontReviewRequired) as error:
+                if not error.counts["candidate_count"] and not error.skipped and city.get(key):
                     stages.append(dict(stage=key, status="retained", report=city[key], **error.counts))
                 else:
                     stages.append(dict(stage=key, status="review_required", reason=str(error),
-                                       skipped=error.skipped, **error.counts))
+                                        skipped=error.skipped, **error.counts))
+                    if isinstance(error, StorefrontReviewRequired):
+                        stages[-1]["deferred"] = error.deferred
                 return
             except ValueError as error:
                 if not str(error).startswith(expected):
@@ -59,7 +63,8 @@ def build(source, output, lane_profile=None):
                 return
             current = target/"city.json"
             city = validate(current)
-            status = "applied_with_review" if report.get("skipped") or report.get("unscanned_count") else "applied"
+            status = ("applied_with_review" if any(report.get(name) for name in ("skipped", "unscanned_count", "deferred"))
+                      else "applied")
             row = dict(stage=key, status=status, report=city[key])
             if key == "mapped_crossings":
                 row.update({name: report[name] for name in ("candidate_count", "scanned_count", "unscanned_count",
@@ -72,6 +77,9 @@ def build(source, output, lane_profile=None):
             elif key == "mapped_woodland":
                 row.update({name: report[name] for name in ("candidate_count", "retained_woodlands", "retained_trees",
                                                             "added_trees", "unscanned_count")})
+            elif key == "street_life":
+                row.update({name: report[name] for name in ("candidate_count", "retained_displays", "added_displays",
+                                                            "added_buildings", "skipped", "deferred", "deferred_count")})
             stages.append(row)
             applied.add(key)
 
@@ -111,13 +119,11 @@ def build(source, output, lane_profile=None):
         else:
             run("graded_wayfinding", wayfinding, ("Graded wayfinding needs", "No supported named street sign sites"))
 
-        for key, reason in (
-            ("street_life", "Storefront décor needs authored or template opening data."),
-            ("presentation", "River and lighting presentation are handled in separate review passes."),
-        ):
-            entry = city.get(key)
-            stages.append(dict(stage=key, status="retained", report=entry) if entry else
-                          dict(stage=key, status="review_required", reason=reason))
+        run("street_life", lambda src, dst: extend_displays(src, dst, automatic=True), (), continuation=True)
+        entry = city.get("presentation")
+        stages.append(dict(stage="presentation", status="retained", report=entry) if entry else
+                      dict(stage="presentation", status="review_required",
+                           reason="River and lighting presentation are handled in separate review passes."))
         if not applied:
             return stages, applied
         final = Path(current).parent

@@ -37,18 +37,12 @@ def scene_geometry(path):
     return geometry
 
 
-def relief_for(city_path, entry, building):
-    report_path = (Path(entry["scene"]).parent / "design.json").as_posix()
-    city = read_json(city_path)
-    if report_path not in city["files"] or not entry["scene"].startswith("templates/"):
-        raise ValueError("Not an inspectable shared low-rise template.")
-    old = read_json(asset_path(city_path, report_path))
-    if old.get("generator") != "lowrise":
-        raise ValueError("Not a shared low-rise design.")
-    if any("kind" in d for d in old.get("facade_details", [])):
-        raise ValueError("Template already contains architectural relief.")
+def verified_lowrise(city_path, entry, building, old):
+    """Regenerate the opening catalog and check it against the installed shell."""
     variant = dict(generator="lowrise", roof=old["roof"], layout=old["layout"],
                    palette=old["palette_name"])
+    if any("kind" in d for d in old.get("facade_details", [])):
+        variant["facade_detail"] = "framed"
     b = copy.deepcopy(building)
     points = np.asarray(b["footprint"], dtype=float)
     if not np.allclose(points[:, 1], points[0, 1]):
@@ -67,6 +61,20 @@ def relief_for(city_path, entry, building):
                 expected[k].shape != actual[k].shape or
                 not np.allclose(expected[k], actual[k], atol=.001, rtol=0) for k in expected)):
             raise ValueError("Existing geometry differs from the shared template; preserve it for review.")
+    return b, variant, plain, baseline
+
+
+def relief_for(city_path, entry, building):
+    report_path = (Path(entry["scene"]).parent / "design.json").as_posix()
+    city = read_json(city_path)
+    if report_path not in city["files"] or not entry["scene"].startswith("templates/"):
+        raise ValueError("Not an inspectable shared low-rise template.")
+    old = read_json(asset_path(city_path, report_path))
+    if old.get("generator") != "lowrise":
+        raise ValueError("Not a shared low-rise design.")
+    if any("kind" in d for d in old.get("facade_details", [])):
+        raise ValueError("Template already contains architectural relief.")
+    b, variant, plain, _ = verified_lowrise(city_path, entry, building, old)
     decorated, report = generate(b, {**variant, "facade_detail": "framed"}, old["front_edge"])
     # Surface names change as relief is interleaved; subtract exact geometry/material payloads.
     def key(surface):

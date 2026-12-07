@@ -260,7 +260,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
         recipe["enabled"].update(scenery_batch=True, auto_frontage="frontage" in applied,
                                  **{key: key in applied for key in ("frontage", "mapped_crossings", "mapped_paving",
                                                                       "mapped_woodland", "bridge_finish", "mapped_grass", "mapped_plaza",
-                                                                     "terrain_sidewalks")})
+                                                                      "terrain_sidewalks", "street_life")})
         recipe["enabled"]["lane_markings"] = lane_markings if "lane_markings" in applied else None
     if publish_expansion_sidewalks:
         recipe.update(expansion_parent_selection="res://"+expansion_parent.relative_to(root.resolve()).as_posix(),
@@ -530,6 +530,9 @@ def verification(city_path, godot, output, root=ROOT):
                 report = read_json(asset_path(city_path, city[field]))
                 views.extend(dict(row["camera"], name=f"{name}_{index}")
                              for index, row in enumerate(report["placements"][:4]))
+        if run.get("enabled", {}).get("street_life"):
+            from tools.city_street_life import review_views as storefront_views
+            views.extend(storefront_views(read_json(asset_path(city_path, city["street_life"]))))
         # Include actual generated areas, rather than only the spawn neighborhood.
         if city.get("urban_surfaces"):
             added = read_json(asset_path(city_path, city["urban_surfaces"])).get("placements", [])

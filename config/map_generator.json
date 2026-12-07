@@ -84,6 +84,16 @@
         "No stalls, access, new collision or garage surfaces. Unsupported ground and continuation require review."
       ]
     },
+    "template_storefront_displays_v1": {
+      "owner": "tools/city_street_life.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Opt-in scenery batch uses verified, unshifted low-rise shop shells and clear lower window panes only.",
+        "Inferred opaque displays; existing buildings, displays, street wear and collision are preserved.",
+        "Up to four new shops per pass within the cumulative street-life triangle budget."
+      ]
+    },
     "scoped_river_finish_v1": {
       "owner": "tools/city_atmosphere.py",
       "status": "available_with_review_limits",

@@ -4,6 +4,7 @@ import copy
 import hashlib
 from pathlib import Path
 import shutil
+import tempfile
 
 import numpy as np
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
@@ -22,6 +23,27 @@ PALETTE = dict(backing=[.17, .23, .24], shelf=[.43, .35, .26], paper=[.72, .68, 
                metal=[.25, .28, .29], seam=[.235, .245, .25], patch=[.30, .305, .31],
                cover=[.29, .31, .32], slot=[.17, .20, .21], dirt=[.255, .26, .26],
                leaf=[.29, .43, .28], pot=[.60, .40, .28], soil=[.24, .22, .18])
+MAX_DISPLAY_BUILDINGS = 4
+MAX_TRIANGLES = 18000
+
+
+class StorefrontReviewRequired(ValueError):
+    def __init__(self, reason, counts, skipped, deferred):
+        super().__init__(reason)
+        self.counts = counts
+        self.skipped = skipped
+        self.deferred = deferred
+
+
+def review_views(report):
+    seen = set()
+    views = []
+    for display in report["displays"][report.get("retained_displays", len(report["displays"])):]:
+        key = display["building_id"], display["side"]
+        if key not in seen:
+            seen.add(key)
+            views.append(dict(name=f"storefront_{len(views):02}", **display["camera"]))
+    return views
 
 
 def batch_export(surfaces, path):
@@ -265,7 +287,8 @@ def street_geometry(data, masks, origin):
     return surfaces, records
 
 
-def display_jobs(city_path, city, data, eligible_ids=None, excluded_ids=(), theme_choices=None):
+def display_jobs(city_path, city, data, eligible_ids=None, excluded_ids=(), theme_choices=None,
+                 *, automatic=None):
     """Shared eligibility/obstacle contract for initial and additive display passes."""
     lookup = {building["id"]: building for building in data["buildings"]}
     spawn = np.asarray(data["spawn"])[[0, 2]]
@@ -275,18 +298,32 @@ def display_jobs(city_path, city, data, eligible_ids=None, excluded_ids=(), them
         if ident in excluded_ids or eligible_ids is not None and ident not in eligible_ids:
             continue
         relative = (Path(entry["scene"]).parent / "design.json").as_posix()
-        if entry.get("building_id") in lookup and relative in city["files"]:
-            report = read_json(asset_path(city_path, relative))
-            if (report.get("config", {}).get("frontage_layout") in ("retail", "gallery") or
-                    report.get("generator") == "lowrise" and report.get("layout") == "shop"):
-                candidates.append((entry, relative, report))
+        if ident not in lookup or relative not in city["files"]:
+            if automatic is not None and ident in lookup:
+                automatic["skipped"].append(dict(building_id=ident, reason="No inspectable opening catalog."))
+            continue
+        report = read_json(asset_path(city_path, relative))
+        if (report.get("config", {}).get("frontage_layout") in ("retail", "gallery") or
+                report.get("generator") == "lowrise" and report.get("layout") == "shop"):
+            candidates.append((entry, report))
     candidates.sort(key=lambda candidate: candidate[0]["building_id"] if theme_choices is not None else (
         Polygon(np.asarray(lookup[candidate[0]["building_id"]]["footprint"])[:, [0, 2]]).distance(Point(spawn)),
         candidate[0]["building_id"]))
     reserved = existing_prop_footprints(city_path, city)
     jobs, all_displays = [], []
-    for entry, relative, report in candidates:
+    if automatic is not None:
+        automatic["candidate_count"] = len(candidates)
+    for entry, report in candidates:
         building = lookup[entry["building_id"]]
+        if automatic is not None:
+            if len(jobs) >= MAX_DISPLAY_BUILDINGS:
+                automatic["deferred"].append(dict(building_id=building["id"], reason="Per-pass building budget reached; rerun on this candidate."))
+                continue
+            try:
+                verify_storefront(city_path, entry, building, report, automatic["relief_ids"])
+            except (ValueError, KeyError) as error:
+                automatic["skipped"].append(dict(building_id=building["id"], reason=str(error)))
+                continue
         obstacles = [Polygon(np.asarray(b["footprint"])[:, [0, 2]]).buffer(.03)
                      for b in data["buildings"] if b["id"] != building["id"]]
         obstacles += [LineString(np.asarray(r["centerline"])[:, [0, 2]]).buffer(r["width_m"]/2+.1)
@@ -294,12 +331,37 @@ def display_jobs(city_path, city, data, eligible_ids=None, excluded_ids=(), them
         obstacles += [Polygon(np.asarray(face)[:, [0, 2]]) for face in data.get("water", {}).get("triangles", [])]
         obstacles.append(reserved.buffer(.02))
         geometry, displays = display_geometry(building, report, obstacles, theme_choices=theme_choices)
+        if automatic is not None:
+            if not geometry:
+                automatic["skipped"].append(dict(building_id=building["id"], reason="No clear lower window panes fit the shared display kit."))
+                continue
+            triangles = sum(len(face)-2 for _, face, _, _ in geometry)
+            if triangles > automatic["remaining_triangles"]:
+                automatic["deferred"].append(dict(building_id=building["id"], reason="Cumulative triangle budget reached; review package capacity."))
+                continue
+            automatic["remaining_triangles"] -= triangles
         if geometry:
             jobs.append((entry, geometry, displays))
             all_displays.extend(displays)
-        if len(jobs) >= 4:
+        if automatic is None and len(jobs) >= MAX_DISPLAY_BUILDINGS:
             break
     return jobs, all_displays
+
+
+def verify_storefront(city_path, entry, building, report, relief_ids):
+    from tools.city_facade_relief import verified_lowrise
+
+    if (not entry["scene"].startswith("templates/") or report.get("generator") != "lowrise"
+            or report.get("layout") != "shop" or building["id"] in relief_ids):
+        raise ValueError("Storefront needs a shared shop template without separate façade overlays.")
+    points = np.asarray(building["footprint"])
+    center_x, center_z = Polygon(points[:, [0, 2]]).centroid.coords[0]
+    if (not np.allclose(points[:, 1], 0, atol=.001, rtol=0)
+            or not np.allclose(entry.get("translation", [0, 0, 0]), [center_x, 0, center_z], atol=.001, rtol=0)):
+        raise ValueError("Storefront needs a flat, unshifted template support plane.")
+    _, _, _, baseline = verified_lowrise(city_path, entry, building, report)
+    if baseline["levels"] != report["levels"]:
+        raise ValueError("Storefront level catalog differs from the verified template.")
 
 
 def build(city_path, output, require_displays=True):
@@ -370,23 +432,51 @@ def build(city_path, output, require_displays=True):
     return summary
 
 
-def extend_displays(city_path, output, eligible_ids=None):
+def extend_displays(city_path, output, eligible_ids=None, *, automatic=False):
     """Append displays to undecorated template buildings, retaining every inherited byte."""
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
     source = city_path.resolve().parent
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Street-life output must be new and separate.")
-    if not city.get("street_life"):
+    prior = city.get("street_life")
+    if not prior and not automatic:
         raise ValueError("Display extension requires an existing street-life report.")
-    previous = read_json(asset_path(city_path, city["street_life"]))
+    previous = (read_json(asset_path(city_path, prior)) if prior else
+                dict(kind="INFERRED_STOREFRONT_AND_STREET_LIFE", displays=[], details=[], triangles=0,
+                     collision_changed=False, source_map_changed=False, source_shells_changed=False,
+                     network_used=False, imagery_used=False, interiors_modeled=False))
     excluded = {d["building_id"] for d in previous["displays"]}
     kit = read_json(ROOT / "config/prop_kits.json")["kits"]["storefront_displays"]
     data = read_json(asset_path(city_path, city["map"]))
-    jobs, displays = display_jobs(city_path, city, data, eligible_ids, excluded, kit["extension_themes"])
+    if automatic:
+        relief = city.get("facade_relief")
+        relief_ids = ({row["building_id"] for row in read_json(asset_path(city_path, relief))["placements"]}
+                      if relief else set())
+        review = dict(skipped=[], deferred=[], relief_ids=relief_ids,
+                      remaining_triangles=MAX_TRIANGLES-previous["triangles"])
+        jobs, displays = display_jobs(city_path, city, data, eligible_ids, excluded, kit["extension_themes"],
+                                      automatic=review)
+        counts = dict(candidate_count=review["candidate_count"], retained_displays=len(previous["displays"]),
+                      added_displays=len(displays), added_buildings=len(jobs), deferred_count=len(review["deferred"]))
+        if not jobs:
+            raise StorefrontReviewRequired("No supported storefront displays.", counts,
+                                           review["skipped"], review["deferred"])
+    else:
+        jobs, displays = display_jobs(city_path, city, data, eligible_ids, excluded, kit["extension_themes"])
     added_triangles = sum(len(face)-2 for _, geometry, _ in jobs for _, face, _, _ in geometry)
-    if not jobs or previous["triangles"]+added_triangles > 18000:
+    if not jobs or previous["triangles"]+added_triangles > MAX_TRIANGLES:
         raise ValueError("No eligible undecorated storefronts or cumulative 18,000-triangle budget exceeded.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".storefront-", dir=output.parent) as temporary:
+        staged = Path(temporary)/"package"
+        summary = publish_displays(city_path, staged, city, data, jobs, displays, previous, added_triangles,
+                                   counts if automatic else None, review if automatic else None)
+        staged.rename(output)
+    return summary
+
+
+def publish_displays(city_path, output, city, data, jobs, displays, previous, added_triangles, counts, review):
     relative_folder = "street_life/extensions/"+digest(city_path)[:16]
     if any(relative.startswith(relative_folder+"/") for relative in city["files"]):
         raise ValueError("Display extension already exists.")
@@ -407,9 +497,12 @@ def extend_displays(city_path, output, eligible_ids=None):
         city["visual_layers"].append(dict(scene=f"{relative_folder}/display_{index}.gltf",
                                          attribution=f"{relative_folder}/ATTRIBUTION.md", translation=center.tolist()))
     summary = copy.deepcopy(previous)
-    summary.update(source_city_sha256=digest(city_path), previous_report=city["street_life"],
+    summary.update(source_city_sha256=digest(city_path), previous_report=city.get("street_life"),
                    added_displays=len(displays), added_triangles=added_triangles,
+                   retained_displays=len(previous["displays"]),
                    extension_policy="New template panes only; inherited displays and street wear preserved.")
+    if counts is not None:
+        summary.update(counts, skipped=review["skipped"], deferred=review["deferred"])
     summary["displays"] += displays
     summary["triangles"] += added_triangles
     write_json(folder / "report.json", summary)

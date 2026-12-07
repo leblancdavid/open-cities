@@ -376,6 +376,13 @@ the pipeline can append window vignettes on those newly generated buildings.
 Inherited displays and street wear are not regenerated. Additive displays use
 stable opening identities, the versioned shared kit and cumulative geometry
 budgets; blocked panes are skipped.
+The shared scenery batch can also start or continue a display-only pass on
+verified low-rise shop templates without a finished street mesh. It compares the
+installed shell and opening catalog with the shared template, leaves authored
+or separately overlaid façades for review, and records unsupported and
+budget-deferred shops. Reruns preserve existing displays and street wear and
+can add displays to up to four new shops per pass within 18,000 cumulative
+street-life triangles.
 An optional `bicycle_racks` stage (disabled in the default profile) extends the
 shared furniture kit on supported flat sidewalks. Its envelopes include bicycle
 space; authored door approaches, walking strips and inherited props are reserved.

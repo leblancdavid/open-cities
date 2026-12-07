@@ -35,6 +35,48 @@ class CityPipelineTests(unittest.TestCase):
         package_city(folder / "layout", folder / "city", "template_fixture", "Synthetic template city")
         return folder / "city/city.json"
 
+    def test_scenery_batch_continues_verified_storefronts_without_finished_streets(self):
+        def shops(layout):
+            for feature in layout["features"]:
+                if feature["id"] in ("fixture/house", "fixture/fuel"):
+                    feature["properties"] = {"building": "retail", "shop": "convenience",
+                                             "height": "4.2", "building:levels": "1"}
+            layout["features"].reverse()
+
+        source = self.make_city(self.folder / "batch_shops", shops)
+        templated = self.folder / "templated_batch_shops"
+        build(source, templated, self.arch_profile)
+        source = templated / "city.json"
+        city = validate(source)
+        bad_shop = next(e for e in city["visual_overrides"] if e.get("building_id") == "fixture/fuel")
+        relative = (Path(bad_shop["scene"]).parent / "design.json").as_posix()
+        design = read_json(templated / relative)
+        design["openings"][0]["width_m"] += .2
+        write_json(templated / relative, design)
+        city["files"][relative] = digest(templated / relative)
+        write_json(source, city)
+        first = self.folder / "first_batch_shops"
+        with patch("tools.city_street_life.MAX_DISPLAY_BUILDINGS", 1):
+            build(source, first, scenery_batch=True)
+        start_path = first / "city.json"
+        start = validate(start_path)
+        old = read_json(start_path.parent / start["street_life"])
+        self.assertEqual(old["added_buildings"], 1)
+        self.assertGreater(old["deferred_count"], 0)
+        self.assertEqual(old["details"], [])
+
+        second = self.folder / "continued_batch_shops"
+        build(start_path, second, scenery_batch=True)
+        end = validate(second / "city.json")
+        report = read_json(second / end["street_life"])
+        self.assertGreater(report["added_buildings"], 0)
+        self.assertTrue(any(row["building_id"] == "fixture/fuel" and "openings" in row["reason"]
+                            for row in report["skipped"]))
+        self.assertEqual(report["displays"][:report["retained_displays"]], old["displays"])
+        self.assertTrue(start["files"].items() <= end["files"].items())
+        self.assertEqual(start["map"], end["map"])
+        self.assertEqual(report["details"], [])
+
     @classmethod
     def tearDownClass(cls):
         cls.temp.cleanup()
