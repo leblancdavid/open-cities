@@ -90,7 +90,10 @@ class CityPipelineTests(unittest.TestCase):
         for key in ("fuel", "mall"):
             self.assertEqual(rows["fixture/"+key]["status"], "review_required")
             self.assertTrue(rows["fixture/"+key]["reason"])
-        self.assertEqual(rows["fixture/canopy"]["status"], "preserved")
+        self.assertNotIn("fixture/canopy", rows)
+        omission = next(row for row in self.first["source_import_skips"] if row["id"] == "fixture/canopy")
+        self.assertEqual(omission["capability"], "mapped_open_structure_geometry_v1")
+        self.assertTrue(omission["required_action"])
         self.assertFalse(self.first["network_used"])
 
     def test_mapped_hipped_roof_selects_shared_hip_template(self):

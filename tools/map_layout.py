@@ -247,11 +247,15 @@ def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
         raise ValueError("road_join_max_turn_deg must be between 0 and 45.")
     surfaces, buildings, roads, skipped = [], [], [], []
     from tools.building_passages import is_connector
+    from tools.building_templates import classify
     for feature in features:
         ident = str(feature["id"])
         tags = feature.get("properties", {})
         geometry = feature["geometry"]
         kind = geometry["type"]
+        if classify(tags)[0] == "roof_only" and kind in ("Polygon", "MultiPolygon"):
+            skipped.append(open_structure_review(ident))
+            continue
         if is_connector(tags) and kind in ("Polygon", "MultiPolygon"):
             skipped.append(dict(id=ident, reason="Elevated connector needs a qualified building passage; not grounded"))
             continue
@@ -395,6 +399,13 @@ def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
                   "building heights unless supplied by source tags"],
         config=cfg)
     return surfaces, report
+
+
+def open_structure_review(identity):
+    return dict(
+        id=identity, reason="Open roof/carport/canopy requires a dedicated geometry adapter; not enclosed",
+        capability="mapped_open_structure_geometry_v1",
+        required_action="Review mapped roof dimensions and support geometry; retain source evidence and do not infer walls, columns or access.")
 
 
 def run(input_path, manifest_path, output, cfg):

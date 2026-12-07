@@ -61,6 +61,30 @@ blockers. `requires_further_validation` is not assembly approval: reviewed
 asset/state inventories, expanded-source compatibility, geometry, native gates
 and matched visual review still have to pass. No geometry or selection changes.
 
+### Inherited open-structure omissions
+
+Fresh source import reports mapped roof/carport/canopy polygons instead of
+enclosing them. Supported at-grade expansion can retain those exact omission
+records and unchanged archived source evidence. The expansion report's
+`open_structure_preservation` lists retained source IDs and explicitly states
+that it generated no roof geometry and still requires review. Native preservation
+checks bind the inventory, source evidence and retained review rows. Repeated
+expansion carries the same omissions forward; source feature ordering does not
+change them.
+The shared scenery reservations retain their complete mapped polygons even
+though no roof meshes or building colliders were generated.
+
+This does not support roof reconstruction or migration of legacy enclosed roof
+blockouts, new open structures, missing review records, changed source geometry
+or dimensions, constrained terrain, columns or access. Those remain blockers.
+No geometry or collision is removed from the parent.
+
+Synthetic source/expansion fixture (new output suffix required):
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_open_structure_fixture --suffix YOUR_NEW_SUFFIX
+```
+
 ## Check a cached larger-area acquisition
 
 If a matching expanded cache already exists:

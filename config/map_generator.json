@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "mapped_open_structure_geometry_v1": {
+      "owner": "tools/map_layout.py",
+      "status": "review_required",
+      "automatic_selection": false,
+      "limits": [
+        "Fresh source imports recognize mapped roof, carport and canopy polygons and retain their archived source evidence and actionable omission records.",
+        "No enclosed walls, solid building collision, foundations, columns, roof dimensions or access are inferred.",
+        "The shared scenery reservation helper retains full mapped polygon exclusions; missing source evidence requires review rather than treating omissions as empty lots.",
+        "At-grade expansion can retain exact omission records for unchanged inherited source features; added roofs and legacy enclosed blockouts still require a dedicated adapter.",
+        "Geometry generation and preservation-aware migration remain unsupported; existing packages and reviewed assets are not rewritten."
+      ]
+    },
     "mapped_concrete_plaza_v1": {
       "owner": "tools/city_mapped_paving.py",
       "status": "available_with_review_limits",

@@ -1,3 +1,4 @@
+import copy
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,6 +52,57 @@ class MapLayoutTests(unittest.TestCase):
         _, report = self.build()
         self.assertEqual(len(report["buildings"]), 2)
         self.assertIn("Courtyard", report["skipped"][0]["reason"])
+
+    def test_open_structure_batch_is_reported_without_walls_collision_or_foundations(self):
+        ordinary = copy.deepcopy(self.data["features"][0])
+        ordinary["id"] = "fixture/ordinary"
+        ordinary["properties"]["name"] = "Carport"  # A name does not establish an open structure.
+        self.data["features"].append(ordinary)
+        for index, kind in enumerate(("roof", "carport", "canopy")):
+            feature = self.data["features"][index]
+            feature["properties"] = {"building": kind, "height": "4", "min_height": "3"}
+        before = copy.deepcopy(self.data)
+        surfaces, report = self.build()
+        self.assertEqual([row["id"] for row in report["buildings"]], ["fixture/ordinary"])
+        self.assertEqual(len(report["skipped"]), 3)
+        self.assertTrue(all(row["capability"] == "mapped_open_structure_geometry_v1"
+                            and row["required_action"] for row in report["skipped"]))
+        self.assertFalse(any(name.startswith("demo_building_") or name.startswith("foundation_demo_building_")
+                             for name, *_ in surfaces))
+        self.assertEqual(self.data, before)
+        self.data["features"].reverse()
+        reversed_surfaces, reversed_report = self.build()
+        self.assertEqual(surfaces, reversed_surfaces)
+        self.assertEqual(report, reversed_report)
+
+    def test_open_structure_omissions_survive_dem_export_and_source_archive(self):
+        from tools.reconstruct import write_json
+        from tests.test_terrain_elevation import fixture
+        self.data["features"][0]["properties"] = {"building": "roof"}
+        self.data["features"][1]["properties"] = {"building": "carport"}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source, manifest = folder / "layout.geojson", folder / "manifest.json"
+            write_json(source, self.data)
+            write_json(folder / "elevation.json", fixture())
+            write_json(manifest, dict(self.manifest, elevation="elevation.json"))
+            run(source, manifest, folder / "output", self.config)
+            report = read_json(folder / "output/map.json")
+            self.assertEqual(report["terrain"]["status"], "applied")
+            self.assertEqual([row["id"] for row in report["buildings"]], ["demo/building/north"])
+            self.assertEqual(len(report["skipped"]), 2)
+            self.assertTrue(all(row["required_action"] for row in report["skipped"]))
+            self.assertEqual(read_json(folder / "output/source_layout.geojson"), self.data)
+
+    def test_multipart_open_roof_has_one_source_review_and_no_generated_parts(self):
+        feature = self.data["features"][0]
+        feature["properties"] = {"building": "roof"}
+        polygon = feature["geometry"]["coordinates"]
+        feature["geometry"] = dict(type="MultiPolygon", coordinates=[polygon, copy.deepcopy(polygon)])
+        surfaces, report = self.build()
+        self.assertEqual([row["id"] for row in report["skipped"]], [feature["id"]])
+        self.assertEqual(len(report["buildings"]), 2)
+        self.assertFalse(any(name.startswith("demo_building_concave") for name, *_ in surfaces))
 
     def test_reversed_ring_works(self):
         self.data["features"][0]["geometry"]["coordinates"][0].reverse()
@@ -186,11 +238,18 @@ class RenoSnapshotTests(unittest.TestCase):
         self.assertFalse(report["provenance"]["model_ran"])
         self.assertFalse(report["provenance"]["imagery_used"])
         self.assertEqual(report["license"], "ODbL-1.0")
-        self.assertEqual(len(report["buildings"]), 41)
+        self.assertEqual(len(report["buildings"]), 32)
+        omitted = {row["id"] for row in report["skipped"]
+                   if row.get("capability") == "mapped_open_structure_geometry_v1"}
+        mapped_open = {row["id"] for row in data["features"]
+                       if row["properties"].get("building") in ("roof", "carport", "canopy")}
+        self.assertEqual(len(omitted), 9)
+        self.assertEqual(omitted, mapped_open)
+        self.assertTrue(omitted.isdisjoint({row["id"] for row in report["buildings"]}))
         connector = "osm/way/458353098"
         self.assertNotIn(connector, {row["id"] for row in report["buildings"]})
         self.assertIn(dict(id=connector, reason="Elevated connector needs a qualified building passage; not grounded"),
                       report["skipped"])
         self.assertEqual(len(report["roads"]), 42)
-        self.assertEqual(len(report["skipped"]), 16)
+        self.assertEqual(len(report["skipped"]), 25)
         self.assertEqual(sum(row["reason"].startswith("Building passage:") for row in report["skipped"]), 4)

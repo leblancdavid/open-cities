@@ -124,7 +124,7 @@
     "roof_only": {
       "status": "preserve",
       "variants": [],
-      "needs": ["Do not turn open roofs/canopies into enclosed buildings"]
+      "needs": ["Do not turn open roofs/canopies into enclosed buildings", "Fresh source imports omit unsupported geometry with review records; preserved legacy assets are not proof of correct open-structure reconstruction"]
     }
   }
 }

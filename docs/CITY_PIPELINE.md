@@ -154,7 +154,7 @@ mall layouts and standalone-node/building associations are not guessed.
 | Houses | Simple rectangular gabled/hipped/flat shells |
 | Unknown use | Neutral low-rise or generic mid-rise inference, labeled unknown |
 | Gas station / mall / religious | Recognized review items; dedicated template needed |
-| Open roofs / carports | Preserved, never enclosed as buildings |
+| Open roofs / carports | New imports omit unsupported geometry with review records; inherited assets remain protected, never newly enclosed |
 
 Regularized shells keep the existing simple-footprint, flat-ground, 8–48 m and
 2–16-level limits. Low-rise shells initially require four rectangular flat
@@ -203,6 +203,18 @@ new candidate before selecting it.
 
 Each candidate is geometry-preflighted. Existing visual overrides, including
 reviewed reconstructions, take precedence over inferred generation.
+
+Fresh imports no longer turn mapped `building=roof`, `carport` or `canopy`
+polygons into enclosed shells or solid building colliders. Their archived source
+geometry remains intact and `source_import_skips` carries an actionable review
+record under `mapped_open_structure_geometry_v1`. This is an omission, not
+generated roof geometry, approved access or a reconstructed structure. Existing
+packages are not rewritten or stripped. Exact omission records can continue
+through supported at-grade expansion when their source evidence is unchanged;
+new open structures and legacy enclosed blockouts still block that assembler.
+Their full mapped polygons remain conservative exclusions through the shared
+scenery reservation helper, so omission does not create empty lots for planting,
+paving, sidewalks or fixtures. Missing reservation evidence requires review.
 
 ## Persistent choices and overrides
 

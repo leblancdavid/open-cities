@@ -6,6 +6,50 @@ file as capabilities and blockers change.
 
 ## Current checkout follow-up (2026-12-07)
 
+The diagnostic slice was committed/pushed as `832ff80`. Subsequent work found
+that the initial source importer enclosed mapped roofs/carports/canopies before
+the finish pipeline could preserve them. Fresh imports now omit that unsupported
+geometry, retain its source archive and emit actionable
+`mapped_open_structure_geometry_v1` review records. This is not a roof generator.
+The shared scenery reservation helper still reserves their complete mapped
+polygons; unknown structure geometry does not become empty space for planting,
+paving, sidewalks or fixtures.
+
+Supported at-grade expansion can carry exact omission records for unchanged
+source features. It records retained IDs separately from generated geometry,
+and native preservation checks the inventory, original source evidence and
+review-row prefixes. Tests exercise a roof/carport/canopy batch, DEM export,
+multipart omission, retained exclusions, changed ordering, repeated expansion,
+missing records and a tampered inventory. New roofs and legacy enclosed
+blockouts still block expansion; no reviewed asset is removed.
+
+The pre-reservation combined tree passed all 845 tests, zero skips
+(`work/open_structures_full_20261207_v1/summary.json`). The initial native
+source/expansion fixture passed at `work/open_structures_native_20261207_v1`;
+its matched frozen overview was inspected, retaining the known clean/textured
+ground boundary. Final reservation-focused/native checks are recorded separately.
+The final reservation/expansion tests passed both focused cases (14.2 s).
+The final combined release tree passed all **845 tests, zero skips**, in
+374.4 s (`work/open_structures_release_20261207_v1/summary.json`), including the
+shared reservation changes.
+The refreshed native receipt at
+`work/open_structures_native_release_20261207_v1/verification.json` passed and
+was rechecked for freshness. Both east/west seams drove about 35 m in both
+directions; north remains explicitly uncovered. All four frozen parent/candidate
+overview/spawn PNGs match the initial inspected captures byte-for-byte. The
+visible clean-parent/textured-new-ground boundary remains a warning, not a fix.
+An earlier focused run overlapped implementation edits and correctly failed
+the immutable-framework stale-plan check; it is not a passing result
+(`work/open_structures_focused_20261207_v1`).
+
+Application was attempted with the current selection via the network-free plan
+at `work/selected_open_structures_audit_20261207_v2.json`. The selected
+`cities/reno_street_height_v3` still contains legacy roof blockouts and retains
+all previously identified constrained-terrain/finish/ownership blockers.
+Nothing was reimported, rebuilt or selected in place; no reload is needed.
+The next geometry/migration milestone is still a bounded evidence-backed roof
+adapter and inherited constrained-support preservation, not a larger allowlist.
+
 The initial full regression of `0e058e1` ran 838 tests: 836 passed, two failed,
 zero skipped. Both failures were optional local snapshot expectations that
 still counted an unqualified elevated connector as a grounded building; the

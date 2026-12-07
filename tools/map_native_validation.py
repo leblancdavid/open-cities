@@ -66,9 +66,26 @@ def preservation(parent, candidate):
     if report.get("parent_manifest_sha256") != digest(parent):
         raise ValueError("Expansion parent lineage does not match.")
     before, after = [read_json(asset_path(path, data["map"])) for path, data in ((parent, old), (candidate, city))]
-    for key in ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces"):
+    for key in ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces", "skipped"):
         if after.get(key, [])[:len(before.get(key, []))] != before.get(key, []):
             raise ValueError("Inherited map/collision prefix changed: "+key)
+    from tools.map_layout import open_structure_review
+    omitted_roofs = sorted(row["id"] for row in before.get("skipped", [])
+                           if row == open_structure_review(row["id"]))
+    if omitted_roofs:
+        expected = dict(retained_source_ids=omitted_roofs, geometry_generated=False,
+                        review_required=True,
+                        basis="Unchanged archived sources and exact inherited omission records; not roof geometry.")
+        if report.get("open_structure_preservation") != expected:
+            raise ValueError("Inherited open-structure omission inventory is missing or changed.")
+        from tools.map_expansion import features, source_evidence, source_paths
+        sources = [features(read_json(asset_path(path, source_paths(package)[0])))
+                   for path, package in ((parent, old), (candidate, city))]
+        built = {row["source_feature_id"] for row in after["buildings"]}
+        for identity in omitted_roofs:
+            if (identity in built or any(identity not in source for source in sources) or
+                    source_evidence(sources[0][identity]) != source_evidence(sources[1][identity])):
+                raise ValueError("Inherited open-structure source evidence or omission changed: "+identity)
     if (old.get("building_passages") != city.get("building_passages") or
             before.get("building_passages", []) != after.get("building_passages", [])):
         raise ValueError("Inherited building passage records or overhead collision changed.")

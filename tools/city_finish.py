@@ -108,6 +108,27 @@ def existing_prop_footprints(manifest_path, manifest):
     if relative and relative in manifest["files"]:
         for junction in read_json(asset_path(manifest_path, relative)).get("junctions", []):
             shapes.extend(Polygon(item["footprint"]) for item in junction.get("fixtures", []) if item.get("footprint"))
+    # An omitted structure is unknown geometry, not empty space for scenery.
+    relative = manifest.get("map")
+    if relative and relative in manifest["files"]:
+        data = read_json(asset_path(manifest_path, relative))
+        omissions = [row for row in data.get("skipped", [])
+                     if row.get("capability") == "mapped_open_structure_geometry_v1"]
+        if omissions:
+            from shapely.geometry import shape
+            from shapely.ops import transform
+            from tools.building_templates import classify
+            from tools.city_scenery import projection
+            from tools.map_expansion import features, source_paths
+            layout, _ = source_paths(manifest)
+            source = features(read_json(asset_path(manifest_path, layout)))
+            project = projection(data["georeference"]["origin_lon_lat"])
+            for row in omissions:
+                feature = source.get(row["id"])
+                if (feature is None or classify(feature["properties"])[0] != "roof_only" or
+                        feature["geometry"]["type"] not in ("Polygon", "MultiPolygon")):
+                    raise ValueError("Open-structure reservation lost its mapped source: "+row["id"])
+                shapes.append(transform(project, shape(feature["geometry"])))
     return unary_union(shapes)
 
 

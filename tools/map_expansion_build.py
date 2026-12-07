@@ -225,10 +225,18 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     frozen_source_ids = set(report["source_diff"]["unchanged"]) | set(report["source_diff"]["metadata_only"])
     if not (passage_roads | passage_spans) <= frozen_source_ids:
         raise ValueError("Mapped passage roads and spans must retain their complete inherited source geometry and tags.")
+    from tools.map_layout import open_structure_review
+    omitted_roofs = {row["id"] for row in data.get("skipped", [])
+                     if row == open_structure_review(row["id"])}
+    built_sources = {row["source_feature_id"] for row in data["buildings"]}
+    retained_roofs = []
     for feature in source["features"]:
         tags = feature["properties"]
         if classify(tags)[0] == "roof_only":
-            raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
+            identity = feature["id"]
+            if identity not in frozen_source_ids or identity not in omitted_roofs or identity in built_sources:
+                raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
+            retained_roofs.append(identity)
         if is_connector(tags) and feature["id"] not in passage_spans:
             raise ValueError("New or unresolved building connectors require a dedicated expansion adapter.")
         tunnel = tags.get("tunnel")
@@ -243,6 +251,14 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     local_plan = inherited_passage_entries(parent, city, data, replay_split=True)
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
                                        inherited_passage_entries=local_plan)
+    if retained_roofs:
+        generated_omissions = {row["id"] for row in generated.get("skipped", [])
+                               if row == open_structure_review(row["id"])}
+        if not set(retained_roofs) <= generated_omissions:
+            raise ValueError("Expansion lost inherited open-structure review records.")
+        report["open_structure_preservation"] = dict(
+            retained_source_ids=sorted(retained_roofs), geometry_generated=False,
+            review_required=True, basis="Unchanged archived sources and exact inherited omission records; not roof geometry.")
     if generated.get("building_passages", []) != passages:
         raise ValueError("Expansion could not reproduce inherited mapped passage support and overhead collision.")
     split_ids = {row["building_id"] for row in passages if row["mode"] == "split_blockout"}
@@ -392,6 +408,8 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         if report.get("reviewed_preservation"):
             record["reviewed_preservation"] = report["reviewed_preservation"]
             record["accepted_preflight_blockers"] = report["accepted_preflight_blockers"]
+        if report.get("open_structure_preservation"):
+            record["open_structure_preservation"] = report["open_structure_preservation"]
         atomic_json(folder / "report.json", record)
         result = copy.deepcopy(city)
         result["redistribution_approved"] = False  # Parent approval cannot approve newly added geography.

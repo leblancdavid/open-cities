@@ -104,6 +104,118 @@ def ground_finish_fixture(owner, *, with_woodland=False):
     return case, generator.export(case.job, case.folder/"cache")
 
 
+def open_structure_fixture(owner):
+    raw = copy.deepcopy(fixtures.RAW)
+    for identity, kind, west in ((301, "roof", -.0003), (302, "carport", .0002), (303, "canopy", .00035)):
+        raw["elements"].append(dict(
+            type="way", id=identity, tags={"building": kind},
+            geometry=[dict(lon=x, lat=y) for x, y in
+                      [(west, .0002), (west+.00008, .0002), (west+.00008, .00028),
+                       (west, .00028), (west, .0002)]]))
+    with patch.object(fixtures, "RAW", raw):
+        return fixture(owner, bounds=[-.0015, -.0007, .0015, .0015])
+
+
+class OpenStructureExpansionTests(unittest.TestCase):
+    def test_missing_inherited_omission_is_not_silently_migrated(self):
+        case, _ = open_structure_fixture(self)
+        city = validate(case.parent)
+        map_path = asset_path(case.parent, city["map"])
+        data = read_json(map_path)
+        data["skipped"] = [row for row in data["skipped"] if row["id"] != "osm/way/301"]
+        write_json(map_path, data)
+        city["files"][city["map"]] = digest(map_path)
+        write_json(case.parent, city)
+        job = case.folder / "missing_omission_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):
+            generator.acquire_expansion(case.parent, [-.0015, -.0007, .0015, .0015], job, allow_download=True)
+        cache = generator.export(job, case.folder / "missing_omission_cache")
+        before = generator.tree_hashes(case.parent.parent)
+        output = case.folder / "missing_omission_expanded"
+        with self.assertRaisesRegex(ValueError, "must not be enclosed"):
+            assembler.build(case.parent, cache, output)
+        self.assertFalse(output.exists())
+        self.assertEqual(before, generator.tree_hashes(case.parent.parent))
+
+    def test_unchanged_omissions_survive_reordered_and_repeated_expansion(self):
+        case, cache = open_structure_fixture(self)
+        before = generator.tree_hashes(case.parent.parent)
+        output = case.folder / "open_structures_expanded"
+        assembler.build(case.parent, cache, output)
+        candidate = output / "city.json"
+        city = validate(candidate)
+        parent_city = validate(case.parent)
+        data = read_json(asset_path(candidate, city["map"]))
+        prior = read_json(asset_path(case.parent, parent_city["map"]))
+        retained = ["osm/way/301", "osm/way/302", "osm/way/303"]
+        report = read_json(asset_path(candidate, city["expansion"]))["open_structure_preservation"]
+        self.assertEqual(report["retained_source_ids"], retained)
+        self.assertFalse(report["geometry_generated"])
+        self.assertTrue(report["review_required"])
+        self.assertEqual(data["skipped"][:len(prior["skipped"])], prior["skipped"])
+        self.assertFalse(set(retained) & {row["source_feature_id"] for row in data["buildings"]})
+        self.assertLessEqual(parent_city["files"].items(), city["files"].items())
+        self.assertEqual(before, generator.tree_hashes(case.parent.parent))
+        native.preservation(case.parent, candidate)
+        from tools.city_finish import existing_prop_footprints
+        from tools.city_scenery import projection
+        from shapely.geometry import shape
+        from shapely.ops import transform
+        project = projection(data["georeference"]["origin_lon_lat"])
+        source, _ = preflight.source_paths(parent_city)
+        archived = read_json(asset_path(case.parent, source))
+        reservations = existing_prop_footprints(candidate, city)
+        from tools.city_urban_surfaces import reservations as surface_reservations
+        from tools.natural_planting import planting_area
+        surface_exclusions = surface_reservations(candidate, city, data)
+        plantable = planting_area(candidate, city, data)
+        for feature in archived["features"]:
+            if feature["id"] in retained:
+                area = transform(project, shape(feature["geometry"]))
+                self.assertTrue(reservations.covers(area))
+                self.assertTrue(surface_exclusions.covers(area))
+                self.assertTrue(plantable.intersection(area).is_empty)
+        missing_source = copy.deepcopy(city)
+        missing_source["files"].pop(preflight.source_paths(city)[0])
+        with self.assertRaisesRegex(ValueError, "present and hashed"):
+            existing_prop_footprints(candidate, missing_source)
+        record_path = asset_path(candidate, city["expansion"])
+        original_record, original_city = record_path.read_bytes(), candidate.read_bytes()
+        try:
+            tampered = read_json(record_path)
+            tampered["open_structure_preservation"]["retained_source_ids"].pop()
+            write_json(record_path, tampered)
+            changed = copy.deepcopy(city)
+            changed["files"][city["expansion"]] = digest(record_path)
+            write_json(candidate, changed)
+            with self.assertRaisesRegex(ValueError, "omission inventory"):
+                native.preservation(case.parent, candidate)
+        finally:
+            record_path.write_bytes(original_record)
+            candidate.write_bytes(original_city)
+
+        bounds = [-.0018, -.0008, .0022, .0018]
+        case.raw["elements"][0]["geometry"][0]["lon"] = bounds[0]
+        case.raw["elements"][0]["geometry"][-1]["lon"] = bounds[2]
+        case.raw["elements"].reverse()
+        job = case.folder / "open_structures_second_capture"
+        with patch.object(acquisition, "download_bbox", side_effect=case.download), \
+                patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):
+            generator.acquire_expansion(candidate, bounds, job, allow_download=True)
+        second_cache = generator.export(job, case.folder / "open_structures_second_cache")
+        second = case.folder / "open_structures_second"
+        assembler.build(candidate, second_cache, second)
+        final = validate(second / "city.json")
+        final_data = read_json(asset_path(second / "city.json", final["map"]))
+        self.assertEqual(final_data["skipped"][:len(data["skipped"])], data["skipped"])
+        self.assertLessEqual(city["files"].items(), final["files"].items())
+        final_report = read_json(asset_path(second / "city.json", final["expansion"]))
+        self.assertEqual(final_report["open_structure_preservation"], report)
+        self.assertTrue(existing_prop_footprints(second / "city.json", final).equals(reservations))
+        native.preservation(candidate, second / "city.json")
+
+
 class MappedGroundExpansionTests(unittest.TestCase):
     def test_ground_reports_and_layers_survive_expansion_then_scenery_can_continue(self):
         case, cache = ground_finish_fixture(self)
