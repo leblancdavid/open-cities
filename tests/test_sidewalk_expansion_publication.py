@@ -18,7 +18,7 @@ from tools.reconstruct import read_json, write_json
 
 class SeparatePathPublicationTests(unittest.TestCase):
     def test_plan_and_publication_qualify_several_added_paths_only_on_new_ground(self):
-        case, cache = path_fixture(self, publication_paths=True)
+        case, cache = path_fixture(self, publication_paths=True, tile_limit=15)
         source_dir = case.folder/"expanded_paths"
         assembly.build(case.parent, cache, source_dir, preserve_reviewed=True)
         source = source_dir/"city.json"
@@ -26,7 +26,7 @@ class SeparatePathPublicationTests(unittest.TestCase):
         original = active(source)
         plan_path = case.folder/"separate_path_plan.json"
         plan = planner.write_plan(case.parent, source, plan_path)
-        self.assertEqual(plan["assessed_path_ids"], [f"osm/way/{i}" for i in (203, 204, 205, 206)])
+        self.assertEqual(plan["assessed_path_ids"], [f"osm/way/{i}" for i in (203, 204, 205, 206, 207)])
         protected = shape(plan["inherited_ground_exclusion"])
         self.assertGreater(len(plan["proposals"]), 1)
         for row in plan["proposals"]:
@@ -35,12 +35,15 @@ class SeparatePathPublicationTests(unittest.TestCase):
         self.assertTrue({"osm/way/203", "osm/way/204"} <= {row["source_path_id"] for row in plan["proposals"]})
         for identity, reason in (("osm/way/205", "conflicts"), ("osm/way/206", "width required")):
             self.assertTrue(any(row.get("source_path_id") == identity and reason in row["reason"] for row in plan["skipped"]))
+        self.assertEqual({(row["source_path_id"], row["budget"]) for row in plan["deferred"]},
+                         {("osm/way/207", "maximum_tiles")})
 
         output = case.folder/"published_paths"
         report = publication.build(case.parent, source, plan_path, output)
         candidate = output/"city.json"
         city = validate(candidate)
         self.assertEqual(report["added_path_tiles"], len(plan["proposals"]))
+        self.assertEqual(report["deferred"], plan["deferred"])
         self.assertEqual(report["placements"][:len(original["placements"])], original["placements"])
         self.assertEqual(old_city["visual_layers"], city["visual_layers"][:len(old_city["visual_layers"])])
         self.assertTrue(old_city["files"].items() <= city["files"].items())
@@ -62,9 +65,17 @@ class SeparatePathPublicationTests(unittest.TestCase):
         source = source_dir/"city.json"
         plan_path = case.folder/"historical_road_plan.json"
         output = case.folder/"historical_road_publication"
-        with patch.object(planner, "added_paths", return_value={}):
+        original_proposals = planner.proposal_geometry
+
+        def historical_proposals(*args, **kwargs):
+            kwargs["report_deferrals"] = False
+            return original_proposals(*args, **kwargs)
+
+        with patch.object(planner, "added_paths", return_value={}), \
+                patch.object(planner, "proposal_geometry", side_effect=historical_proposals):
             prior = planner.write_plan(case.parent, source, plan_path)
             self.assertNotIn("assessed_path_ids", prior)
+            self.assertNotIn("deferred", prior)
             self.assertTrue(prior["proposals"])
             publication.build(case.parent, source, plan_path, output)
         self.assertIn("osm/way/203", planner.plan(case.parent, source)["assessed_path_ids"])

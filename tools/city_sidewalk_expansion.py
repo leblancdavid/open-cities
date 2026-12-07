@@ -43,7 +43,7 @@ def added_paths(parent, old, candidate, city):
 
 
 def proposal_geometry(data, old_data, faces, forbidden, profile, retained, *, paths=(),
-                      path_source_layout_sha256=None):
+                      path_source_layout_sha256=None, report_deferrals=True):
     """Use the shared generator with cumulative budgets; never revisit inherited features."""
     from tools.map_expansion_build import ground_box
     cfg = copy.deepcopy(sidewalks.validate_policy(profile))
@@ -64,14 +64,22 @@ def proposal_geometry(data, old_data, faces, forbidden, profile, retained, *, pa
     cfg["triangle_budget"] -= used
     protected = ground_box(old_data).buffer(policy()["inherited_ground_clearance_m"])
     blocked = unary_union([forbidden, protected])
+    deferred = [] if report_deferrals else None
     if cfg["maximum_tiles"] == 0 or cfg["triangle_budget"] == 0:
         geometry = []
-        proposals, skipped = [], [dict(source_id=row["id"], reason="Cumulative sidewalk budget exhausted.")
-                                  for row in sorted(roads, key=lambda row: row["id"])]
-        skipped.extend(dict(source_path_id=row["id"], reason="Cumulative sidewalk budget exhausted.")
-                       for row in paths)
+        proposals, skipped = [], []
+        pending = [dict(source_id=row["id"]) for row in sorted(roads, key=lambda row: row["id"])]
+        pending.extend(dict(source_path_id=row["id"]) for row in sorted(paths, key=lambda row: row["id"]))
+        budget = "maximum_tiles" if cfg["maximum_tiles"] == 0 else "triangle_budget"
+        for item in pending:
+            row = dict(item, reason="Cumulative sidewalk budget exhausted.")
+            if deferred is None:
+                skipped.append(row)
+            else:
+                deferred.append(dict(row, budget=budget))
     else:
-        proposals, skipped, geometry = sidewalks.generate(dict(data, roads=roads), faces, blocked, cfg, paths=paths)
+        proposals, skipped, geometry = sidewalks.generate(dict(data, roads=roads), faces, blocked, cfg,
+                                                         paths=paths, deferred=deferred)
     old_ids = {row["anchor_id"] for row in retained}
     if any(row["anchor_id"] in old_ids for row in proposals):
         raise ValueError("New-area proposal reuses an inherited sidewalk anchor.")
@@ -82,6 +90,8 @@ def proposal_geometry(data, old_data, faces, forbidden, profile, retained, *, pa
                              proposed_tiles=len(proposals),
                              proposed_triangles=sum(row["triangles"] for row in proposals),
                              maximum_tiles=profile["maximum_tiles"], triangle_budget=profile["triangle_budget"]))
+    if deferred is not None:
+        result["deferred"] = deferred
     if paths:
         result.update(scope=PATH_SCOPE, assessed_path_ids=sorted(path["id"] for path in paths),
                       path_source_layout_sha256=path_source_layout_sha256)

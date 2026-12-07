@@ -48,7 +48,7 @@ def fixture(owner, with_tiles=True, pipeline=False):
     return case, capture(case, case.parent, BOUNDS, "first")
 
 
-def path_fixture(owner, *, publication_paths=False, road_sides=False, inherited_width=True):
+def path_fixture(owner, *, publication_paths=False, road_sides=False, inherited_width=True, tile_limit=None):
     raw = copy.deepcopy(acquisition_fixtures.RAW)
     if road_sides:
         raw["elements"][0]["tags"].update(sidewalk="left", **{"sidewalk:left:width": "4.5"})
@@ -67,7 +67,12 @@ def path_fixture(owner, *, publication_paths=False, road_sides=False, inherited_
     with patch.object(acquisition_fixtures, "RAW", raw):
         case.setUp()
     output = case.folder/"path_parent"
-    sidewalks.build(case.parent, output)
+    if tile_limit is None:
+        sidewalks.build(case.parent, output)
+    else:
+        profile = case.folder/"bounded_sidewalk_profile.json"
+        write_json(profile, dict(sidewalks.policy(), maximum_tiles=tile_limit))
+        sidewalks.build(case.parent, output, profile)
     case.parent = output/"city.json"
     building = next(row for row in case.raw["elements"] if row["id"] == 102)
     for point in building["geometry"]:
@@ -79,6 +84,8 @@ def path_fixture(owner, *, publication_paths=False, road_sides=False, inherited_
         unknown = sidewalk(206, .00098, .00160, -.00040)
         unknown["tags"].pop("width")
         case.raw["elements"].append(unknown)
+        if tile_limit is not None:
+            case.raw["elements"].append(sidewalk(207, .00098, .00160, -.00045))
     case.raw["elements"].reverse()
     return case, capture(case, case.parent, BOUNDS, "path_growth")
 

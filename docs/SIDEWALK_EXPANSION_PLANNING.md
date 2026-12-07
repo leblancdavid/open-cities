@@ -46,7 +46,12 @@ arbitrary/custom scene prefixes remain unsupported. The corresponding native
 sidewalk support check recognizes the same names.
 
 Retained tile and triangle counts consume the cumulative budgets before any
-new proposal is considered. No quota filling, narrower/sliver tiles or removal
+new proposal is considered. Plans and publication reports list budget deferrals
+separately from evidence and support rejections. If a scan stops, its deferral
+identifies where it stopped and records the remaining work. Feature ID lists
+describe the plan's scope; deferred portions still require review. The publisher
+uses the frozen budget and does not automatically resume the scan or raise its
+limits. No quota filling, narrower/sliver tiles or removal
 of previous choices is allowed. Stable road-side or path-slot anchors accompany
 observed evidence, footprints and support qualification. Path plans also bind
 the expanded source layout hash.

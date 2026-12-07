@@ -62,6 +62,8 @@ class ExpansionSidewalkPlanTests(unittest.TestCase):
         result = expansion.propose(data, before, faces, Polygon(), cfg, retained)
         self.assertEqual(result["proposals"], [])
         self.assertEqual(retained, original)
+        self.assertEqual(result["skipped"], [])
+        self.assertEqual([item["budget"] for item in result["deferred"]], ["triangle_budget"])
         retained[0]["triangles"] += 1
         with self.assertRaisesRegex(ValueError, "budget"):
             expansion.propose(data, before, faces, Polygon(), cfg, retained)
@@ -71,6 +73,8 @@ class ExpansionSidewalkPlanTests(unittest.TestCase):
         self.assertEqual(len(result["proposals"]), 1)
         self.assertEqual(result["budgets"]["retained_tiles"], 1)
         self.assertEqual(result["budgets"]["proposed_tiles"], 1)
+        self.assertTrue(result["deferred"])
+        self.assertTrue(all(item["budget"] == "maximum_tiles" for item in result["deferred"]))
 
     def test_order_rotation_reservations_and_missing_evidence_remain_conservative(self):
         data, before, faces = geometry()
