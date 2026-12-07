@@ -505,10 +505,11 @@ def verification(city_path, godot, output, root=ROOT):
             fixtures = read_json(asset_path(city_path, city["lamp_props"]))
             views.extend(fixture_views(fixtures))
         if run.get("enabled", {}).get("terrain_sidewalks"):
-            from tools.city_terrain_sidewalks import path_review_views
+            from tools.city_terrain_sidewalks import review_views as sidewalk_views
             sidewalk_report = read_json(asset_path(city_path, city["terrain_sidewalks"]))
-            views.extend(path_review_views(sidewalk_report))
-            added = [row for row in sidewalk_report["placements"] if "source_road_id" in row]
+            views.extend(sidewalk_views(sidewalk_report))
+            added = [row for row in sidewalk_report["placements"] if "source_road_id" in row
+                     and "adjacent_road" not in row["support"]]
             for index, item in enumerate(added[:2]):
                 low, high = item["bounds_min"], item["bounds_max"]
                 target = [(a+b)/2 for a, b in zip(low, high)]

@@ -228,9 +228,10 @@
         "Explicit mapped sidewalk sides and numeric widths, supported surface/road family and source-direction binding required.",
         "Separately mapped straight sidewalk ways need explicit widths and exported ground. No inferred road association or fixture support.",
         "On recognized constrained terrain, separate paths require matching rendered and collision ground outside protected river, bridge and approach areas.",
+        "Constrained road-side paths additionally require supported ground to an at-grade adjacent road edge.",
         "Whole-width straight tiles with full support, grade/overlap and inherited-object exclusions; blocked tiles remain gaps.",
         "Finite source/candidate/tile/triangle budgets, stable road/side/slot identities, original bytes and choices retained.",
-        "No automatic continuation, separate-path expansion migration or general street-replacement migration."
+        "No automatic continuation, separate-path/constrained expansion migration or general street-replacement migration."
       ]
     },
     "street_fixture_continuation_v1": {

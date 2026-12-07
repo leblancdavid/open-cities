@@ -289,8 +289,10 @@ unsupported grade separation go to review. These visual paths do not create
 road associations or qualify sites for lamps, furniture or signs. On recognized
 river-and-bridge terrain, a separate path must stay outside the inherited water,
 bank, deck, rail and approach protection areas. The whole tile must also match
-exported ground collision. Road-side sidewalks on constrained terrain and
-expansion of finished separate-path packages still require dedicated adapters.
+exported ground collision. Road-side tiles on that terrain additionally require
+an at-grade adjoining road deck and supported ground across the gap to the
+tile. Expansion of these finished constrained or separate-path sidewalks still
+requires dedicated preservation checks.
 
 For an explicit blockout finish pass, `tools.city_urban_surfaces --building-id`
 can limit inferred mineral paving accents to selected buildings. The separate

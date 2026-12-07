@@ -26,7 +26,7 @@ CAPABILITY = "mapped_terrain_sidewalks_v1"
 KIND = "MAPPED_TERRAIN_SIDEWALKS"
 PATH_BASIS = "mapped_path_alignment_and_width_inferred_finish"
 NUMERIC_WIDTH = re.compile(r"\d+(?:\.\d+)?\s*(?:m)?")
-ROAD_SIDE_BLOCKER = "Road-side sidewalks on constrained terrain need a dedicated adapter."
+ROAD_SURFACE_OFFSET_M = .025
 
 
 def signature(value):
@@ -145,17 +145,20 @@ def path_alignment(feature, project, cfg):
     return chord, width
 
 
-def path_review_views(report):
-    paths = [row for row in report["placements"] if "source_path_id" in row]
+def review_views(report):
+    paths, roads = {}, {}
+    for row in report["placements"]:
+        if "source_path_id" in row:
+            paths.setdefault(row["source_path_id"], row)
+        elif "adjacent_road" in row["support"]:
+            roads.setdefault((row["source_road_id"], row["source_side"]), row)
     views = []
-    for index, identity in enumerate(dict.fromkeys(row["source_path_id"] for row in paths)):
-        if index >= 4:
-            break
-        row = next(row for row in paths if row["source_path_id"] == identity)
-        low, high = np.asarray(row["bounds_min"]), np.asarray(row["bounds_max"])
-        center = (low+high)/2
-        views.append(dict(name=f"sidewalk_path_{index:02}", target=center.tolist(),
-                          position=(center+[11, 10, 8]).tolist(), fov=60))
+    for name, groups in (("sidewalk_path", paths), ("sidewalk_road", roads)):
+        for index, row in enumerate(list(groups.values())[:4]):
+            low, high = np.asarray(row["bounds_min"]), np.asarray(row["bounds_max"])
+            center = (low+high)/2
+            views.append(dict(name=f"{name}_{index:02}", target=center.tolist(),
+                              position=(center+[11, 10, 8]).tolist(), fov=60))
     return views
 
 
@@ -199,38 +202,57 @@ def constrained_reservations(data, spacing):
     return unary_union(shapes)
 
 
+def surfaces_agree(area, upper, lower, *, offset=0, tolerance=.0003):
+    """Compare clipped piecewise planes, including their internal seams."""
+    for upper_index in upper.tree.query(area, predicate="intersects"):
+        clipped = upper.polygons[upper_index].intersection(area)
+        for lower_index in lower.tree.query(clipped, predicate="intersects"):
+            common = clipped.intersection(lower.polygons[lower_index])
+            xy = shapely.get_coordinates(common)
+            if not len(xy):
+                continue
+            sx, sz, base = upper.planes[upper_index]-lower.planes[lower_index]
+            if np.any(np.abs(xy[:, 0]*sx+xy[:, 1]*sz+base-offset) > tolerance):
+                return False
+    return True
+
+
 def collision_qualification(area, rendered, collision, limits):
-    """Compare the two clipped piecewise planes, including their internal seams."""
     try:
         qualification = collision.qualify(area, limits)
     except ValueError as error:
         raise ValueError("Ground collision does not fully support this sidewalk tile: "+str(error)) from error
-    for visual_index in rendered.tree.query(area, predicate="intersects"):
-        visual = rendered.polygons[visual_index].intersection(area)
-        for physical_index in collision.tree.query(visual, predicate="intersects"):
-            common = visual.intersection(collision.polygons[physical_index])
-            xy = shapely.get_coordinates(common)
-            if not len(xy):
-                continue
-            sx, sz, base = rendered.planes[visual_index]-collision.planes[physical_index]
-            if np.any(np.abs(xy[:, 0]*sx+xy[:, 1]*sz+base) > .0003):
-                raise ValueError("Rendered ground and ground collision disagree within the sidewalk tile.")
+    if not surfaces_agree(area, rendered, collision):
+        raise ValueError("Rendered ground and ground collision disagree within the sidewalk tile.")
     return qualification
 
 
+def adjacent_road_qualification(corridor, probe, protected, rendered, collision, road_deck, limits):
+    """Prove the ground reaches a supported dry, at-grade edge of the mapped road."""
+    if protected.intersects(corridor):
+        raise ValueError("Adjacent road edge enters protected water, bridge, rail or approach terrain.")
+    rendered.qualify(corridor, limits)
+    ground = collision_qualification(corridor, rendered, collision, limits)
+    try:
+        deck = road_deck.qualify(probe, limits)
+    except ValueError as error:
+        raise ValueError("Adjacent road edge lacks a continuous qualified road deck: "+str(error)) from error
+    if not surfaces_agree(probe, road_deck, collision, offset=ROAD_SURFACE_OFFSET_M, tolerance=.012):
+        raise ValueError("Adjacent road deck is not at grade with the sidewalk ground.")
+    return dict(ground=ground, deck=deck, expected_road_offset_m=ROAD_SURFACE_OFFSET_M)
+
+
 def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
-    roads = data["roads"] if constrained is None else []
+    roads = data["roads"]
     if len(roads) > cfg["maximum_road_records"] or len({row["id"] for row in roads}) != len(roads):
         raise ValueError("Sidewalk road inventory exceeds its budget or has duplicate stable IDs.")
     support = TriangleSurface(faces)
     placed, skipped, geometry = [], [], []
-    collision, protected = constrained if constrained is not None else (None, None)
-    if constrained is not None:
-        skipped.append(dict(reason=ROAD_SIDE_BLOCKER))
+    collision, protected, road_deck = constrained if constrained is not None else (None, None, None)
     examined, used = 0, 0
     occupied = Polygon()
 
-    def add_tile(record, area):
+    def add_tile(record, area, *, approach=None):
         nonlocal used, occupied
         if len(placed) >= cfg["maximum_tiles"]:
             raise ValueError("Cumulative sidewalk tile budget exhausted.")
@@ -244,6 +266,10 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
         if collision is not None:
             support_record["ground_collision_qualification"] = collision_qualification(
                 area, support, collision, cfg["support"])
+        if approach is not None:
+            corridor, probe = approach
+            support_record["adjacent_road"] = adjacent_road_qualification(
+                corridor, probe, protected, support, collision, road_deck, cfg["support"])
         parts = supported_paving_faces(support, area, cfg["surface_offset_m"], color=cfg.get("sidewalk_color"))
         if not parts or used+len(parts) > cfg["triangle_budget"]:
             raise ValueError("Sidewalk triangle budget exhausted; no partial tile published.")
@@ -262,6 +288,8 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
     for road in sorted(roads, key=lambda row: row["id"]):
         try:
             sides = observed_sides(road, cfg)
+            if constrained is not None and road_deck is None:
+                raise ValueError("Constrained road-side sidewalks need inspectable road collision.")
             points = np.asarray(road["centerline"], dtype=float)
             if (points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all() or
                     not 2 <= len(points) <= cfg["maximum_points_per_road"] or
@@ -296,11 +324,20 @@ def generate(data, faces, forbidden, cfg, *, paths=(), constrained=None):
                     inner = road["width_m"]/2+cfg["road_gap_m"]
                     area = Polygon([a+normal*inner, b+normal*inner,
                                     b+normal*(inner+side["width_m"]), a+normal*(inner+side["width_m"])])
+                    approach = None
+                    if constrained is not None:
+                        # The half-metre strip inside the nominal edge should follow
+                        # actual asphalt support. The gap to the tile must not hide a drop.
+                        inset = road["width_m"]/2-.75
+                        start, end = a+normal*inset, b+normal*inset
+                        probe = Polygon([start, end, end+normal*.5, start+normal*.5])
+                        corridor = Polygon([start, end, b+normal*inner, a+normal*inner])
+                        approach = corridor, probe
                     try:
                         add_tile(dict(anchor_id=identity, source_road_id=road["id"],
                              source_feature_id=road["source_feature_id"], source_side=side["side"],
                              source_distance_m=along, observed=dict(sidewalk=road["properties"]["sidewalk"], **side),
-                             basis="mapped_presence_and_width_inferred_alignment_and_finish"), area)
+                             basis="mapped_presence_and_width_inferred_alignment_and_finish"), area, approach=approach)
                     except ValueError as error:
                         skipped.append(dict(anchor_id=identity, reason=str(error)))
         except ValueError as error:
@@ -388,8 +425,6 @@ def review_evidence(city_path, city):
                   else "Requires an eligible straight path and continuous exported ground support.")
         paths.append(dict(source_feature_id=feature["id"], mapped_width=width, reason=reason))
     return dict(terrain_blocker=terrain_blocker(data), road_side_evidence_count=eligible_roads,
-                 road_side_terrain_blocker=(ROAD_SIDE_BLOCKER
-                     if data.get("terrain", {}).get("capability") == CONSTRAINED_CAPABILITY else None),
                 road_side_review_count=len(road_rows), road_side_review=road_rows[:100],
                 source_layout_sha256=layout_hash, separate_paths_count=len(paths) if layout_hash else None,
                 separate_paths_missing_width_count=sum(row["mapped_width"] is None or
@@ -415,13 +450,19 @@ def build(city_path, output, profile=ROOT / "config/terrain_sidewalks.json"):
     paths, layout_hash = separate_paths(city_path, original)
     constrained = None
     if data["terrain"]["capability"] == CONSTRAINED_CAPABILITY:
-        if not any(NUMERIC_WIDTH.fullmatch(str(path["properties"].get("width", "")).strip()) for path in paths):
-            raise ValueError("Constrained terrain sidewalk paths need mapped numeric widths; "+ROAD_SIDE_BLOCKER)
+        has_path_width = any(NUMERIC_WIDTH.fullmatch(str(path["properties"].get("width", "")).strip()) for path in paths)
+        has_road_width = any(key.startswith("sidewalk:") and key.endswith(":width")
+                             or key == "sidewalk:width" for road in data["roads"] for key in road["properties"])
+        if not has_path_width and not has_road_width:
+            raise ValueError("Constrained terrain sidewalks need mapped numeric widths on a road side or separate path.")
         physical = data.get("ground_collision_faces", [])
         if not physical:
             raise ValueError("Constrained sidewalk paths require inspectable inherited ground collision.")
         spacing = max(terrain_support["spacing_m"], elevation["spacing_m"])
-        constrained = TriangleSurface(np.asarray(physical, dtype=np.float32)), constrained_reservations(data, spacing)
+        road_faces = data.get("road_collision_faces", [])
+        deck = TriangleSurface(np.asarray(road_faces, dtype=np.float32)) if road_faces else None
+        constrained = (TriangleSurface(np.asarray(physical, dtype=np.float32)),
+                       constrained_reservations(data, spacing), deck)
     placed, skipped, geometry = generate(data, ground_faces(city_path, original),
                                           reservations(city_path, original, data), cfg, paths=paths,
                                           constrained=constrained)
@@ -516,6 +557,9 @@ def support_entries(city_path, city, *, road_only=False):
         if (not report.get("source_layout_sha256")
                 or city["files"].get(relative_layout) != report["source_layout_sha256"]):
             raise ValueError("Separate sidewalk source layout binding changed.")
+    if terrain_support.get("processing", {}).get("conformance") == CONFORMANCE_METHOD and any(
+            "source_road_id" in item and "adjacent_road" not in item.get("support", {}) for item in placements):
+        raise ValueError("Constrained road-side sidewalk support lacks an adjacent-road qualification.")
     if "expansion_continuation" in report or "expansion_publication" in report:
         from tools.map_sidewalk_preservation import resolve_bindings
         bindings = resolve_bindings(city_path, city, report, relative)

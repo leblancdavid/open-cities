@@ -64,13 +64,18 @@ def separate_path_source(source, *, reverse=False):
     write_json(source, city)
 
 
-def constrained_path_source(folder):
+def constrained_path_source(folder, *, road_sides=False):
     layout, manifest, cfg = river_fixture()
     water = next(row for row in layout["features"] if row["id"] == "fixture/water")
     for point in water["geometry"]["coordinates"][0]:
         point[0] *= 2.5
-    layout["features"].append(dict(type="Feature", id="demo/approach/bank", properties=dict(highway="residential", width="7"),
-        geometry=dict(type="LineString", coordinates=[[-.00135, -.00128], [-.00130, -.00128], [.00135, -.00128]])))
+    bank_tags = dict(highway="residential", width="7")
+    if road_sides:
+        bank_tags.update(sidewalk="left", **{"sidewalk:left:width": "4.5"})
+        water_road = next(row for row in layout["features"] if row["id"] == "demo/road/east_west")
+        water_road["properties"].update(bank_tags)
+    layout["features"].append(dict(type="Feature", id="demo/approach/bank", properties=bank_tags,
+        geometry=dict(type="LineString", coordinates=[[-.00135, -.00128], [-.00130, -.00128], [.00085, -.00128]])))
     for identity, lo, hi, lat in (
         ("dry_inner", -.00125, -.00072, -.00074),
         ("dry_outer", -.00124, -.00071, -.00096),
@@ -100,6 +105,16 @@ def fixture():
 
 
 class TerrainSidewalkGeometryTests(unittest.TestCase):
+    def test_constrained_road_side_rejects_a_continuous_but_raised_deck(self):
+        limits = sidewalks.policy()["support"]
+        ground = TriangleSurface(rectangle(0, 0, 10, 10, sx=0, sz=0, y=0))
+        level = TriangleSurface(rectangle(0, 0, 10, 10, sx=0, sz=0, y=.025))
+        raised = TriangleSurface(rectangle(0, 0, 10, 10, sx=0, sz=0, y=.18))
+        corridor, probe = box(1, 1, 9, 9), box(2, 2, 8, 3)
+        self.assertTrue(sidewalks.adjacent_road_qualification(corridor, probe, Polygon(), ground, ground, level, limits))
+        with self.assertRaisesRegex(ValueError, "not at grade"):
+            sidewalks.adjacent_road_qualification(corridor, probe, Polygon(), ground, ground, raised, limits)
+
     def test_ground_agreement_detects_an_interior_collision_seam(self):
         a, b, c, d = [0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]
         visible = TriangleSurface([[a, b, c], [a, c, d]])
@@ -319,8 +334,27 @@ class TerrainSidewalkPackageTests(unittest.TestCase):
             for identity in ("near_water", "near_approach", "across_water"):
                 self.assertTrue(any(row.get("source_path_id") == "fixture/path/"+identity
                                     and "protected water" in row["reason"] for row in report["skipped"]))
-            self.assertTrue(any(row["reason"] == sidewalks.ROAD_SIDE_BLOCKER for row in report["skipped"]))
             self.assertFalse(sidewalks.support_entries(manifest, city, road_only=True))
+            self.assertTrue(before["files"].items() <= city["files"].items())
+            self.assertEqual(before["map"], city["map"])
+
+    def test_constrained_road_side_adds_only_dry_at_grade_road_tiles(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = constrained_path_source(root/"fixture", road_sides=True)
+            before = validate(source)
+            output = root/"candidate"
+            city_pipeline.build(source, output, scenery_batch=True)
+            manifest = output/"city.json"
+            city = validate(manifest)
+            report = read_json(asset_path(manifest, city["terrain_sidewalks"]))
+            road_tiles = [row for row in report["placements"] if "source_road_id" in row]
+            self.assertGreater(len(road_tiles), 1)
+            self.assertEqual({row["source_feature_id"] for row in road_tiles}, {"demo/approach/bank"})
+            self.assertTrue(all("adjacent_road" in row["support"] for row in road_tiles))
+            self.assertEqual(len(sidewalks.support_entries(manifest, city, road_only=True)), len(road_tiles))
+            self.assertTrue(any(row.get("anchor_id", "").startswith("demo/road/east_west/") and
+                                "protected water" in row["reason"] for row in report["skipped"]))
             self.assertTrue(before["files"].items() <= city["files"].items())
             self.assertEqual(before["map"], city["map"])
 
