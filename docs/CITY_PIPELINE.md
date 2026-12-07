@@ -130,6 +130,11 @@ wings and an overhead connector. Shared batched foundations and reviewed
 buildings/frontages are outside the retrofit's scope. See
 [selected-map iteration](MAP_ITERATION.md#covered-road-retrofit).
 
+Initial DEM builds retain a separate concrete foundation mesh for each
+uniquely identified building flagged by mapped passage review. This records
+which mesh belongs to that building without changing its support or collision.
+It does not open a passage or split older shared foundation meshes.
+
 ## Classification and templates
 
 Mapped tags are recorded as evidence, separately from inferred template choices.

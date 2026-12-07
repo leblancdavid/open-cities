@@ -430,8 +430,10 @@ def run(input_path, manifest_path, output, cfg):
     if report.get("building_passages"):
         from tools.building_passages import BATCHES
         batches = {**(batches or {}), **BATCHES}
+    from tools.terrain_foundations import isolate_passage_candidates
+    surfaces, foundation_roles = isolate_passage_candidates(surfaces, report)
     constrained = report.get("terrain", {}).get("capability") == "inherited_constrained_dem_v1"
-    export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches,
+    export_gltf(surfaces, output / "corner.gltf", batch_prefixes=batches, material_roles=foundation_roles,
                 deduplicate_vertices=constrained and terrain_state is None)
     if report.get("terrain", {}).get("status") == "applied":
         from tools.terrain_elevation import SupportGrid, settings

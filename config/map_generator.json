@@ -372,6 +372,17 @@
         "Native verification and visual review remain separate, manual gates."
       ]
     },
+    "passage_candidate_foundation_ownership_v1": {
+      "owner": "tools/terrain_foundations.py",
+      "adapter": "tools/map_layout.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "limits": [
+        "Initial DEM builds isolate uniquely owned foundation meshes only for blockouts identified by mapped building passage review.",
+        "Footprints, support and collision are unchanged. Ambiguous identities and unrelated buildings keep their existing batches.",
+        "This records mesh ownership only. It does not open a passage or migrate shared foundations in an existing package."
+      ]
+    },
     "additive_at_grade_blockout_v1": {
       "owner": "tools/map_expansion_build.py",
       "status": "available_with_review_limits",

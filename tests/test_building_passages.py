@@ -18,6 +18,8 @@ from tools.fetch_osm import normalize
 from tools import city_iterate, city_pipeline, map_expansion_build as expansion, map_native_validation as native
 from tools.map_layout import EARTH_RADIUS, build_layout, run
 from tools.reconstruct import ROOT, read_json, write_json
+from tools.scenery_materials import audit
+from tools.terrain_foundations import isolate_passage_candidates
 
 
 def source(combined=False, angle=0):
@@ -42,6 +44,21 @@ def source(combined=False, angle=0):
                 dict(id="building", properties=tags, geometry=dict(type="Polygon", coordinates=[
                     coordinates([(-16, -6), (16, -6), (16, 6), (-16, 6), (-16, -6)])]))]
     return dict(type="FeatureCollection", features=features)
+
+
+def foundation_candidate_layout():
+    layout = source(combined=True)
+    for feature in copy.deepcopy(layout["features"]):
+        if feature["id"] not in {"south", "passage", "north", "building"}:
+            continue
+        feature["id"] += "-second"
+        geometry = feature["geometry"]
+        rings = [geometry["coordinates"]] if geometry["type"] == "LineString" else geometry["coordinates"]
+        for ring in rings:
+            for point in ring:
+                point[0] -= .00055
+        layout["features"].insert(0, feature)
+    return layout
 
 
 def passage_expansion_fixture(owner, *, local_span=False, via_iteration=False):
@@ -131,6 +148,45 @@ class BuildingPassageTests(unittest.TestCase):
         _, data = build_layout(layout, self.manifest, self.cfg)
         self.assertNotIn("building_passages", data)
         self.assertIn("restricted", next(r["reason"] for r in data["skipped"] if r["id"] == "passage"))
+
+    def test_dem_build_isolates_two_candidate_foundations_without_changing_collision(self):
+        layout = foundation_candidate_layout()
+        elevation = fixture()
+        baseline = build_layout(layout, self.manifest, self.cfg, elevation)[1]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_json(root/"input.geojson", layout)
+            write_json(root/"source.json", dict(self.manifest, elevation="elevation.json"))
+            write_json(root/"elevation.json", elevation)
+            run(root/"input.geojson", root/"source.json", root/"layout", self.cfg)
+            data = read_json(root/"layout/map.json")
+            self.assertEqual(data["road_collision_faces"], baseline["road_collision_faces"])
+            self.assertEqual(data["ground_collision_faces"], baseline["ground_collision_faces"])
+            owned = {}
+            for row, original in zip(data["buildings"], baseline["buildings"]):
+                name = row["foundation"].pop("scene_mesh", None)
+                if name:
+                    owned[row["id"]] = name
+                self.assertEqual(row, original)
+            self.assertEqual(set(owned), {"building", "building-second"})
+            self.assertEqual(len(set(owned.values())), 2)
+            gltf = read_json(root/"layout/corner.gltf")
+            self.assertTrue({*owned.values(), "Foundation_concrete"} <= {node["name"] for node in gltf["nodes"]})
+            package(root/"layout", root/"city", "foundation_ownership", "Foundation ownership fixture")
+            finish = audit(root/"city/city.json")
+            self.assertFalse(finish["review_required"])
+            self.assertEqual({row["material_name"]: row["selection"]["material"] for row in finish["assignments"]
+                              if row["material_name"] in owned.values()},
+                             {name: "concrete_cast" for name in owned.values()})
+
+    def test_ambiguous_foundation_identity_stays_shared(self):
+        buildings = [dict(id=identity, foundation=dict(material_role="Foundation_concrete"))
+                     for identity in ("osm/way/1", "osm_way_1")]
+        report = dict(buildings=buildings, skipped=[dict(reason="Building passage: review",
+                                                       affected_buildings=["osm/way/1"])])
+        surfaces = [("foundation_osm_way_1_0", [], [], True)]
+        self.assertEqual(isolate_passage_candidates(surfaces, report), (surfaces, {}))
+        self.assertTrue(all("scene_mesh" not in row["foundation"] for row in buildings))
 
     def test_at_grade_expansion_preserves_two_resolved_mapped_passages(self):
         case, cache = passage_expansion_fixture(self)

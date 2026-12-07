@@ -2,10 +2,40 @@
 
 Not engineering, basement, entrance, stair or access reconstruction.
 """
+from collections import Counter
+import hashlib
 import math
 import re
 
 import numpy as np
+
+
+def foundation_stem(identity):
+    return "foundation_"+re.sub(r"[^A-Za-z0-9_]", "_", identity)
+
+
+def isolate_passage_candidates(surfaces, report):
+    """Give foundations at mapped passage candidates replaceable mesh identities."""
+    candidates = {identity for row in report.get("skipped", [])
+                  if row.get("reason", "").startswith("Building passage:")
+                  for identity in row.get("affected_buildings", [])}
+    if not candidates:
+        return surfaces, {}
+    stem_counts = Counter(foundation_stem(row["id"]) for row in report["buildings"])
+    by_stem = {foundation_stem(row["id"]): row for row in report["buildings"]
+               if row["id"] in candidates and row.get("foundation") and stem_counts[foundation_stem(row["id"])] == 1}
+    output, roles = [], {}
+    for name, vertices, color, inferred in surfaces:
+        stem, _, face = name.rpartition("_")
+        building = by_stem.get(stem) if face.isdigit() else None
+        if building is not None:
+            foundation = building["foundation"]
+            suffix = hashlib.sha256(building["id"].encode("utf-8")).hexdigest()[:20]
+            name = f"Foundation_concrete_passage_{suffix}"
+            foundation["scene_mesh"] = name
+            roles[name] = [foundation["material_role"]]
+        output.append((name, vertices, color, inferred))
+    return output, roles
 
 
 def edge_samples(a, b, grid):
@@ -34,7 +64,7 @@ def generate(building, grid, terrain_min, terrain_max, cfg):
     bottom = terrain_min-spec["burial_m"]
     ring = [(p[0], p[2]) for p in building["footprint"]]
     faces = []
-    safe = re.sub(r"[^A-Za-z0-9_]", "_", building["id"])
+    stem = foundation_stem(building["id"])
     for a, b in zip(ring, ring[1:]+ring[:1]):
         points = edge_samples(a, b, grid)
         for p, q in zip(points, points[1:]):
@@ -43,7 +73,7 @@ def generate(building, grid, terrain_min, terrain_max, cfg):
             py, qy = grid.height(*p)-spec["burial_m"], grid.height(*q)-spec["burial_m"]
             face = [[p[0], py, p[1]], [p[0], floor, p[1]],
                     [q[0], floor, q[1]], [q[0], qy, q[1]]]
-            faces.append((f"foundation_{safe}_{len(faces)}", face, spec["color"], True))
+            faces.append((f"{stem}_{len(faces)}", face, spec["color"], True))
     return floor, faces, dict(
         kind=spec["capability"], floor_y=floor, collision_bottom_y=bottom,
         terrain_min_y=terrain_min, terrain_max_y=terrain_max,

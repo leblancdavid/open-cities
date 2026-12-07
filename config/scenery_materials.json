@@ -24,7 +24,7 @@
     "wall": "plaster_smooth", "trim": "plaster_smooth", "plinth": "concrete_cast", "roof": "roof_membrane", "window": "glass_clean", "door": "metal_painted", "sign": "metal_painted"
   },
   "semantic_roles": {
-    "shade": "fabric_canvas", "shade_cool": "fabric_canvas", "metal": "metal_painted", "equipment": "metal_painted", "vent": "metal_brushed", "lamp": "lamp_prismatic", "accent": "fabric_canvas", "secondary": "fabric_canvas", "stone": "concrete_cast", "glass": "glass_clean", "lettering": null
+    "shade": "fabric_canvas", "shade_cool": "fabric_canvas", "metal": "metal_painted", "equipment": "metal_painted", "vent": "metal_brushed", "lamp": "lamp_prismatic", "accent": "fabric_canvas", "secondary": "fabric_canvas", "stone": "concrete_cast", "Foundation_concrete": "concrete_cast", "glass": "glass_clean", "lettering": null
   },
   "clean_roles": ["Wayfinding_letter", "Traffic_letter", "mapped_water"],
   "vehicle_roles": {
