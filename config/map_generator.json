@@ -271,6 +271,7 @@
       "limits": [
         "Explicit reviewed-preservation mode only; otherwise eligible generator-owned DEM maps.",
         "Retains pipeline seeds, existing rows, registries/profiles and material signatures without regeneration.",
+        "Retains mapped parking, grass and plaza reports and layers only with unchanged source evidence; new ground remains unassessed.",
         "New feature rows remain unassessed/review-required; metadata adopts the inherited expanded terrain frame.",
         "Static world-coordinate opaque presentation and lighting only; no landscape, glazing or controllers.",
         "Old report/state/profile bytes remain archived; new active continuation never approves new-area finishing."

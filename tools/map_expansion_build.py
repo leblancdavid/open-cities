@@ -38,14 +38,14 @@ def policy():
 
 def eligible(parent, city, data, preserve_reviewed=False):
     from tools.city_building_passages import inherited_passage_entries
+    from tools.map_finish_preservation import FIELDS
     local_passages = inherited_passage_entries(parent, city, data)
     if local_passages and not preserve_reviewed:
         raise ValueError("Expansion of locally dimensioned passages requires preserve-reviewed mode.")
-    reviewed = any(city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration"))
+    reviewed = any(city.get(key) for key in FIELDS | {"visual_overrides", "visual_layers"})
     if city["visual_overrides"] and not preserve_reviewed:
         raise ValueError("Reviewed visual overrides require a preservation-aware migration adapter.")
-    allowed = ALLOWED | ({"pipeline", "presentation", "terrain_sidewalks", "iteration",
-                          "building_passages"} if preserve_reviewed else set())
+    allowed = ALLOWED | (FIELDS | {"building_passages"} if preserve_reviewed else set())
     if set(city) - allowed:
         raise ValueError("Unsupported parent finish/runtime contracts require migration: " +
                          ", ".join(sorted(set(city) - allowed)))

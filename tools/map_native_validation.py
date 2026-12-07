@@ -50,6 +50,8 @@ def runtime_files(root):
 
 
 def preservation(parent, candidate):
+    from tools.map_finish_preservation import FIELDS, GROUND_FIELDS
+
     old, city = validate(parent), validate(candidate)
     if city.get("terrain_sidewalks"):
         active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
@@ -76,10 +78,10 @@ def preservation(parent, candidate):
     for key in ("visual_overrides", "visual_layers"):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
-    if (old.get("presentation") != city.get("presentation") or
+    if (any(old.get(key) != city.get(key) for key in GROUND_FIELDS | {"presentation"}) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")
-    if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
+    if any(old.get(key) for key in FIELDS | {"visual_overrides", "visual_layers"}):
         from tools.map_reviewed_preservation import inventory
         if report.get("reviewed_preservation") != inventory(parent, old, before):
             raise ValueError("Reviewed preservation inventory is missing or changed.")

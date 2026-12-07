@@ -2,12 +2,14 @@
 import copy
 
 from tools.city_package import asset_path, digest, validate_presentation
+from tools.city_mapped_paving import GROUND_FINISHES, MAX_TRIANGLES, ground_candidate, material
 from tools.map_generator import atomic_json, signature
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
 CAPABILITY = "static_finish_state_expansion_v1"
-FIELDS = {"pipeline", "presentation", "terrain_sidewalks", "iteration"}
+GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
+FIELDS = {"pipeline", "presentation", "terrain_sidewalks", "iteration"} | GROUND_FIELDS
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
 
@@ -30,11 +32,64 @@ def document(parent, city, relative, limits):
     return value
 
 
+def ground_inventory(parent, city, data, limits):
+    if not any(city.get(field) for field in GROUND_FIELDS):
+        return {}
+    from shapely.geometry import shape
+    from shapely.ops import transform
+    from tools.city_scenery import projection
+    from tools.map_expansion import METADATA_TAGS, features, source_paths
+
+    layout, _ = source_paths(city)
+    source = features(read_json(asset_path(parent, layout)))
+    project = projection(data["georeference"]["origin_lon_lat"])
+    layers = {row["scene"] for row in city.get("visual_layers", [])}
+    result = {}
+    for cover, (field, suffix, basis, kind, _) in GROUND_FINISHES.items():
+        if not city.get(field):
+            continue
+        path = city[field]
+        report = document(parent, city, path, limits)
+        rows = report.get("placements")
+        if (report.get("schema_version") != 1 or report.get("kind") != kind or
+                report.get("collision_changed") is not False or report.get("access_verified") is not False or
+                report.get("source_layout_sha256") not in city["files"].values() or
+                not isinstance(rows, list) or not rows):
+            raise ValueError("Unsupported inherited mapped ground report: "+field)
+        evidence, scenes, triangles = {}, set(), 0
+        for row in rows:
+            identity, scene = row["source_feature_id"], row.get("scene")
+            feature = source.get(identity)
+            tags = feature["properties"] if feature else {}
+            if (identity in evidence or scene in scenes or scene not in layers or
+                    row.get("anchor_id") != f"{identity}/{suffix}/v1" or row.get("basis") != basis or
+                    type(row.get("triangles")) is not int or row["triangles"] < 1 or
+                    not ground_candidate(cover, tags) or (cover == "parking" and material(tags) is None) or
+                    row.get("material") != ("grass" if cover == "grass" else tags.get("surface"))):
+                raise ValueError("Inherited mapped ground placement lost its source or layer binding: "+field)
+            area = shape(row["geometry"])
+            mapped = transform(project, shape(feature["geometry"]))
+            if (not area.is_valid or area.area < 20 or not mapped.buffer(1e-7).covers(area)):
+                raise ValueError("Inherited mapped ground footprint no longer fits its source area: "+field)
+            evidence[identity] = signature(dict(geometry=feature["geometry"],
+                properties={key: value for key, value in tags.items() if key not in METADATA_TAGS}))
+            scenes.add(scene)
+            triangles += row["triangles"]
+        if triangles > MAX_TRIANGLES or ("triangles" in report and report["triangles"] != triangles):
+            raise ValueError("Inherited mapped ground triangle inventory changed: "+field)
+        result[field] = dict(report=path, report_sha256=city["files"][path], source_evidence=evidence,
+                             triangles=triangles)
+    return result
+
+
 def inventory(parent, city, data):
     if not any(city.get(field) for field in FIELDS):
         return None
     limits = policy()
     result = dict(capability=CAPABILITY)
+    ground = ground_inventory(parent, city, data, limits)
+    if ground:
+        result["mapped_ground"] = ground
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -180,6 +235,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited finish-state inventory changed.")
     if old.get("presentation") != city.get("presentation"):
         raise ValueError("Inherited presentation reference changed.")
+    if ground_inventory(candidate, city, after, policy()) != contracts.get("mapped_ground", {}):
+        raise ValueError("Inherited mapped ground report or source evidence changed.")
     if "iteration" in contracts:
         from tools.map_iteration_preservation import check_preserved as check_iteration
         check_iteration(parent, candidate, old, city, before, after, contracts["iteration"])

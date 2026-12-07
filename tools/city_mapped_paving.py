@@ -24,6 +24,13 @@ GROUND_COLORS = dict(grass=(.23, .36, .20), sidewalk=CONCRETE_COLOR,
 MAX_NEW_AREAS = 6
 MAX_TRIANGLES = 16000
 MAX_CANDIDATES = 2048
+GROUND_FINISHES = {
+    "parking": ("mapped_paving", "mapped-paving", "mapped_surface_parking_and_material",
+                "MAPPED_SURFACE_PAVING", "Parking area and material tags"),
+    "grass": ("mapped_grass", "mapped-grass", "mapped_grass_landcover", "MAPPED_GRASS_COVER", "Grass boundaries"),
+    "plaza": ("mapped_plaza", "mapped-plaza", "mapped_pedestrian_area_and_material",
+              "MAPPED_PLAZA_PAVING", "Pedestrian area and material tags"),
+}
 
 
 class GroundReviewRequired(ValueError):
@@ -64,6 +71,16 @@ def concrete_plaza(tags):
             and str(tags.get("layer", "0")) == "0")
 
 
+def ground_candidate(cover, tags):
+    if cover == "plaza":
+        return concrete_plaza(tags)
+    if scenery_kind(tags) != cover:
+        return False
+    return cover != "grass" or (tags.get("landuse") == "grass" and tags.get("surface") in (None, "grass")
+                               and tags.get("natural") not in ("wood", "water", "wetland", "scrub")
+                               and tags.get("leisure") is None)
+
+
 def supported_lot(area, surface, reserved, role, color, *, offset_m=.018):
     available = area.difference(reserved)
     if available.area < 20:
@@ -92,17 +109,11 @@ def supported_lot(area, surface, reserved, role, color, *, offset_m=.018):
 
 
 def build(city_path, output, *, cover="parking"):
-    if cover not in ("parking", "grass", "plaza"):
+    if cover not in GROUND_FINISHES:
         raise ValueError("Unsupported mapped ground cover.")
     grass = cover == "grass"
     plaza = cover == "plaza"
-    field, suffix, basis, kind, source_credit = {
-        "parking": ("mapped_paving", "mapped-paving", "mapped_surface_parking_and_material",
-                    "MAPPED_SURFACE_PAVING", "Parking area and material tags"),
-        "grass": ("mapped_grass", "mapped-grass", "mapped_grass_landcover", "MAPPED_GRASS_COVER", "Grass boundaries"),
-        "plaza": ("mapped_plaza", "mapped-plaza", "mapped_pedestrian_area_and_material",
-                  "MAPPED_PLAZA_PAVING", "Pedestrian area and material tags"),
-    }[cover]
+    field, suffix, basis, kind, source_credit = GROUND_FINISHES[cover]
     city_path, output = (Path(p).resolve() for p in (city_path, output))
     city = validate(city_path)
     if output.exists() or output.is_relative_to(city_path.parent) or city_path.parent.is_relative_to(output):
@@ -127,13 +138,7 @@ def build(city_path, output, *, cover="parking"):
     if layout not in city["files"]:
         raise ValueError("Mapped ground finish requires a package-pinned source layout.")
     features = read_json(asset_path(city_path, layout))["features"]
-    lots = sorted((f for f in features if (concrete_plaza(f.get("properties", {})) if plaza
-                   else scenery_kind(f.get("properties", {})) == cover)), key=lambda f: f["id"])
-    if grass:
-        lots = [f for f in lots if f["properties"].get("landuse") == "grass"
-                and f["properties"].get("surface") in (None, "grass")
-                and f["properties"].get("natural") not in ("wood", "water", "wetland", "scrub")
-                and f["properties"].get("leisure") is None]
+    lots = sorted((f for f in features if ground_candidate(cover, f.get("properties", {}))), key=lambda f: f["id"])
     if len({f["id"] for f in lots}) != len(lots):
         raise ValueError("Mapped ground finish needs uniquely identified areas.")
     retained_ids = {row["source_feature_id"] for row in retained}

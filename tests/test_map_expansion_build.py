@@ -1,7 +1,9 @@
+import copy
 import unittest
 from unittest.mock import patch
 
-from tools import map_acquisition as acquisition, map_expansion as preflight
+from tools import city_mapped_paving as ground, city_scenery_batch as scenery
+from tools import map_acquisition as acquisition, map_expansion as preflight, map_native_validation as native
 from tools import map_expansion_build as assembler, map_generator as generator
 from tools.city_package import asset_path, digest, validate
 from tools.reconstruct import read_json, write_json
@@ -40,6 +42,91 @@ def fixture(test, extend_roads=True, decorate_parent=None, bounds=None, curve=No
         generator.acquire_expansion(case.parent, bounds, case.job, allow_download=True)
     cache = generator.export(case.job, case.folder / "cache")
     return case, cache
+
+
+def ground_finish_fixture(owner):
+    raw = copy.deepcopy(fixtures.RAW)
+    parking = dict(amenity="parking", parking="surface", surface="asphalt")
+
+    def area(identity, west, south, tags):
+        east, north = west+.00017, south+.00016
+        return dict(type="way", id=identity, tags=tags, geometry=[
+            dict(lon=x, lat=y) for x, y in [(west, south), (east, south), (east, north), (west, north), (west, south)]
+        ])
+
+    raw["elements"].extend([
+        area(201, -.00049, -.00042, parking),
+        area(202, -.00025, -.00042, dict(landuse="grass")),
+        area(203, .00003, -.00042, dict(highway="pedestrian", area="yes", surface="concrete")),
+    ])
+    case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
+    owner.addCleanup(case.doCleanups)
+    with patch.object(fixtures, "RAW", raw):
+        case.setUp()
+    for cover in ground.GROUND_FINISHES:
+        output = case.folder/cover
+        ground.build(case.parent, output, cover=cover)
+        case.parent = output/"city.json"
+    city = validate(case.parent)
+    paving = asset_path(case.parent, city["mapped_paving"])
+    report = read_json(paving)
+    report.pop("triangles")  # Legacy reports carry counts on their placement rows only.
+    write_json(paving, report)
+    city["files"][city["mapped_paving"]] = digest(paving)
+    write_json(case.parent, city)
+    bounds = [-.0011, -.0007, .0018, .0015]
+    case.raw["elements"][0]["geometry"][0]["lon"] = bounds[0]
+    case.raw["elements"][0]["geometry"][-1]["lon"] = bounds[2]
+    building = next(row for row in case.raw["elements"] if row["id"] == 102)
+    for point in building["geometry"]:
+        point["lon"] += .0006
+    case.raw["elements"].extend([area(204, .00094, -.00043, parking),
+                                 area(205, .00119, -.00043, dict(parking, surface="gravel"))])
+    case.raw["elements"].reverse()
+    with patch.object(acquisition, "download_bbox", side_effect=case.download), \
+            patch.object(acquisition, "acquire_for_area", side_effect=case.elevation):
+        generator.acquire_expansion(case.parent, bounds, case.job, allow_download=True)
+    return case, generator.export(case.job, case.folder/"cache")
+
+
+class MappedGroundExpansionTests(unittest.TestCase):
+    def test_ground_reports_and_layers_survive_expansion_then_scenery_can_continue(self):
+        case, cache = ground_finish_fixture(self)
+        parent = validate(case.parent)
+        output = case.folder/"expanded_ground"
+        assembler.build(case.parent, cache, output, preserve_reviewed=True)
+        candidate = output/"city.json"
+        city = validate(candidate)
+        self.assertLessEqual(parent["files"].items(), city["files"].items())
+        self.assertEqual(parent["visual_layers"], city["visual_layers"])
+        for field in ("mapped_paving", "mapped_grass", "mapped_plaza"):
+            self.assertEqual(city[field], parent[field])
+            self.assertEqual(digest(asset_path(candidate, city[field])), parent["files"][parent[field]])
+        native.preservation(case.parent, candidate)
+
+        finished = case.folder/"finished_expanded_ground"
+        stages, applied = scenery.build(candidate, finished)
+        self.assertIn("mapped_paving", applied)
+        stage = next(row for row in stages if row["stage"] == "mapped_paving")
+        self.assertEqual(stage["added_areas"], 1)
+        self.assertEqual(stage["retained_areas"], 1)
+        grown = finished/"city.json"
+        result = validate(grown)
+        report = read_json(asset_path(grown, result["mapped_paving"]))
+        self.assertEqual([row["source_feature_id"] for row in report["placements"]], ["osm/way/201", "osm/way/204"])
+        self.assertEqual([row["source_feature_id"] for row in report["skipped"]], ["osm/way/205"])
+        self.assertLessEqual(city["files"].items(), result["files"].items())
+
+        layout = asset_path(candidate, city["generation_sources"]["layout"])
+        source = read_json(layout)
+        for feature in source["features"]:
+            if feature["id"] == "osm/way/201":
+                feature["properties"]["surface"] = "concrete"
+        write_json(layout, source)
+        city["files"][city["generation_sources"]["layout"]] = digest(layout)
+        write_json(candidate, city)
+        with self.assertRaisesRegex(ValueError, "ground placement lost its source"):
+            native.preservation(case.parent, candidate)
 
 
 class ExpansionBuildTests(unittest.TestCase):

@@ -264,6 +264,10 @@ map/support metadata and marks all added features unassessed/review-required.
 It does not rerun this finish pipeline or choose new templates/props. Static
 opaque presentation/lighting may be retained; other finish/controller contracts
 still require review. See [MAP_EXPANSION.md](MAP_EXPANSION.md#pipeline-choices-and-static-finish-continuation).
+Mapped parking, grass and plaza finishes can also be retained in reviewed
+at-grade expansion. Their original reports, visual layers, and mapped
+footprints stay bound to the same source evidence. The expansion itself does
+not finish newly mapped ground; a later scenery batch can assess it.
 When a subsequent pipeline plan sees a protected asset, its prior inferred
 archetype/variant/template provenance and material pins remain distinct from
 current mapped observations; retaining that metadata is not regeneration approval.
