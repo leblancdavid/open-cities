@@ -62,11 +62,15 @@ by the native preservation gate. Reordered input features and repeated expansion
 retain the same bindings. Existing unmodeled roof omissions remain distinct
 from actual visual shells.
 
-New roof sources, changed dimensions/geometry/support, recipe or asset changes,
+[New-area roof publication](NEW_AREA_ROOFS.md) can now assess newly mapped
+polygons inside the same expansion build. If the parent enabled this visual
+kit, eligible shells can be appended outside inherited ground; unsupported
+polygons remain reserved and unbuilt. A separate additive proof protects the
+original rows/assets and accounts for unsupported and budget-deferred work.
+Changed inherited dimensions/geometry/support, recipe or asset changes,
 water/bridge terrain, legacy enclosed roofs, controllers and unsupported
-iteration metadata still block. The earlier omission-only continuation is a
-different capability. The selected Reno package must not be reimported or
-stripped of legacy assets just to obtain this bounded capability.
+iteration metadata still block. The selected Reno package must not be
+reimported or stripped of assets just to obtain this bounded capability.
 
 ## Commands and review
 

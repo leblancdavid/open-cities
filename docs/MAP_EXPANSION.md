@@ -74,8 +74,8 @@ change them.
 The shared scenery reservations retain their complete mapped polygons even
 though no roof meshes or building colliders were generated.
 
-This does not support roof reconstruction or migration of legacy enclosed roof
-blockouts, new open structures, missing review records, changed source geometry
+This omission contract does not support roof reconstruction or migration of legacy enclosed roof
+blockouts, unreservable new structures, missing review records, changed inherited source geometry
 or dimensions, constrained terrain, columns or access. Those remain blockers.
 No geometry or collision is removed from the parent.
 
@@ -102,11 +102,17 @@ actual inherited rendering. Existing pipeline choices and named cameras can
 continue alongside the roofs. Repeated expansion preserves the same producer
 bindings without resetting budgets or generating roof geometry.
 
-New roofs, changed dimensions/geometry/support, recipe or mesh changes, missing
+Changed inherited dimensions/geometry/support, recipe or mesh changes, missing
 records, legacy enclosed roof blockouts, constrained terrain, controllers and
 unsupported old iteration records still block. `--replan` never waives these
 limits. Floating visual shells remain floating and structurally unverified:
 preservation is not reconstruction, access permission or transferred approval.
+
+The [new-area roof adapter](NEW_AREA_ROOFS.md) now handles added mapped polygons
+inside the same offline build. A parent with enabled roof visuals may append
+qualified new-ground shells through a dedicated expected-byte additive proof;
+blockout-only parents remain omission-only. Unsupported polygons stay unbuilt
+and reserved, with deferred/unscanned work reported separately.
 
 Synthetic combined pipeline/roof expansion fixture (new output suffix required):
 

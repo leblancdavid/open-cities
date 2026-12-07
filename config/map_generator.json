@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "new_area_open_roof_visuals_v1": {
+      "owner": "tools/map_roof_additions.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_passes": 4,
+      "inherited_ground_clearance_m": 0.25,
+      "limits": [
+        "The generic expansion build assesses added mapped roof polygons, retaining unsupported geometry as reserved source omissions.",
+        "Parents that enabled roof visuals automatically continue the shared frozen recipe on qualified new ground; blockout-only parents remain omission-only.",
+        "Existing roof rows, assets, descriptors, terrain, collision and material choices remain unchanged; only replay-proven appended roof layers/report are permitted.",
+        "Shared finite scan, per-pass and cumulative budgets plus the total expansion triangle budget apply; deferred and unscanned IDs require explicit review.",
+        "No new supports, collision, access or structural approval. New shapes touching inherited ground, missing dimensions, unsupported terrain or conflicts stay unbuilt.",
+        "Dedicated expected-byte proof, native additive preservation and seam drives are required; no automatic post-promotion continuation or general iteration migration."
+      ]
+    },
     "mapped_flat_open_roof_preservation_v1": {
       "owner": "tools/map_finish_preservation.py",
       "status": "available_with_review_limits",
@@ -9,8 +24,8 @@
         "Explicit preserve-reviewed expansion of otherwise supported generator-owned at-grade DEM packages only.",
         "Replays the shared visual roof contract and retains exact report rows, scene bytes, descriptors, material pins and local exported support.",
         "Original producer/source archives remain immutable; inventory is checked again on the expanded candidate and by native preservation.",
-        "No roof regeneration, new roof geometry, columns, collision, access or structural approval is added.",
-        "Changed dimensions, source geometry, recipes, assets, transforms, support and constrained terrain still require review."
+        "This preservation capability adds no roof geometry, columns, collision, access or structural approval; dedicated new-area additions require their own proof.",
+        "Changed inherited dimensions, source geometry, recipes, assets, transforms, support and constrained terrain still require review."
       ]
     },
     "mapped_flat_open_roof_visuals_v1": {
@@ -23,7 +38,7 @@
         "Qualified at-grade DEM only. Inferred neutral roof material and highest-local-ground reference, not a reconstruction.",
         "Visual shells only; columns, structural support, collision and access remain unverified and require review.",
         "Reviewed/legacy blockouts, unowned visual layers, missing evidence, complex roofs and constrained terrain are retained for review.",
-        "Frozen inherited rows and assets, finite cumulative budgets and explicit scan deferrals; bounded explicit reviewed expansion can retain existing shells without generating new roofs."
+        "Frozen inherited rows/assets and finite budgets; expansion retains existing shells and may append eligible new-area roofs only through the dedicated replay-proven adapter."
       ]
     },
     "mapped_open_structure_geometry_v1": {
@@ -440,10 +455,10 @@
       "limits": [
         "Generator-owned at-grade DEM blockouts and verified prior expansion base scenes only.",
         "Mapped building passages are retained only when inherited source geometry and resolved support/collision records replay exactly.",
-        "Explicit reviewed mode can retain dimensioned flat open-roof visual reports and layers with exact shared-contract replay; new roofs and legacy enclosed roof blockouts remain unsupported.",
+        "Explicit reviewed mode retains dimensioned roof visuals and can append qualified new-ground shells through the shared recipe and dedicated proof; unsupported new polygons stay reserved/unbuilt and legacy enclosed blockouts still block.",
         "Explicit reviewed expansion can also replay archived local dimensions for mapped spans and retain the original layer.",
         "Completed split-blockout retrofits retain their wing foundations and collision only when the archived source, retrofit and expanded support replay exactly.",
-        "No new passages, water, road bridges, tunnels, open roofs/carports, authored overrides or general finish/prop migration.",
+        "No new passages, water, road bridges, tunnels, legacy enclosed-roof migration, authored overrides or general finish/prop migration.",
         "Native driving and visual review are required before selection."
       ]
     }

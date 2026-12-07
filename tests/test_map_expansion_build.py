@@ -588,9 +588,16 @@ class ExpansionBuildTests(unittest.TestCase):
                 patch.object(acquisition, "acquire_for_area", side_effect=self.case.elevation):
             generator.acquire_expansion(self.parent, BOUNDS, job, allow_download=True)
         cache = generator.export(job, self.folder / "roof_cache")
-        with self.assertRaisesRegex(ValueError, "must not be enclosed"):
-            assembler.build(self.parent, cache, self.output)
-        self.assertFalse(self.output.exists())
+        result = assembler.build(self.parent, cache, self.output)
+        city = validate(self.output/"city.json")
+        data = read_json(asset_path(self.output/"city.json", city["map"]))
+        self.assertNotIn("osm/way/102", {row["source_feature_id"] for row in data["buildings"]})
+        self.assertNotIn("mapped_open_roofs", city)
+        assessment = read_json(asset_path(self.output/"city.json", result["new_area_roofs"]["assessment"]))
+        self.assertEqual(assessment["mode"], "omissions_only")
+        self.assertEqual(assessment["added_roofs"], 0)
+        self.assertEqual(assessment["skipped"][0]["source_feature_id"], "osm/way/102")
+        native.preservation(self.parent, self.output/"city.json")
 
 
 if __name__ == "__main__":

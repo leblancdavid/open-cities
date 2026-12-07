@@ -210,8 +210,9 @@ geometry remains intact and `source_import_skips` carries an actionable review
 record under `mapped_open_structure_geometry_v1`. This is an omission, not
 generated roof geometry, approved access or a reconstructed structure. Existing
 packages are not rewritten or stripped. Exact omission records can continue
-through supported at-grade expansion when their source evidence is unchanged;
-new open structures and legacy enclosed blockouts still block that assembler.
+through supported at-grade expansion when their source evidence is unchanged.
+New mapped roof polygons can likewise remain reserved omissions; legacy
+enclosed blockouts and sources without safe polygon reservations still block.
 Their full mapped polygons remain conservative exclusions through the shared
 scenery reservation helper, so omission does not create empty lots for planting,
 paving, sidewalks or fixtures. Missing reservation evidence requires review.
@@ -223,8 +224,11 @@ DEM support and no reviewed/unknown visual conflicts. Supports, collision and
 access remain unverified; unsupported source omissions remain in the review
 queue. Bounded explicit reviewed at-grade expansion can retain their exact
 reports/assets/source/support through the shared finish-preservation adapter.
-It does not generate new roofs or replace legacy blockouts, and it transfers no
-structural, collision, visual or access approval.
+The [new-area roof adapter](NEW_AREA_ROOFS.md) also runs inside that expansion:
+parents that enabled roof visuals can append eligible shells only on added
+ground, with a dedicated replay proof. Blockout-only parents stay omission-only.
+Neither path replaces legacy blockouts or transfers structural, collision,
+visual or access approval.
 
 ## Persistent choices and overrides
 

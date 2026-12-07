@@ -1,8 +1,59 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with preservation-aware open-roof visual expansion. This is the engineering handoff,
+Updated **2026-12-07**, with replay-proven new-area roof assessment/publication. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current new-area roof loop (after `07e3451`)
+
+The generic offline expansion build and resumable coordinator now discover
+added mapped roof polygons and keep them as reserved source omissions instead
+of blocking the whole build merely for missing/unsupported roof dimensions.
+Parents with an enabled roof visual recipe automatically assess new-ground
+shells using the same shared placement/export implementation and inherited
+cumulative budget. Blockout-only parents remain omission-only.
+
+`tools.map_roof_additions` records a bounded multi-pass assessment, retained and
+added rows, unsupported cases, budget deferrals and unscanned IDs. New roof
+triangles count against the whole expansion budget as well as the family budget.
+Only whole footprints outside inherited ground can produce new visual shells.
+All inherited assets, collision, terrain, rows, descriptors and material choices
+remain protected.
+
+The native preservation checker independently regenerates the exact expected
+roof delta in temporary storage before permitting appended layer/report
+references. Missing proofs, extra layers and coherently rehashed altered
+geometry/materials fail. Its dependencies now include the roof recipe/export
+and proposal helpers in receipt freshness. See [NEW_AREA_ROOFS.md](NEW_AREA_ROOFS.md).
+
+Eight focused tests passed (108.2 s): two new roofs plus three unsupported
+reservations, omission-only parents, multi-pass/scan accounting, shared and
+whole-expansion budgets, reordered/repeated expansion, coordinator export/
+resume, proof forgery refusal and verifier dependency freshness.
+Full release regression passed: **873 tests, zero skips**, 550.4 s,
+`work/new_area_roofs_release_20261207_v1/summary.json`.
+
+Native retry passed at `work/new_area_roofs_native_20261207_v2/verification.json`:
+import, integration, exact inherited rendering/collision, ordinary driving,
+east/west seam driving and matched frozen-camera captures. It retained 11
+inherited meshes, two old roof instances, one building collider and lighting,
+and appended exactly two roof instances. The initial attempt at
+`work/new_area_roofs_native_20261207_v1` failed during bootstrap asset import
+with Windows access-violation exit code 3221225477; the fresh retry required no
+code or package changes. New-roof captures were inspected: both shells are
+visible, with no invented columns. Their visibly floating appearance is an
+explicit shell-only limitation, not structural or finished-map visual approval.
+
+This does not generate supports/collision or approve access, legacy roof
+replacement, constrained terrain or general iteration/controller migration.
+Deferred work has explicit review actions; an automatic post-promotion
+continuation publisher is not implemented. Never rebuild an older parent over
+newer selected/reviewed work to continue a budget.
+Application was attempted against the selected
+`cities/reno_street_height_v3/city.json` using the network-free plan at
+`work/selected_new_roofs_audit_20261207_v1.json`. Existing legacy finish,
+ownership, enclosed-roof and constrained river/bridge terrain blockers remain.
+No real-map candidate was built or selected; no reload is needed.
 
 ## Current roof-preservation slice (after `5b52b2f`)
 

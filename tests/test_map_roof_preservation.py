@@ -152,7 +152,7 @@ class RoofPreservationTests(unittest.TestCase):
                     path.write_bytes(original)
                     case.parent.write_bytes(original_city)
 
-    def test_changed_source_and_new_roofs_remain_blocked_even_with_explicit_replan(self):
+    def test_changed_sources_block_but_added_roofs_use_the_scoped_adapter(self):
         for mode in ("changed", "added"):
             with self.subTest(mode=mode):
                 case = fixture(self)
@@ -166,9 +166,14 @@ class RoofPreservationTests(unittest.TestCase):
                 cache = capture(case, case.parent)
                 before = generator.tree_hashes(case.parent.parent)
                 output = case.folder/"blocked"
-                with self.assertRaises(ValueError):
-                    assembly.build(case.parent, cache, output, preserve_reviewed=True, replan=True)
-                self.assertFalse(output.exists())
+                if mode == "changed":
+                    with self.assertRaises(ValueError):
+                        assembly.build(case.parent, cache, output, preserve_reviewed=True, replan=True)
+                    self.assertFalse(output.exists())
+                else:
+                    report = assembly.build(case.parent, cache, output, preserve_reviewed=True, replan=True)
+                    self.assertEqual(report["counts"]["added_roofs"], 1)
+                    native.preservation(case.parent, output/"city.json")
                 self.assertEqual(before, generator.tree_hashes(case.parent.parent))
 
     def test_native_preservation_requires_the_roof_report_and_inventory(self):

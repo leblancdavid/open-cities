@@ -177,6 +177,62 @@ def retained_roofs(city_path, city, data, source, *, surface=None, prior=None):
     return retained, owned
 
 
+def assess(source, identities, data, surface, obstacles, *, used=0, retained_count=0, triangle_limit=None):
+    """One bounded placement pass shared by ordinary finish and expansion."""
+    project = projection(data["georeference"]["origin_lon_lat"])
+    identities = sorted(identities)
+    omissions = {row["id"] for row in data.get("skipped", []) if row == open_structure_review(row["id"])}
+    built = {row["source_feature_id"] for row in data["buildings"]}
+    areas = {key: transform(project, shape(value["geometry"])) for key, value in source.items()
+             if classify(value["properties"])[0] == "roof_only" and
+             value["geometry"]["type"] in ("Polygon", "MultiPolygon")}
+    placements, geometry, skipped, deferred = [], [], [], []
+    triangle_limit = MAX_TRIANGLES if triangle_limit is None else min(MAX_TRIANGLES, triangle_limit)
+    for identity in identities[:MAX_SCAN]:
+        if len(placements) >= MAX_NEW or used+12 > triangle_limit:
+            deferred.append(dict(source_feature_id=identity,
+                                 reason="Per-pass or cumulative roof budget reached; rerun this candidate or review capacity."))
+            continue
+        try:
+            if identity not in omissions or identity in built:
+                raise ValueError("Existing building/legacy roof blockout or missing source omission must be retained.")
+            row, parts, area = shell(source[identity], project, surface)
+            if obstacles.intersects(area.buffer(.25)) or any(
+                    key != identity and area.buffer(.25).intersects(other) for key, other in areas.items()):
+                raise ValueError("Roof envelope conflicts with inherited objects or another mapped open structure.")
+        except ValueError as error:
+            skipped.append(dict(source_feature_id=identity, reason=str(error)))
+            continue
+        placements.append(row)
+        geometry.append(parts)
+        used += 12
+    counts = dict(candidate_count=len(identities), retained_roofs=retained_count, added_roofs=len(placements),
+                  scanned_count=min(len(identities), MAX_SCAN), unscanned_count=max(0, len(identities)-MAX_SCAN),
+                  deferred_count=len(deferred), scan_complete=len(identities) <= MAX_SCAN and not deferred,
+                  source_discovery_complete=True,
+                  next_source_feature_id=identities[MAX_SCAN] if len(identities) > MAX_SCAN else None)
+    return placements, geometry, skipped, deferred, counts
+
+
+def write_shells(root, city, prefix, placements, geometry):
+    """Export the shared kit in local coordinates, preserving all inherited files."""
+    folder = root/prefix
+    folder.mkdir(parents=True)
+    credit = prefix+"/ATTRIBUTION.md"
+    (root/credit).write_text("Mapped flat roof outlines and dimensions; inferred palette and ground reference. "
+        "Visual shells only, no supports, collision, access or photographic reconstruction.\n", encoding="utf-8")
+    for row, parts in zip(placements, geometry):
+        scene = prefix+"/"+signature(row["anchor_id"])[:16]+".gltf"
+        origin = np.array(row["bounds_min"])
+        local = [(name, (np.asarray(face)-origin).tolist(), color, inferred)
+                 for name, face, color, inferred in parts]
+        export_gltf(local, root/scene)
+        row.update(scene=scene, scene_sha256=digest(root/scene))
+        city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit, translation=origin.tolist()))
+    for path in folder.iterdir():
+        city["files"][path.relative_to(root).as_posix()] = digest(path)
+
+
 def build(city_path, output):
     capability = read_json(ROOT/"config/map_generator.json")["capabilities"][CAPABILITY]
     if capability["status"] != "available_with_review_limits" or capability["automatic_selection"] is not False:
@@ -218,7 +274,6 @@ def build(city_path, output):
     except ValueError as error:
         skipped = [dict(source_feature_id=key, reason=str(error)) for key in sorted(candidates)]
         raise RoofReviewRequired("Open roofs require inspectable exported ground.", counts, skipped, []) from error
-    project = projection(data["georeference"]["origin_lon_lat"])
     layers = {row["scene"]: row for row in city.get("visual_layers", [])}
     retained, owned = retained_roofs(city_path, city, data, source, surface=surface, prior=prior)
     seen = {row["source_feature_id"] for row in retained}
@@ -230,35 +285,11 @@ def build(city_path, output):
         skipped = [dict(source_feature_id=identity, reason="Reviewed or unrelated visual content needs envelope-aware roof placement review.")
                    for identity in remaining[:MAX_SCAN]]
         raise RoofReviewRequired("Open roofs retain reviewed/unowned visuals.", counts, skipped, [])
-    omissions = {row["id"] for row in data.get("skipped", []) if row == open_structure_review(row["id"])}
-    built = {row["source_feature_id"] for row in data["buildings"]}
     obstacles = unary_union([existing_prop_footprints(city_path, city, reserve_open_structures=False),
                              *[Polygon([(p[0], p[2]) for p in row["footprint"]]) for row in data["buildings"]]])
-    source_areas = {key: transform(project, shape(value["geometry"])) for key, value in candidates.items()
-                    if value["geometry"]["type"] in ("Polygon", "MultiPolygon")}
-    placements, geometry = [], []
-    used = len(retained)*12
-    for identity in remaining[:MAX_SCAN]:
-        counts["scanned_count"] += 1
-        if len(placements) >= MAX_NEW or used+12 > MAX_TRIANGLES:
-            deferred.append(dict(source_feature_id=identity,
-                                 reason="Per-pass or cumulative roof budget reached; rerun this candidate or review capacity."))
-            continue
-        try:
-            if identity not in omissions or identity in built:
-                raise ValueError("Existing building/legacy roof blockout or missing source omission must be retained.")
-            row, parts, area = shell(candidates[identity], project, surface)
-            if obstacles.intersects(area.buffer(.25)) or any(
-                    key != identity and area.buffer(.25).intersects(other) for key, other in source_areas.items()):
-                raise ValueError("Roof envelope conflicts with inherited objects or another mapped open structure.")
-        except ValueError as error:
-            skipped.append(dict(source_feature_id=identity, reason=str(error)))
-            continue
-        placements.append(row)
-        geometry.append(parts)
-        used += 12
-    counts.update(added_roofs=len(placements), deferred_count=len(deferred),
-                  scan_complete=counts["scanned_count"] == counts["candidate_count"] and not deferred)
+    placements, geometry, skipped, deferred, counts = assess(source, remaining, data, surface, obstacles,
+                                                            used=len(retained)*12, retained_count=len(retained))
+    used = (len(retained)+len(placements))*12
     if not placements:
         raise RoofReviewRequired("No eligible mapped open-roof shells; retain existing content.", counts, skipped, deferred)
     prefix = "mapped_open_roofs/"+source_hash[:16]
@@ -267,20 +298,8 @@ def build(city_path, output):
     with tempfile.TemporaryDirectory(prefix=".open-roofs-", dir=output.parent) as directory:
         staged = Path(directory)/"city"
         manifest = copy_package(city_path, staged)
+        write_shells(staged, city, prefix, placements, geometry)
         folder = staged/prefix
-        folder.mkdir(parents=True)
-        credit = prefix+"/ATTRIBUTION.md"
-        (staged/credit).write_text("Mapped flat roof outlines and dimensions; inferred palette and ground reference. "
-            "Visual shells only, no supports, collision, access or photographic reconstruction.\n", encoding="utf-8")
-        for row, parts in zip(placements, geometry):
-            scene = prefix+"/"+signature(row["anchor_id"])[:16]+".gltf"
-            origin = np.array(row["bounds_min"])
-            local = [(name, (np.asarray(face)-origin).tolist(), color, inferred)
-                     for name, face, color, inferred in parts]
-            export_gltf(local, staged/scene)
-            row["scene"] = scene
-            row["scene_sha256"] = digest(staged/scene)
-            city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit, translation=origin.tolist()))
         summary = dict(schema_version=1, kind="MAPPED_FLAT_OPEN_ROOF_VISUALS", capability=CAPABILITY,
                        source_city_sha256=source_hash, source_layout_sha256=city["files"][layout],
                        previous_report=city.get(FIELD), placements=retained+placements, skipped=skipped, deferred=deferred,

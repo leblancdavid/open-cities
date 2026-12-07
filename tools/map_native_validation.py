@@ -16,6 +16,10 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
+                  "tools/map_roof_additions.py", "tools/city_open_roofs.py", "config/open_roofs.json",
+                  "tools/map_expansion.py", "tools/map_expansion_build.py",
+                  "tools/visual_primitives.py", "tools/reconstruct.py", "tools/building_templates.py",
+                  "tools/city_scenery.py",
                   "tools/terrain_elevation.py", "tools/map_generator.py", "tools/city_package.py",
                   "tools/map_reviewed_preservation.py", "tools/city_elevation.py",
                   "tools/map_finish_preservation.py", "tools/city_pipeline.py", "tools/surface_policy.py",
@@ -60,6 +64,8 @@ def preservation(parent, candidate):
             # Exact original expanded city view; the dedicated checker has
             # already proved every added row, scene byte and descriptor delta.
             city = check_publication(parent, candidate, city)
+    from tools.map_roof_additions import check_publication as check_roof_publication
+    city = check_roof_publication(parent, candidate, city)
     if any(city["files"].get(key) != value for key, value in old["files"].items()):
         raise ValueError("Expansion candidate changed inherited assets.")
     report = read_json(asset_path(candidate, city["expansion"]))

@@ -230,14 +230,18 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
                      if row == open_structure_review(row["id"])}
     built_sources = {row["source_feature_id"] for row in data["buildings"]}
     retained_roofs = []
+    added_roofs = []
     for feature in source["features"]:
         tags = feature["properties"]
         if classify(tags)[0] == "roof_only":
             identity = feature["id"]
-            if identity not in frozen_source_ids or identity not in omitted_roofs or identity in built_sources:
+            if identity in report["source_diff"]["added"] and feature["geometry"]["type"] in ("Polygon", "MultiPolygon"):
+                added_roofs.append(identity)
+            elif identity not in frozen_source_ids or identity not in omitted_roofs or identity in built_sources:
                 raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
-            retained_roofs.append(identity)
-        if is_connector(tags) and feature["id"] not in passage_spans:
+            else:
+                retained_roofs.append(identity)
+        if is_connector(tags) and classify(tags)[0] != "roof_only" and feature["id"] not in passage_spans:
             raise ValueError("New or unresolved building connectors require a dedicated expansion adapter.")
         tunnel = tags.get("tunnel")
         inherited_passage = tunnel == "building_passage" and feature["id"] in passage_roads
@@ -259,6 +263,12 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
         report["open_structure_preservation"] = dict(
             retained_source_ids=sorted(retained_roofs), geometry_generated=False,
             review_required=True, basis="Unchanged archived sources and exact inherited omission records; not roof geometry.")
+    if added_roofs:
+        generated_omissions = {row["id"] for row in generated.get("skipped", [])
+                               if row == open_structure_review(row["id"])}
+        if not set(added_roofs) <= generated_omissions:
+            raise ValueError("New open structures lost their mapped reservations/review records.")
+        report["added_open_structures"] = sorted(added_roofs)
     if generated.get("building_passages", []) != passages:
         raise ValueError("Expansion could not reproduce inherited mapped passage support and overhead collision.")
     split_ids = {row["building_id"] for row in passages if row["mode"] == "split_blockout"}
@@ -292,7 +302,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
             raise ValueError("New building conflicts with the protected terrain/feature envelope: " + row["id"])
     indexed = preflight.features(source)
     expected_buildings = {key for key in report["source_diff"]["added"]
-                          if indexed[key]["properties"].get("building") not in (None, "no")}
+                          if indexed[key]["properties"].get("building") not in (None, "no") and
+                          classify(indexed[key]["properties"])[0] != "roof_only"}
     actual_sources = {row["source_feature_id"] for row in new_buildings}
     if expected_buildings - actual_sources:
         raise ValueError("Unsupported new building geometry requires review: " + ", ".join(sorted(expected_buildings-actual_sources)))
@@ -410,6 +421,9 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             record["accepted_preflight_blockers"] = report["accepted_preflight_blockers"]
         if report.get("open_structure_preservation"):
             record["open_structure_preservation"] = report["open_structure_preservation"]
+        if report.get("added_open_structures"):
+            record["added_open_structures"] = report["added_open_structures"]
+            record["counts"]["added_base_triangles"] = counts["added_triangles"]
         atomic_json(folder / "report.json", record)
         result = copy.deepcopy(city)
         result["redistribution_approved"] = False  # Parent approval cannot approve newly added geography.
@@ -426,6 +440,16 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         from tools.scenery_materials import rebase_scene_paths
         rebase_scene_paths(temporary, city, result, prefix+"/inherited_materials.json")
         atomic_json(temporary / "city.json", result)
+        if report.get("added_open_structures"):
+            from tools.map_roof_additions import publish as publish_roofs
+            record["new_area_roofs"] = publish_roofs(parent, temporary/"city.json", prefix+"/new_roofs")
+            added_count = record["new_area_roofs"]["added_layers"]
+            record["counts"].update(added_roofs=added_count, added_roof_triangles=added_count*12,
+                                     added_triangles=record["counts"]["added_base_triangles"]+added_count*12)
+            atomic_json(folder/"report.json", record)
+            result = read_json(temporary/"city.json")
+            result["files"][result["expansion"]] = digest(folder/"report.json")
+            atomic_json(temporary/"city.json", result)
         from tools.scenery_materials import audit
         old_targets = {("base", scene, node["name"]) for node in parent_gltf["nodes"] if "mesh" in node}
         materials = audit(temporary / "city.json", inherited_scenes=set(city["files"]),
