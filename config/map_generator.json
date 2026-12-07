@@ -16,6 +16,7 @@
       "automatic_selection": false,
       "limits": [
         "Existing street-name kit on qualified sidewalk tiles near connected, named at-grade roads.",
+        "Reruns add new signs within the existing cumulative instance and triangle budgets; prior signs and labels remain pinned.",
         "Mapped labels; inferred fixtures with whole-base and blade-envelope checks. No traffic control or collision."
       ]
     },

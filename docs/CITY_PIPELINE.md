@@ -413,6 +413,11 @@ spacing. A pass can add eight fixtures within a cumulative 32-fixture budget;
 reports track tiles blocked by clearance or support separately from deferred
 tiles. Legacy broad furniture finishes still need separate review.
 
+Street-name signs can also continue across passes. The batch retains prior signs
+and their local support, then adds signs at other eligible junctions within
+the shared eight-sign and 30,000-triangle budgets. Changed labels or junctions
+are flagged for review rather than used to place a second sign.
+
 Existing source hashes, overrides and source visual layers are protected.
 Legacy attribution-appending adapters are isolated by archiving cumulative
 attribution and restoring inherited bytes. Generated intermediate packages are

@@ -350,6 +350,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if city.get("graded_furniture"):
             from tools.city_graded_furniture import review_views as furniture_views
             views.extend(furniture_views(read_json(asset_path(candidate, city["graded_furniture"]))))
+        if city.get("graded_wayfinding"):
+            from tools.city_graded_wayfinding import review_views as wayfinding_views
+            views.extend(wayfinding_views(read_json(asset_path(candidate, city["graded_wayfinding"]))))
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
             if "expansion_publication" in active:

@@ -15,7 +15,7 @@ def build(source, output, lane_profile=None):
     from tools.city_blockout_frontage import build as frontage
     from tools.city_bridge_finish import BridgeReviewRequired, build as bridges
     from tools.city_graded_furniture import FurnitureReviewRequired, build as furniture
-    from tools.city_graded_wayfinding import build as wayfinding
+    from tools.city_graded_wayfinding import WayfindingReviewRequired, build as wayfinding
     from tools.city_lamp_props import FixtureReviewRequired, build as lamps, sidewalk_faces
     from tools.city_lane_markings import LaneReviewRequired, build as lanes
     from tools.city_mapped_crossings import CrossingReviewRequired, build as crossings
@@ -56,13 +56,14 @@ def build(source, output, lane_profile=None):
                     stages[-1]["report"] = city[key]
                 return
             except (BridgeReviewRequired, CrossingReviewRequired, FurnitureReviewRequired, GroundReviewRequired,
-                    LaneReviewRequired, WoodlandReviewRequired, StorefrontReviewRequired) as error:
+                    LaneReviewRequired, WoodlandReviewRequired, StorefrontReviewRequired, WayfindingReviewRequired) as error:
                 if not error.counts["candidate_count"] and not error.skipped and city.get(key):
                     stages.append(dict(stage=key, status="retained", report=city[key], **error.counts))
                 else:
                     stages.append(dict(stage=key, status="review_required", reason=str(error),
                                         skipped=error.skipped, **error.counts))
-                    if isinstance(error, (BridgeReviewRequired, FurnitureReviewRequired, StorefrontReviewRequired)):
+                    if isinstance(error, (BridgeReviewRequired, FurnitureReviewRequired, StorefrontReviewRequired,
+                                          WayfindingReviewRequired)):
                         stages[-1]["deferred"] = error.deferred
                 return
             except ValueError as error:
@@ -103,6 +104,9 @@ def build(source, output, lane_profile=None):
             elif key == "graded_furniture":
                 row.update({name: report[name] for name in ("candidate_count", "retained_furniture", "added_furniture",
                                                             "skipped", "deferred", "deferred_count")})
+            elif key == "graded_wayfinding":
+                row.update({name: report[name] for name in ("candidate_count", "retained_signs", "added_signs",
+                                                            "skipped", "deferred", "deferred_count")})
             stages.append(row)
             applied.add(key)
 
@@ -141,7 +145,8 @@ def build(source, output, lane_profile=None):
         if city.get("wayfinding"):
             stages.append(dict(stage="graded_wayfinding", status="retained", report=city["wayfinding"]))
         else:
-            run("graded_wayfinding", wayfinding, ("Graded wayfinding needs", "No supported named street sign sites"))
+            run("graded_wayfinding", wayfinding, ("Graded wayfinding needs", "Existing graded wayfinding"),
+                continuation=True)
 
         run("street_life", lambda src, dst: extend_displays(src, dst, automatic=True), (), continuation=True)
         entry = city.get("presentation")

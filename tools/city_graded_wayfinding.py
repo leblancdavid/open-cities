@@ -11,6 +11,7 @@ from shapely.ops import unary_union
 
 from tools.city_coverage import publish
 from tools.city_design import footprint, road_faces
+from tools.city_facade_relief import scene_geometry
 from tools.city_finish import entrance_reservations, existing_prop_footprints, walking_corridors
 from tools.city_lamp_props import sidewalk_faces, supported_street_road
 from tools.city_package import asset_path, digest, validate
@@ -22,6 +23,22 @@ from tools.reconstruct import ROOT, export_gltf, read_json, write_json
 from tools.river_layout import network
 from tools.scenery_materials import audit
 from tools.sign_lettering import FONT_CREDIT, FONT_LICENSE_PATH, street_label
+
+
+MAX_NEW_SIGNS = 8
+
+
+class WayfindingReviewRequired(ValueError):
+    def __init__(self, reason, counts, skipped, deferred):
+        super().__init__(reason)
+        self.counts = counts
+        self.skipped = skipped
+        self.deferred = deferred
+
+
+def review_views(report):
+    added = report["placements"][report.get("retained_signs", 0):]
+    return [dict(row["camera"], name=f"wayfinding_{index}") for index, row in enumerate(added[:4])]
 
 
 def junctions(roads):
@@ -55,15 +72,27 @@ def junctions(roads):
             yield node, blades, {key for edges in by_name.values() for key, _ in edges}
 
 
-def place(roads, tiles, surface, obstacles, walking, display_obstacles, cfg):
+def place(roads, tiles, surface, obstacles, walking, display_obstacles, cfg, *, retained=(), spent=0, deferred=None):
     records = []
     skipped = []
     occupied = obstacles
     limits = support_policy()
+    prior = {tuple(row["junction"]): row for row in retained}
+    capacity = cfg["maximum_instances"]-len(prior)
+    budget_notes = skipped if deferred is None else deferred
+    seen = set()
     for node, blades, ids in junctions(roads):
-        if len(records) >= cfg["maximum_instances"]:
-            skipped.append(dict(junction=node, reason="Wayfinding instance budget reached."))
-            break
+        seen.add(node)
+        if node in prior:
+            if [blade["source_name"] for blade in blades] != [blade["source_name"] for blade in prior[node]["blades"]]:
+                skipped.append(dict(junction=list(node), reason="Mapped names changed at an inherited sign; review the existing labels."))
+            continue
+        if len(records) >= capacity or spent >= cfg["triangle_budget"]:
+            budget_notes.append(dict(junction=list(node), reason="Cumulative sign or triangle budget reached; review package capacity."))
+            continue
+        if len(records) >= MAX_NEW_SIGNS:
+            budget_notes.append(dict(junction=list(node), reason="Per-pass sign budget reached; rerun on this candidate."))
+            continue
         point = Point(node)
         eligible = sorted((row for row in tiles if row["source_road_id"] in ids
                            and Polygon(row["footprint"]).distance(point) <= 24),
@@ -115,12 +144,57 @@ def place(roads, tiles, surface, obstacles, walking, display_obstacles, cfg):
             if item:
                 break
         if item:
+            triangles = sum(len(face)-2 for _, face, _, _ in signage_geometry(item, cfg))
+            if spent+triangles > cfg["triangle_budget"]:
+                budget_notes.append(dict(junction=list(node), reason="Cumulative triangle budget reached; review package capacity."))
+                continue
+            spent += triangles
             records.append(item)
             occupied = occupied.union(Polygon(item["footprint"]).buffer(3))
             display_obstacles = display_obstacles.union(Polygon(item["display_footprint"]).buffer(.2))
         else:
             skipped.append(dict(junction=list(node), reason="No clear supported post and blade envelope."))
+    for node in sorted(prior.keys()-seen):
+        skipped.append(dict(junction=list(node), reason="Inherited sign no longer matches an eligible named junction."))
     return records, skipped
+
+
+def retained_wayfinding(city_path, city, tiles, surface, cfg):
+    previous = city.get("graded_wayfinding")
+    if not previous:
+        return [], 0
+    report = read_json(asset_path(city_path, previous))
+    if report.get("schema_version") != 1 or report.get("kind") != "GRADED_STREET_NAME_SIGNS":
+        raise ValueError("Existing graded wayfinding needs a compatible placement report.")
+    rows = report["placements"]
+    if (len(rows) > cfg["maximum_instances"] or len({tuple(row["junction"]) for row in rows}) != len(rows)
+            or len({row["anchor_id"] for row in rows}) != len(rows) or len({row["scene"] for row in rows}) != len(rows)):
+        raise ValueError("Existing graded wayfinding has duplicate slots or exceeds the cumulative budget.")
+    layer_by_scene = {layer["scene"]: layer for layer in city.get("visual_layers", [])}
+    tile_by_id = {tile["anchor_id"]: tile for tile in tiles}
+    limits = support_policy()
+    spent = 0
+    for row in rows:
+        layer = layer_by_scene.get(row["scene"])
+        tile = tile_by_id.get(row["source_tile_id"])
+        pole = Polygon(row["pole_footprint"])
+        if (row.get("kind") != "street_names" or layer is None or layer.get("translation") != row["position"]
+                or tile is None or not pole.is_valid or not Polygon(tile["footprint"]).covers(pole)):
+            raise ValueError("Existing graded wayfinding no longer matches its layer or sidewalk tile.")
+        try:
+            current = surface.qualify(pole, limits)
+        except ValueError as error:
+            raise ValueError("Existing graded wayfinding no longer has qualified support.") from error
+        if (current["support_sha256"] != row["support"]["support_sha256"]
+                or abs(current["elevation_m"]-row["position"][1]) > 1e-8):
+            raise ValueError("Existing graded wayfinding backing support changed.")
+        geometry = scene_geometry(asset_path(city_path, row["scene"]))
+        if not geometry:
+            raise ValueError("Existing graded wayfinding has no inspectable sign geometry.")
+        spent += sum(len(vertices)//3 for vertices in geometry.values())
+    if spent > cfg["triangle_budget"] or report.get("triangles", spent) != spent:
+        raise ValueError("Existing graded wayfinding exceeds or disagrees with its triangle budget.")
+    return rows, spent
 
 
 def build(city_path, output):
@@ -128,13 +202,15 @@ def build(city_path, output):
     city = validate(city_path)
     if output.exists() or output.is_relative_to(city_path.parent) or city_path.parent.is_relative_to(output):
         raise ValueError("Choose a new separate graded wayfinding output.")
-    if city.get("graded_wayfinding") or city.get("wayfinding"):
-        raise ValueError("Existing wayfinding requires separate continuation review.")
+    if city.get("wayfinding"):
+        raise ValueError("Legacy wayfinding requires separate continuation review.")
     if not support_entries(city_path, city):
         raise ValueError("Graded wayfinding needs mapped-width sidewalk tiles.")
     data = read_json(asset_path(city_path, city["map"]))
     tiles = read_json(asset_path(city_path, city["terrain_sidewalks"]))["placements"]
     cfg = load_profile(ROOT/"config/wayfinding_profile.json")
+    surface = TriangleSurface(sidewalk_faces(city_path, city))
+    retained, spent = retained_wayfinding(city_path, city, tiles, surface, cfg)
     roads = unary_union([Polygon([p[::2] for p in face]) for face in road_faces(data)])
     buildings = unary_union([footprint(b) for b in data["buildings"]])
     water = unary_union([Polygon([p[::2] for p in face]) for face in data.get("water", {}).get("triangles", [])])
@@ -148,14 +224,19 @@ def build(city_path, output):
         water.buffer(cfg["water_clearance_m"]), prop_areas.buffer(cfg["prop_clearance_m"]),
         entrance_reservations(city_path, city, data), *crossing])
     display_obstacles = unary_union([roads.buffer(.15), buildings.buffer(.15), water, prop_areas])
+    obstacles = obstacles.union(unary_union([Polygon(row["footprint"]).buffer(3) for row in retained]))
+    display_obstacles = display_obstacles.union(unary_union([
+        Polygon(row["display_footprint"]).buffer(.2) for row in retained]))
     walking = walking_corridors(data, {tile["source_road_id"] for tile in tiles}, include_graded=True)
-    records, skipped = place(data["roads"], tiles, TriangleSurface(sidewalk_faces(city_path, city)),
-                             obstacles, walking, display_obstacles, cfg)
+    deferred = []
+    records, skipped = place(data["roads"], tiles, surface, obstacles, walking, display_obstacles, cfg,
+                             retained=retained, spent=spent, deferred=deferred)
+    counts = dict(candidate_count=len(records)+len(skipped)+len(deferred), retained_signs=len(retained),
+                  added_signs=len(records), deferred_count=len(deferred))
     if not records:
-        raise ValueError("No supported named street sign sites: "+str(skipped))
+        raise WayfindingReviewRequired("No supported named street sign sites.", counts, skipped, deferred)
     geometry = [signage_geometry(item, cfg) for item in records]
-    if sum(len(face)-2 for faces in geometry for _, face, _, _ in faces) > cfg["triangle_budget"]:
-        raise ValueError("Wayfinding geometry exceeds its triangle budget.")
+    triangles = spent+sum(len(face)-2 for faces in geometry for _, face, _, _ in faces)
     source_hash = digest(city_path)
     prefix = "graded_wayfinding/"+source_hash[:16]
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -175,7 +256,8 @@ def build(city_path, output):
             row["scene"] = scene
             city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit, translation=row["position"]))
         summary = dict(schema_version=1, kind="GRADED_STREET_NAME_SIGNS", source_city_sha256=source_hash,
-                       placements=records, skipped=skipped, collision_changed=False)
+                       previous_report=city.get("graded_wayfinding"), placements=retained+records, skipped=skipped,
+                       deferred=deferred, triangles=triangles, collision_changed=False, **counts)
         write_json(folder/"report.json", summary)
         inherited = set(city["files"])
         for path in folder.iterdir():

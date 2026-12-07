@@ -261,7 +261,7 @@ def build(output, urban=False, street_props=False, root=ROOT, tree_scale=False, 
                                  **{key: key in applied for key in ("frontage", "mapped_crossings", "mapped_paving",
                                                                       "mapped_woodland", "bridge_finish", "mapped_grass", "mapped_plaza",
                                                                       "terrain_sidewalks", "street_life", "lamp_props",
-                                                                      "graded_furniture")})
+                                                                      "graded_furniture", "graded_wayfinding")})
         recipe["enabled"]["lane_markings"] = lane_markings if "lane_markings" in applied else None
     if publish_expansion_sidewalks:
         recipe.update(expansion_parent_selection="res://"+expansion_parent.relative_to(root.resolve()).as_posix(),
@@ -424,7 +424,7 @@ def verification(city_path, godot, output, root=ROOT):
             run_godot(check, ["--headless", "--script",
                 "tests/godot_building_integration_smoke.gd", "--", "--city="+uri])
         if any(run.get("enabled", {}).get(key) for key in
-               ("extend_street_props", "lamp_props", "graded_furniture", "terrain_sidewalks")):
+               ("extend_street_props", "lamp_props", "graded_furniture", "graded_wayfinding", "terrain_sidewalks")):
             label = "sidewalk_preservation" if run["enabled"].get("terrain_sidewalks") else "fixture_preservation"
             added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
             run_godot(label, ["--headless", "--fixed-fps", "60", "--script",
@@ -511,16 +511,13 @@ def verification(city_path, godot, output, root=ROOT):
                 target = [(a+b)/2 for a, b in zip(low, high)]
                 views.append(dict(name=f"sidewalk_{index}", fov=55, target=target,
                                   position=[target[0]+12, target[1]+10, target[2]+14]))
-        for field, name in (("graded_furniture", "furniture"), ("graded_wayfinding", "wayfinding")):
+        from tools.city_graded_furniture import review_views as furniture_views
+        from tools.city_graded_wayfinding import review_views as wayfinding_views
+        for field, placement_views in (("graded_furniture", furniture_views), ("graded_wayfinding", wayfinding_views)):
             if any(row["stage"] == field and row["status"].startswith("applied")
                    for row in run.get("scenery_stages", [])):
                 report = read_json(asset_path(city_path, city[field]))
-                if field == "graded_furniture":
-                    from tools.city_graded_furniture import review_views as furniture_views
-                    views.extend(furniture_views(report))
-                else:
-                    views.extend(dict(row["camera"], name=f"{name}_{index}")
-                                 for index, row in enumerate(report["placements"][:4]))
+                views.extend(placement_views(report))
         if run.get("enabled", {}).get("street_life"):
             from tools.city_street_life import review_views as storefront_views
             views.extend(storefront_views(read_json(asset_path(city_path, city["street_life"]))))
@@ -657,7 +654,8 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
         raise ValueError("Native inherited sidewalk preservation verification is missing.")
     fixture_preservation = ("sidewalk_preservation" if run.get("enabled", {}).get("terrain_sidewalks")
                             else "fixture_preservation")
-    if any(run.get("enabled", {}).get(key) for key in ("extend_street_props", "lamp_props", "graded_furniture")) and not any(
+    if any(run.get("enabled", {}).get(key) for key in
+           ("extend_street_props", "lamp_props", "graded_furniture", "graded_wayfinding")) and not any(
             c.get("check") == fixture_preservation and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native inherited fixture preservation verification is missing.")
     if any(run.get("enabled", {}).get(k) for k in ("tree_scale", "tree_structure", "tip_foliage", "resize_crowns", "tree_anatomy", "street_height")) and not any(
