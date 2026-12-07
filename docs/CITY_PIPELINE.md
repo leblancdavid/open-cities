@@ -126,14 +126,16 @@ passages still require review or a dedicated adapter.
 
 For a selected package, `city_iterate build --passage-plan` can supply modeled
 dimensions for a mapped span or split a combined, level source blockout into two
-wings and an overhead connector. Shared batched foundations and reviewed
-buildings/frontages are outside the retrofit's scope. See
+wings and an overhead connector. DEM splits require a separately owned foundation
+whose mesh replays exactly; the wing skirts and collision retain its support and
+the opening stays clear. Shared batched foundations and reviewed buildings/frontages
+are outside the retrofit's scope. See
 [selected-map iteration](MAP_ITERATION.md#covered-road-retrofit).
 
 Initial DEM builds retain a separate concrete foundation mesh for each
 uniquely identified building flagged by mapped passage review. This records
 which mesh belongs to that building without changing its support or collision.
-It does not open a passage or split older shared foundation meshes.
+The initial build still leaves the opening unbuilt until an explicit plan is applied.
 
 ## Classification and templates
 

@@ -17,7 +17,7 @@ from tools.road_metadata import road_facts
 
 MIN_HEADROOM_M = 4.5  # Model envelope for this capability, not a legal height limit.
 BATCHES = {role+"_": role for role in (
-    "Passage_asphalt", "Passage_wall", "Passage_roof", "Passage_frame", "Passage_glazing")}
+    "Passage_asphalt", "Passage_wall", "Passage_roof", "Passage_frame", "Passage_glazing", "Passage_foundation")}
 
 
 def camera_views(passages):
@@ -198,8 +198,8 @@ def resolve(ident, lines, tags, selection, context):
             raise ValueError("A split needs a single combined source building and no separate mapped span.")
         building = buildings[building_id]
         original = footprints[building_id]
-        if building.get("foundation") or np.ptp([p[1] for p in building["footprint"]]) > 1e-5:
-            raise ValueError("Splitting supported foundations or a non-level blockout requires review.")
+        if np.ptp([p[1] for p in building["footprint"]]) > 1e-5:
+            raise ValueError("Splitting a non-level blockout requires review.")
         opening = route.buffer(width/2+selection["side_margin_m"], cap_style="flat", join_style="mitre")
         span, remaining = original.intersection(opening), original.difference(opening)
         if (span.geom_type != "Polygon" or len(polygons(remaining)) != 2 or
@@ -210,7 +210,8 @@ def resolve(ident, lines, tags, selection, context):
         top = bottom+selection["span_height_m"]
         if top >= building["footprint"][0][1]+building["height_m"]:
             raise ValueError("The connector does not fit within the original blockout height.")
-    if building_id in locked or building_id in taken or buildings.get(building_id, {}).get("foundation"):
+    foundation = buildings.get(building_id, {}).get("foundation")
+    if building_id in locked or building_id in taken or (remaining is None and foundation):
         raise ValueError("Connector touches protected visuals, a foundation, or another passage.")
     overlap = line.intersection(span)
     if (span.geom_type != "Polygon" or span.interiors or span.area > 1800
@@ -235,10 +236,23 @@ def resolve(ident, lines, tags, selection, context):
     if building_id in buildings:
         replacement = []
         if remaining is not None:
-            base = buildings[building_id]["footprint"][0][1]
-            wing_geometry, _ = prism(remaining, base, base+buildings[building_id]["height_m"], wall, roof)
+            building = buildings[building_id]
+            base = building["footprint"][0][1]
+            wing_geometry, _ = prism(remaining, base, base+building["height_m"], wall, roof)
             geometry.extend(wing_geometry)
             replacement = [[[x, base, z] for x, z in tri] for tri in triangles(remaining)]
+            if foundation:
+                from tools.terrain_foundations import generate, passage_foundation
+
+                grid, foundation_cfg, _ = passage_foundation(data, building)
+                for wing in polygons(remaining):
+                    if wing.interiors:
+                        raise ValueError("Split foundations with interior rings require review.")
+                    footprint = [[x, base, z] for x, z in list(wing.exterior.coords)[:-1]]
+                    _, skirts, _ = generate(dict(building, footprint=footprint), grid, foundation["terrain_min_y"],
+                                             foundation["terrain_max_y"], foundation_cfg)
+                    geometry.extend((f"Passage_foundation_{i}", face, color, inferred)
+                                    for i, (_, face, color, inferred) in enumerate(skirts, len(geometry)))
     paving = supported_paving_faces(ground, ribbon, .025, "asphalt", cfg["road_color"])
     road_faces = [face for _, face, _, _ in paving]
     if not road_faces or len(geometry)+len(road_faces) > 5000:
@@ -319,6 +333,8 @@ def apply(data, source, entries=None, locked_buildings=()):
         if replacement is not None:
             building = buildings[record["building_id"]]
             building["passage_ground_triangles"] = replacement
+            if building.get("foundation"):
+                building["foundation"].pop("scene_mesh")
             taken[building["id"]] = blockout_prefixes(building["id"])
         data.setdefault("building_passages", []).append(record)
         data["roads"].append(road)

@@ -380,7 +380,8 @@
       "limits": [
         "Initial DEM builds isolate uniquely owned foundation meshes only for blockouts identified by mapped building passage review.",
         "Footprints, support and collision are unchanged. Ambiguous identities and unrelated buildings keep their existing batches.",
-        "This records mesh ownership only. It does not open a passage or migrate shared foundations in an existing package."
+        "The explicit passage-plan retrofit can replay and split these owned foundations, keeping the original floor and collision depth under both wings.",
+        "Shared foundations in existing packages are not migrated. Expansion of a completed split retrofit still requires a preservation adapter."
       ]
     },
     "additive_at_grade_blockout_v1": {

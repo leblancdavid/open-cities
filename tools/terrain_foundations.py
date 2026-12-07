@@ -14,6 +14,11 @@ def foundation_stem(identity):
     return "foundation_"+re.sub(r"[^A-Za-z0-9_]", "_", identity)
 
 
+def passage_foundation_mesh(identity):
+    suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
+    return f"Foundation_concrete_passage_{suffix}"
+
+
 def isolate_passage_candidates(surfaces, report):
     """Give foundations at mapped passage candidates replaceable mesh identities."""
     candidates = {identity for row in report.get("skipped", [])
@@ -30,12 +35,29 @@ def isolate_passage_candidates(surfaces, report):
         building = by_stem.get(stem) if face.isdigit() else None
         if building is not None:
             foundation = building["foundation"]
-            suffix = hashlib.sha256(building["id"].encode("utf-8")).hexdigest()[:20]
-            name = f"Foundation_concrete_passage_{suffix}"
+            name = passage_foundation_mesh(building["id"])
             foundation["scene_mesh"] = name
             roles[name] = [foundation["material_role"]]
         output.append((name, vertices, color, inferred))
     return output, roles
+
+
+def passage_foundation(data, building):
+    """Replay the original, independently owned foundation against its frozen DEM."""
+    from tools.terrain_elevation import SupportGrid, settings
+
+    terrain = data.get("terrain", {})
+    cfg = settings()
+    foundation = building["foundation"]
+    name = passage_foundation_mesh(building["id"])
+    if (terrain.get("status") != "applied" or terrain.get("capability") != cfg["capability"] or
+            foundation.get("scene_mesh") != name):
+        raise ValueError("Splitting a DEM foundation requires its own generated passage candidate mesh.")
+    grid = SupportGrid(terrain["support_grid"])
+    floor, faces, expected = generate(building, grid, foundation["terrain_min_y"], foundation["terrain_max_y"], cfg)
+    if foundation != dict(expected, scene_mesh=name) or any(p[1] != floor for p in building["footprint"]):
+        raise ValueError("The inherited foundation no longer matches its generated support.")
+    return grid, cfg, faces
 
 
 def edge_samples(a, b, grid):

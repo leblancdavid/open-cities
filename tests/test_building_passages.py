@@ -188,6 +188,63 @@ class BuildingPassageTests(unittest.TestCase):
         self.assertEqual(isolate_passage_candidates(surfaces, report), (surfaces, {}))
         self.assertTrue(all("scene_mesh" not in row["foundation"] for row in buildings))
 
+    def test_two_dem_splits_replace_only_owned_foundations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_json(root/"input.geojson", foundation_candidate_layout())
+            write_json(root/"source.json", dict(self.manifest, elevation="elevation.json"))
+            write_json(root/"elevation.json", fixture())
+            run(root/"input.geojson", root/"source.json", root/"layout", self.cfg)
+            package(root/"layout", root/"source", "dem_split_fixture", "DEM split fixture")
+            parent = root/"source/city.json"
+            old = validate(parent)
+            baseline = read_json(asset_path(parent, old["map"]))
+            selection = {f"passage{suffix}": dict(mode="split_blockout", building_id=f"building{suffix}",
+                                                   clearance_m=5.2, span_height_m=3.2, side_margin_m=1,
+                                                   basis="synthetic fixture")
+                         for suffix in ("", "-second")}
+            plan_path = root/"split_plan.json"
+            write_json(plan_path, dict(schema_version=1, source_city_sha256=digest(parent), passages=selection))
+            report = build(parent, plan_path, root/"split")
+            candidate = root/"split/city.json"
+            city = validate(candidate)
+            verify_preservation(parent, candidate, old, city)
+            self.assertLessEqual(old["files"].items(), city["files"].items())
+            self.assertEqual({row["source_feature_id"] for row in report["placements"]}, set(selection))
+            data = read_json(asset_path(candidate, city["map"]))
+            self.assertEqual(data["ground_collision_faces"], baseline["ground_collision_faces"])
+            self.assertEqual(data["road_collision_faces"][:len(baseline["road_collision_faces"])],
+                             baseline["road_collision_faces"])
+            for before, after in zip(baseline["buildings"], data["buildings"]):
+                if before["id"] not in {"building", "building-second"}:
+                    self.assertEqual(before, after)
+                    continue
+                foundation = copy.deepcopy(before["foundation"])
+                self.assertIn(foundation.pop("scene_mesh"), report["replaced_meshes"])
+                self.assertEqual(after["foundation"], foundation)
+                span = next(row for row in report["placements"] if row["building_id"] == before["id"])
+                x, _, z = span["span_probe"]
+                self.assertFalse(any(Polygon([(p[0], p[2]) for p in face]).covers(Point(x, z))
+                                     for face in after["passage_ground_triangles"]))
+            scene = read_json(asset_path(candidate, city["scene"]))
+            self.assertTrue(any(node["name"] == "Foundation_concrete" and "mesh" in node for node in scene["nodes"]))
+            finish = read_json(asset_path(candidate, city["scenery_finish"]))
+            self.assertFalse(finish["review_required"])
+            self.assertTrue(any(row["material_name"] == "Passage_foundation"
+                                and row["selection"]["material"] == "concrete_cast"
+                                for row in finish["assignments"]))
+
+            # A legacy shared batch cannot be claimed for replacement.
+            baseline["buildings"][0]["foundation"].pop("scene_mesh")
+            map_path = asset_path(parent, old["map"])
+            write_json(map_path, baseline)
+            old["files"][old["map"]] = digest(map_path)
+            write_json(parent, old)
+            write_json(plan_path, dict(schema_version=1, source_city_sha256=digest(parent), passages=selection))
+            with self.assertRaisesRegex(ValueError, "requires its own generated"):
+                build(parent, plan_path, root/"unsupported")
+            self.assertFalse((root/"unsupported").exists())
+
     def test_at_grade_expansion_preserves_two_resolved_mapped_passages(self):
         case, cache = passage_expansion_fixture(self)
         city = validate(case.parent)

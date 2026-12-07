@@ -174,6 +174,10 @@ keyed by covered-road source ID. Each entry has `building_id`, `mode` (`mapped_s
 or `split_blockout`), `clearance_m`, `span_height_m`, and `basis`. A combined
 blockout also requires `side_margin_m` on each side of the mapped/inferred
 carriageway width. Record the evidence and any inferred dimensions in `basis`.
+A DEM-supported split also requires the building's separately owned foundation
+mesh from a compatible initial build. Verification replays and replaces only
+that mesh; the two wings retain the original floor and collision depth. A
+shared or altered foundation mesh blocks the plan.
 
 Verification replays the scoped replacement, compares the inherited files and
 layers, drives through the span, checks vehicle clearance across the road and

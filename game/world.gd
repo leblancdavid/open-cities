@@ -234,15 +234,15 @@ func build_building_collision() -> void:
 			building.name = str(entry.id).replace("/", "_")
 			building.add_to_group("buildings")
 			building.set_meta("source_feature_id", entry.source_feature_id)
+			var foundation_bottom: float = float(entry.get("foundation", {}).get("collision_bottom_y", NAN))
 			if entry.has("passage_ground_triangles"):
 				for corners: Array in entry.passage_ground_triangles:
-					add_building_shape(building, corners, float(entry.height_m))
+					add_building_shape(building, corners, float(entry.height_m), foundation_bottom)
 			else:
 				for triangle: Array in entry.collision_triangles:
 					var corners: Array = []
 					for index: int in triangle:
 						corners.append(entry.footprint[index])
-					var foundation_bottom: float = float(entry.get("foundation", {}).get("collision_bottom_y", NAN))
 					add_building_shape(building, corners, float(entry.height_m), foundation_bottom)
 			add_child(building)
 	else:

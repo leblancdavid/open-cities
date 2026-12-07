@@ -2,13 +2,16 @@
 from pathlib import Path, PurePosixPath
 import tempfile
 
+import numpy as np
+
 from tools.building_passages import BATCHES, MIN_HEADROOM_M, apply
 from tools.city_coverage import publish
-from tools.city_elevation import load_scene
+from tools.city_elevation import accessor, load_scene
 from tools.city_package import asset_path, digest, validate
 from tools.city_pipeline import copy_package
 from tools.reconstruct import export_gltf, read_json, write_json
 from tools.scenery_materials import audit, rebase_scene_paths
+from tools.terrain_foundations import passage_foundation
 
 
 def entries(plan, source_hash):
@@ -65,6 +68,26 @@ def inherited_span_entries(parent, city, data):
     return selection
 
 
+def owned_foundation_node(data, building, scene, buffers):
+    _, _, faces = passage_foundation(data, building)
+    name = building["foundation"]["scene_mesh"]
+    nodes = [node for node in scene["nodes"] if node["name"] == name and "mesh" in node]
+    if (len(nodes) != 1 or set(nodes[0]) - {"name", "mesh", "extras"} or
+            sum(node.get("mesh") == nodes[0]["mesh"] for node in scene["nodes"]) != 1):
+        raise ValueError("The passage foundation mesh is missing, shared or transformed.")
+    primitives = scene["meshes"][nodes[0]["mesh"]]["primitives"]
+    if len(primitives) != 1 or primitives[0].get("mode", 4) != 4:
+        raise ValueError("Unexpected passage foundation primitive layout.")
+    primitive = primitives[0]
+    positions = accessor(scene, buffers, primitive["attributes"]["POSITION"])
+    indices = accessor(scene, buffers, primitive["indices"]).ravel()
+    expected_positions = np.asarray([point for _, face, _, _ in faces for point in face], dtype=np.float32)
+    expected_indices = (np.arange(len(faces))[:, None]*4 + np.array([0, 1, 2, 0, 2, 3])).ravel()
+    if not np.array_equal(positions, expected_positions) or not np.array_equal(indices, expected_indices):
+        raise ValueError("The passage foundation mesh does not match the building's generated foundation.")
+    return nodes[0]
+
+
 def revision(source, city, plan):
     selection = entries(plan, digest(source))
     source_layout = "sources/source_layout.geojson"
@@ -74,7 +97,7 @@ def revision(source, city, plan):
     scene_path = asset_path(source, city["scene"])
     if scene_path.suffix != ".gltf":
         raise ValueError("Building passage migration needs the original generated blockout glTF.")
-    scene, _ = load_scene(scene_path)
+    scene, buffers = load_scene(scene_path)
     if not scene.get("asset", {}).get("generator", "").startswith("Open Corners"):
         raise ValueError("Unknown scene owner; cannot replace inherited building blockouts.")
     locked = {r.get("building_id") for r in city["visual_overrides"]}
@@ -91,12 +114,19 @@ def revision(source, city, plan):
         raise ValueError("All requested building passages are already applied.")
     names = set()
     claimed = {name for row in city["visual_overrides"] for name in row["original_visual_names"]}
-    for prefixes in replacements.values():
+    buildings = {row["id"]: row for row in data["buildings"]}
+    for identity, prefixes in replacements.items():
         matches = [node for node in scene["nodes"] if "mesh" in node and node["name"].startswith(prefixes)]
         if (not any(n["name"].startswith(prefixes[0]) for n in matches)
                 or not any(n["name"].startswith(prefixes[1]) for n in matches)
                 or any(n["name"] in claimed or n["name"].startswith(prefixes[2]) for n in matches)):
             raise ValueError("Legacy building meshes or foundations are protected or incomplete.")
+        building = buildings[identity]
+        if building.get("foundation"):
+            node = owned_foundation_node(data, building, scene, buffers)
+            if node["name"] in claimed:
+                raise ValueError("The passage foundation mesh is protected by a reviewed visual override.")
+            matches.append(node)
         for node in matches:
             names.add(node["name"])
             del node["mesh"]
