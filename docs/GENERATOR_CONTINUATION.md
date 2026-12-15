@@ -1,8 +1,45 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited designed-frontage preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited unlit fixture preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited unlit fixtures slice (after `23a82d0`)
+
+Reviewed expansion retains an initial `lamp_props` batch by verifying street
+slots on whole exported sidewalk bases and detached wall fixtures against
+the installed low-rise shell and opening catalog. The kit mesh, material
+assignments, transforms and envelopes are retained. Legacy support is
+checked against the active pavement without rewriting the report or granting
+continuation state. Native verification checks the actual imported material
+surfaces and street-base support and confirms no lights or collision are
+added. Appended fixture batches remain a separate lineage contract.
+
+The synthetic fixture carried nine lamps (624 triangles), including seven
+legacy street bases and two wall mounts, through initial and reordered repeat
+expansion. Import, integration, sidewalk support, inherited collision,
+driving and applicable seam checks passed. Both close-up sets and supplemental
+whole-street-lamp captures were reviewed. Receipts missing a close-up, a
+material surface, or legacy street-base evidence were rejected.
+`work/lamp_preservation_native_20261215_v1/verification.json` and
+`work/lamp_preservation_repeat_native_20261215_v1/verification.json` passed
+freshness checks. `cities/lamp_preservation_preview_20261215_v1` was installed
+and remains unselected.
+
+The focused regression passed 96 tests with zero skips across the main run
+and sidewalk rerun. The sidewalk regression now checks the dedicated lamp
+blocker for a malformed report. Another 49 distinct producer, support,
+rendering and iteration tests passed.
+
+Reno's offline preflight (`work/selected_lamp_preservation_plan_20261215_v1.json`)
+cleared `lamp_props` after checking three street lamps, four wall lamps
+and 564 triangles. Nineteen blockers remain. No Reno expansion was built,
+and the current selection needs no reload. The next bounded candidate is
+`furniture_extension`: both archived rack meshes have byte-identical active
+terrain copies at their original transforms. One full historical footprint
+fits within the generic paving-support check; the other crosses 133 triangles
+and exceeds that check's budget. A rack adapter needs to distinguish the
+physical feet from the reserved bicycle envelope and verify both roles.
 
 ## Inherited designed frontage slice (after `ffe0f4b`)
 

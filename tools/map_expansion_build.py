@@ -133,6 +133,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("frontage_preservation_required", str(error),
                       "Review the designed frontage batch, source shells, opening geometry and active materials.")
+        from tools.map_lamp_preservation import FIELD as LAMP_PROPS, inventory as lamp_inventory
+        if LAMP_PROPS in city:
+            try:
+                lamp_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("lamp_preservation_required", str(error),
+                      "Review the original unlit batch, exported paving and shared wall mounts.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

@@ -11,14 +11,13 @@ import numpy as np
 from shapely.geometry import LineString, MultiPoint, Point, Polygon, shape
 from shapely.ops import unary_union
 
-from tools.building_templates import generate
 from tools.city_elevation import accessor, load_scene, node_offsets
-from tools.city_facade_relief import scene_geometry
+from tools.city_facade_relief import verified_lowrise
 from tools.city_finish import entrance_reservations, existing_prop_footprints
 from tools.city_package import asset_path, digest, validate
 from tools.lamp_props import STREET_VARIANTS, WALL_VARIANTS, fixture_geometry
 from tools.placement_surfaces import TriangleSurface, support_policy
-from tools.reconstruct import ROOT, export_gltf, read_json, write_json
+from tools.reconstruct import ROOT, gltf_document, read_json, write_json
 from tools.scenery_materials import audit
 
 
@@ -42,7 +41,10 @@ def review_views(report):
 
 
 def policy(path=ROOT / "config/lamp_props.json"):
-    cfg = read_json(path)
+    return validate_policy(read_json(path))
+
+
+def validate_policy(cfg):
     if cfg.get("schema_version") != 1 or cfg.get("version") != 1:
         raise ValueError("Unsupported lamp profile.")
     for key, low, high in (("spacing_m", 16, 40), ("end_clearance_m", 10, 20),
@@ -65,15 +67,20 @@ def variant_for(identity, variants):
     return variants[int.from_bytes(hashlib.sha256(identity.encode()).digest()[:4], "big") % len(variants)]
 
 
-def check_native_support(text, city_path, city, report_key="lamp_props"):
+def check_native_support(text, city_path, city, report_key="lamp_props", *, preserve_lamps=False):
+    placements = read_json(asset_path(city_path, city[report_key]))["placements"]
     expected = sum(item.get("support", {}).get("method") == "whole_base_clipped_exported_triangles"
-                   for item in read_json(asset_path(city_path, city[report_key]))["placements"])
+                   for item in placements)
     rows = [json.loads(line.split("FIXTURE_SUPPORT: ", 1)[1]) for line in text.splitlines()
             if line.startswith("FIXTURE_SUPPORT: ")]
     if (len(rows) != 1 or rows[0].get("kind") != "EXPORTED_FIXTURE_SUPPORT" or
             rows[0].get("passed") is not True or type(rows[0].get("qualified_street_bases")) is not int or
             rows[0].get("qualified_street_bases") != expected or rows[0].get("failures", [])):
         raise ValueError("Missing or failed native fixture support evidence.")
+    if preserve_lamps:
+        legacy = sum(item["kit"] == "street_furniture" and "method" not in item["support"] for item in placements)
+        if type(rows[0].get("legacy_street_bases")) is not int or rows[0]["legacy_street_bases"] != legacy:
+            raise ValueError("Missing or failed native legacy lamp support evidence.")
     return rows[0]
 
 
@@ -144,6 +151,11 @@ def street_anchor(line, width_m, side, along):
     return p+outward*(width_m/2+1.25), tangent, outward
 
 
+def street_base(anchor, tangent, outward):
+    return Polygon([anchor+tangent*x+outward*z for x, z in
+                    [(-.16, -.16), (.16, -.16), (.16, .16), (-.16, .16)]])
+
+
 def street_placements(data, paving, reserved, existing_lamps, cfg, inherited_ids=(), *, batch_deferred=None):
     """Fixed source-distance slots; skipped slots remain holes, never shifted to fill quotas."""
     obstacles = unary_union([
@@ -192,8 +204,7 @@ def street_placements(data, paving, reserved, existing_lamps, cfg, inherited_ids
                     reason = "Whole fixture or walking clearance blocked/unsupported."
                 else:
                     try:
-                        base = Polygon([anchor+tangent*x+outward*z for x, z in
-                                        [(-.16, -.16), (.16, -.16), (.16, .16), (-.16, .16)]])
+                        base = street_base(anchor, tangent, outward)
                         support = paving.qualify(base, support_limits)
                         y = support["elevation_m"]
                     except ValueError as error:
@@ -241,6 +252,23 @@ def wall_placements(building, report, cfg):
     return placed
 
 
+def verified_wall_mounts(city_path, entry, building, report, cfg):
+    if not entry["scene"].startswith("templates/") or report.get("generator") != "lowrise":
+        raise ValueError("No verified shared low-rise wall/opening catalog.")
+    try:
+        local, _, _, baseline = verified_lowrise(city_path, entry, building, report)
+    except ValueError as error:
+        raise ValueError("Shared template geometry changed or its openings could not be verified: "+str(error)) from error
+    cx, cz = baseline["source_center_xz"]
+    translation = entry.get("translation", [0, 0, 0])
+    candidates = wall_placements(local, report, cfg)
+    for item in candidates:
+        # The host was authored in centered local coordinates.
+        item["position"] = (np.array(item["position"])-[cx, 0, cz]+np.asarray(translation)).tolist()
+        item["support"].update(translation=translation, elevation_m=translation[1])
+    return candidates
+
+
 def world_geometry(item):
     p = np.array(item["position"])
     t, n = np.array(item["tangent"]), np.array(item["outward"])
@@ -252,6 +280,13 @@ def world_geometry(item):
             points.reverse()
         result.append((name, points, color, inferred))
     return result
+
+
+def fixture_document(surfaces, position):
+    center = np.asarray(position)
+    local = [(name, (np.asarray(face)-center).tolist(), color, inferred)
+             for name, face, color, inferred in surfaces]
+    return gltf_document(local, batch_prefixes={"metal_": "Fixture_metal", "lamp_": "Fixture_lamp"})
 
 
 def build(city_path, output, profile=ROOT / "config/lamp_props.json", extend_existing=False, *, bulk=False):
@@ -310,34 +345,11 @@ def build(city_path, output, profile=ROOT / "config/lamp_props.json", extend_exi
             continue
         relative = (Path(entry["scene"]).parent / "design.json").as_posix()
         try:
-            if relative not in original["files"] or not entry["scene"].startswith("templates/"):
+            if relative not in original["files"]:
                 raise ValueError("No verified shared low-rise wall/opening catalog.")
             report = read_json(asset_path(city_path, relative))
-            if report.get("generator") != "lowrise":
-                raise ValueError("Other building families retain existing fittings; adapter requires review.")
-            building = copy.deepcopy(lookup[identity])
-            if not np.allclose(np.asarray(building["footprint"])[:, 1], building["footprint"][0][1]):
-                raise ValueError("Non-rigid building support requires review.")
-            variant = dict(generator="lowrise", roof=report["roof"], layout=report["layout"], palette=report["palette_name"])
-            if any("kind" in d for d in report.get("facade_details", [])):
-                variant["facade_detail"] = "framed"
-            for p in building["footprint"]:
-                p[1] = 0
-            surfaces, baseline = generate(building, variant, report["front_edge"])
-            with tempfile.TemporaryDirectory() as temp:
-                path = Path(temp)/"baseline.gltf"
-                export_gltf(surfaces, path, batch_prefixes={r+"_": r for r in baseline["palette"]})
-                expected, actual = scene_geometry(path), scene_geometry(asset_path(city_path, entry["scene"]))
-                if expected.keys() != actual.keys() or any(expected[k].shape != actual[k].shape or not np.allclose(
-                        expected[k], actual[k], atol=.001, rtol=0) for k in expected):
-                    raise ValueError("Shared template geometry changed; preserve reviewed architecture.")
-            candidates = wall_placements(building, report, cfg)
+            candidates = verified_wall_mounts(city_path, entry, lookup[identity], report, cfg)
             for item in candidates:
-                # Shared low-rise geometry is centered locally; retain its exact support transform.
-                cx, cz = baseline["source_center_xz"]
-                translation = entry.get("translation", [0, 0, 0])
-                item["position"] = (np.array(item["position"])-[cx, 0, cz]+np.array(translation)).tolist()
-                item["support"].update(translation=translation, elevation_m=translation[1])
                 if len(walls) >= cfg["maximum_wall_instances"]:
                     raise ValueError("Wall fixture budget exhausted.")
                 geometry = world_geometry(item)
@@ -402,9 +414,8 @@ def assemble(city_path, original, output, data, cfg, placements, walls, skipped,
         "No emission, active lights, day/night logic, collision, access or interiors added.\n", encoding="utf-8")
     for item, surfaces in zip(placements, geometry):
         center = np.array(item["position"])
-        local = [(n, (np.asarray(f)-center).tolist(), c, i) for n, f, c, i in surfaces]
         scene = folder+"/"+hashlib.sha256(item["anchor_id"].encode()).hexdigest()[:20]+".gltf"
-        export_gltf(local, output / scene, batch_prefixes={"metal_": "Fixture_metal", "lamp_": "Fixture_lamp"})
+        write_json(output / scene, fixture_document(surfaces, center))
         points = np.array([p for _, face, _, _ in surfaces for p in face])
         item.update(scene=scene, bounds_min=points.min(axis=0).tolist(), bounds_max=points.max(axis=0).tolist(),
                      footprint=list(map(list, MultiPoint(points[:, [0, 2]]).convex_hull.exterior.coords)))

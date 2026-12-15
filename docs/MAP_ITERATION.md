@@ -60,8 +60,9 @@ street props, urban surfaces or tree migration. Both `fixture_support` and
 native `fixture_preservation` evidence are required before promotion.
 The scenery batch also supports street-slot continuation and checks native
 preservation before promotion. See [LAMP_PROPS.md](LAMP_PROPS.md#street-slot-continuation)
-for limits; legacy fixture and general street-replacement expansion migration
-remain blocked.
+for limits. Reviewed expansion can retain an initial legacy fixture batch
+with verified support; that does not give it continuation state for adding
+street slots. General street-replacement migration remains separate.
 
 `--terrain-sidewalks` is another separate scoped mode: mapped sides and mapped
 widths on actual exported unconstrained DEM ground, preserving all original

@@ -109,6 +109,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.typography = inspect_lettering(world)
 	if world.city_manifest.has("frontage"):
 		result.frontage = inspect_frontage(world)
+	if world.city_manifest.has("lamp_props"):
+		result.lamp_props = inspect_lamps(world)
 	for row: Dictionary in world.map_data.buildings:
 		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
 		if body == null:
@@ -237,12 +239,35 @@ func inspect_frontage(world: Node3D) -> Dictionary:
 		var entry: Dictionary = city.visual_layers[i]
 		if entry.attribution != "frontage/ATTRIBUTION.md":
 			continue
-		var surfaces := {}
-		for mesh: MeshInstance3D in world.detail_layers[i].find_children("*", "MeshInstance3D", true, false):
-			if mesh.is_visible_in_tree() and mesh.mesh.get_surface_count() == 1 and mesh.get_active_material(0) is ShaderMaterial:
-				var arrays: Array = mesh.mesh.surface_get_arrays(0)
-				surfaces[str(mesh.name)] = arrays[Mesh.ARRAY_INDEX].size()/3
-		mounted[entry.scene] = surfaces
+		mounted[entry.scene] = styled_triangles(world.detail_layers[i])
+	return mounted
+
+
+func styled_triangles(model: Node3D) -> Dictionary:
+	var surfaces := {}
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.is_visible_in_tree() and mesh.mesh.get_surface_count() == 1 and mesh.get_active_material(0) is ShaderMaterial:
+			var arrays: Array = mesh.mesh.surface_get_arrays(0)
+			surfaces[str(mesh.name)] = arrays[Mesh.ARRAY_INDEX].size()/3
+	return surfaces
+
+
+func inspect_lamps(world: Node3D) -> Dictionary:
+	var city: Dictionary = world.city_manifest
+	var path: String = world.CityPackage.asset_path(world.city_manifest_path, city.lamp_props)
+	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var mounted := {}
+	for item: Dictionary in report.placements:
+		if item.kit == "building_life":
+			var visible := false
+			for i in range(world.replacements.size()):
+				if city.visual_overrides[i].get("building_id") == item.building_id:
+					visible = world.replacements[i].is_visible_in_tree()
+			if not visible:
+				failures.append("Missing visible lamp host: " + item.anchor_id)
+		for i in range(world.detail_layers.size()):
+			if city.visual_layers[i].scene == item.scene:
+				mounted[item.scene] = styled_triangles(world.detail_layers[i])
 	return mounted
 
 
@@ -331,7 +356,7 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props"]:
 		if snapshots[0].has(field) and snapshots[0][field] != snapshots[1].get(field):
 			failures.append("Inherited " + field + " inventory changed.")
 	var collision_counts := {}
@@ -357,7 +382,7 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props"]:
 		if snapshots[0].has(field):
 			report[field] = snapshots[0][field]
 	if snapshots[0].has("repaired_normals"):

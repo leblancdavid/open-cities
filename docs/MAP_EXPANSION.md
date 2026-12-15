@@ -169,6 +169,18 @@ captures up to four matched façade views. Blockout frontage and deformed
 frontage require separate review. Added buildings receive no frontage from
 this preservation pass.
 
+### Inherited unlit fixtures
+
+Reviewed expansion retains one complete initial `lamp_props` batch. Street
+fixtures must still match the recorded road slots and sit on the whole
+exported sidewalk base. Wall fixtures must still match the shared low-rise
+door and wall geometry. The adapter verifies both material surfaces, the
+original mesh and transform, and the original bounds. Native verification
+checks the inherited material surfaces, street-base support and absence of
+fixture lights or collision. Legacy rows are checked without rewriting the
+report or granting new placement rights; appended fixture batches currently
+require a separate lineage adapter.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

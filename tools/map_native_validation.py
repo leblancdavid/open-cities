@@ -28,6 +28,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_urban_surface_preservation.py",
                     "tools/map_typography_preservation.py", "tools/city_typography.py", "tools/city_wayfinding.py",
                     "tools/map_frontage_preservation.py", "tools/city_frontage.py", "config/frontage_styles.json",
+                    "tools/map_lamp_preservation.py", "tools/lamp_props.py", "config/lamp_props.json",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
@@ -67,7 +68,7 @@ def check_glazing_visuals(visuals, expansion):
 
 DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades": ("surfaces", "window shades"),
                  "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering"),
-                 "frontage": ("surfaces", "frontage")}
+                 "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps")}
 
 
 def layer_proof(expansion, field):
@@ -77,7 +78,7 @@ def layer_proof(expansion, field):
 def check_detail_layers(visuals, expansion):
     for field, (measure, label) in DETAIL_LAYERS.items():
         proof = layer_proof(expansion, field)
-        identity = "scene" if field in ("typography", "frontage") else "building_id"
+        identity = "scene" if field in ("typography", "frontage", "lamp_props") else "building_id"
         if proof and visuals.get(field) != {row[identity]: row[measure] for row in proof["bindings"]}:
             raise ValueError("Missing or changed native "+label+" evidence.")
 
@@ -415,9 +416,12 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 "res://tests/godot_terrain_sidewalks_smoke.gd", "--", uri]), candidate, city)
         if city.get("lamp_props"):
             from tools.city_lamp_props import check_native_support
-            receipt["fixture_support"] = check_native_support(run("fixture_support", [
-                "--headless", "--fixed-fps", "60", "--script",
-                "res://tests/godot_fixture_support_smoke.gd", "--", uri]), candidate, city)
+            args = ["--headless", "--fixed-fps", "60", "--script",
+                    "res://tests/godot_fixture_support_smoke.gd", "--", uri]
+            if parent:
+                args.append("preserve_lamps")
+            receipt["fixture_support"] = check_native_support(run("fixture_support", args), candidate, city,
+                                                               preserve_lamps=bool(parent))
         for field in ("graded_furniture", "graded_wayfinding"):
             if not city.get(field):
                 continue
@@ -507,7 +511,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if city.get("bridge_finish"):
             from tools.city_bridge_finish import review_views as bridge_views
             views.extend(bridge_views(read_json(asset_path(candidate, city["bridge_finish"]))))
-        if city.get("lamp_props"):
+        if city.get("lamp_props") and not parent:
             from tools.city_lamp_props import review_views as fixture_views
             views.extend(fixture_views(read_json(asset_path(candidate, city["lamp_props"]))))
         if city.get("graded_furniture"):
@@ -623,6 +627,13 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
             proof = layer_proof(expansion, field)
             if proof:
                 check_matched_views(receipt_path, receipt, proof["capture_views"], field+"_", label)
+        if layer_proof(expansion, "lamp_props"):
+            from tools.city_lamp_props import check_native_support
+            log = "fixture_support.log"
+            if (log not in receipt["artifacts"] or
+                    check_native_support((receipt_path.parent/log).read_text(encoding="utf-8"), candidate, city,
+                                         preserve_lamps=True) != receipt.get("fixture_support")):
+                raise ValueError("Missing or changed native lamp support evidence.")
         if (any(old.get(key) for key in ("glazing", "rendering_repairs", "ground_finish", *DETAIL_LAYERS)) or
                 any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
                                                    "legacy_roof_preservation"))):

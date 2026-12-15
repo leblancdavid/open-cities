@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_unlit_lamps_expansion_v1": {
+      "owner": "tools/map_lamp_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 8388608,
+      "capture_budget": 4,
+      "limits": [
+        "Retains one initial unlit fixture batch with verified exported sidewalk bases or shared low-rise wall mounts.",
+        "Legacy base support is checked against the whole exported footprint without rewriting the historical report. Appended fixture batches, relocation and new placement are outside this adapter."
+      ]
+    },
     "inherited_designed_frontage_expansion_v1": {
       "owner": "tools/map_frontage_preservation.py",
       "status": "available_with_review_limits",

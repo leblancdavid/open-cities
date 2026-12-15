@@ -282,15 +282,21 @@ class SidewalkPreservationTests(unittest.TestCase):
         self.assertEqual(sidewalks.support_entries(candidate, validate(candidate)), [])
         native.preservation(case.parent, candidate)
 
-    def test_unrelated_iteration_and_fixture_contracts_remain_explicitly_blocked(self):
+    def test_malformed_iteration_and_fixture_references_remain_explicitly_blocked(self):
         case, cache = fixture(self)
         for field in ("iteration", "lamp_props"):
             with self.subTest(field=field):
                 city = validate(case.parent)
                 city[field] = city["terrain_sidewalks"]
                 write_json(case.parent, city)
-                with self.assertRaisesRegex(ValueError, "Unsupported parent finish/runtime"):
-                    assembly.eligible(case.parent, city, read_json(asset_path(case.parent, city["map"])), True)
+                data = read_json(asset_path(case.parent, city["map"]))
+                reason = "Unsupported parent finish/runtime"
+                if field == "lamp_props":
+                    self.assertIn("lamp_preservation_required", {
+                        blocker["code"] for blocker in assembly.parent_blockers(case.parent, city, data, True)})
+                    reason = "Invalid lamp profile"
+                with self.assertRaisesRegex(ValueError, reason):
+                    assembly.eligible(case.parent, city, data, True)
                 city.pop(field)
                 write_json(case.parent, city)
 

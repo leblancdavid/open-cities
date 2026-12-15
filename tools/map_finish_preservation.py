@@ -16,6 +16,7 @@ from tools.map_window_shade_preservation import FIELD as WINDOW_SHADES, inventor
 from tools.map_urban_surface_preservation import FIELD as URBAN_SURFACES, inventory as urban_inventory
 from tools.map_typography_preservation import FIELDS as LETTERING_FIELDS, inventory as lettering_inventory
 from tools.map_frontage_preservation import FIELD as FRONTAGE, inventory as frontage_inventory
+from tools.map_lamp_preservation import FIELD as LAMP_PROPS, inventory as lamp_inventory
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
@@ -23,7 +24,7 @@ CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
              "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS, GROUND_FINISH, FACADE_RELIEF,
-             WINDOW_SHADES, URBAN_SURFACES, FRONTAGE}
+             WINDOW_SHADES, URBAN_SURFACES, FRONTAGE, LAMP_PROPS}
            | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | LETTERING_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
@@ -210,6 +211,8 @@ def inventory(parent, city, data):
         result["typography"] = lettering_inventory(parent, city, data)
     if FRONTAGE in city:
         result[FRONTAGE] = frontage_inventory(parent, city, data)
+    if LAMP_PROPS in city:
+        result[LAMP_PROPS] = lamp_inventory(parent, city, data)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -379,6 +382,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited lettering or static owner bindings changed.")
     if FRONTAGE in contracts and frontage_inventory(candidate, city, after) != contracts[FRONTAGE]:
         raise ValueError("Inherited frontage or storefront material binding changed.")
+    if LAMP_PROPS in contracts and lamp_inventory(candidate, city, after) != contracts[LAMP_PROPS]:
+        raise ValueError("Inherited lamp, support or material binding changed.")
     if RENDERING_REPAIRS in contracts:
         from tools.map_rendering_preservation import check_support
         if rendering_inventory(candidate, city, after) != contracts[RENDERING_REPAIRS]:
