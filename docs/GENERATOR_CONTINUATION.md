@@ -22,6 +22,8 @@ as land expanded. The receipt is
 `work/terrain_migration_native_20261215_v1/verification.json`; the verified
 synthetic preview at `cities/terrain_migration_archive_preview_20261215_v1`
 remains unselected.
+The full regression passed **926 tests, zero skipped**:
+`work/terrain_migration_release_20261215_v1/summary.json`.
 
 The selected Reno archive audit binds 50 inherited buildings and 65 road
 records (`work/selected_terrain_migration_audit_20261215_v1.json`). The plan
