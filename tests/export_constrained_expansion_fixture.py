@@ -21,6 +21,8 @@ def main():
                         help="Use a genuine standalone imported parent, without coordinator provenance.")
     parser.add_argument("--traffic-archive", choices=("at-grade", "constrained"),
                         help="Preserve a separate later traffic snapshot and exact control carry-over.")
+    parser.add_argument("--migration-archive", action="store_true",
+                        help="Use an actual flat-to-DEM migration as the inherited parent.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase suffix.")
@@ -31,7 +33,12 @@ def main():
         raise ValueError("Use fresh outputs; existing packages are preserved.")
     owner = unittest.TestCase()
     try:
-        if args.traffic_archive:
+        if args.migration_archive:
+            if args.traffic_archive or args.source_baseline or args.archived_support or args.native_precision:
+                parser.error("--migration-archive uses its own historical terrain assets.")
+            from tests.test_terrain_migration_archive import fixture as migration_fixture
+            case = migration_fixture(owner)
+        elif args.traffic_archive:
             if args.source_baseline and args.source_baseline != args.traffic_archive:
                 raise ValueError("Traffic and source-baseline fixture shapes must match.")
             from tests.test_traffic_preservation import fixture as traffic_fixture

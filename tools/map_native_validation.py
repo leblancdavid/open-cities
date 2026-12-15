@@ -19,6 +19,7 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/map_legacy_roofs.py",
                   "tools/map_design_preservation.py",
+                  "tools/map_terrain_migration_archive.py",
                   "tools/map_source_baseline.py",
                   "tools/map_glazing_preservation.py", "tools/city_glazing.py",
                   "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",
@@ -71,6 +72,7 @@ def runtime_files(root):
 def preservation(parent, candidate):
     from tools.map_finish_preservation import FIELDS, GROUND_FIELDS, ROAD_PAINT_FIELDS
     from tools.map_design_preservation import FIELDS as DESIGN_FIELDS
+    from tools.map_terrain_migration_archive import FIELD as TERRAIN_MIGRATION
 
     old, city = validate(parent), validate(candidate)
     if city.get("terrain_sidewalks"):
@@ -145,7 +147,7 @@ def preservation(parent, candidate):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
     static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
-                                                        "mapped_open_roofs", "glazing"}
+                                                        "mapped_open_roofs", "glazing", TERRAIN_MIGRATION}
     if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")

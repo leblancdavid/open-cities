@@ -77,6 +77,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError) as error:
                 block("historical_design_preservation_required", str(error),
                       "Review the archived building-only design pass or camera binding before expansion.")
+        from tools.map_terrain_migration_archive import FIELD as TERRAIN_MIGRATION, inventory as migration_inventory
+        if TERRAIN_MIGRATION in city:
+            try:
+                migration_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, OSError) as error:
+                block("terrain_migration_archive_required", str(error),
+                      "Review the original migration archive and its bindings to the active terrain.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

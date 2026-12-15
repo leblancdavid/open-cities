@@ -1,8 +1,33 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with historical architecture design archive preservation. This is the engineering handoff,
+Updated **2026-12-15**, with historical terrain migration archive preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Historical terrain migration archive slice (after `4a543a2`)
+
+Reviewed expansion retains the original flat-map manifest and assets, DEM and
+support files, migrated map and scene, and migration report. The archive is
+bound to the inherited building and road records, the original DEM samples
+and the water/bridge profiles. The active support and collision still use the
+independent constrained expansion checks. An old migration receipt never
+approves a new candidate.
+
+A synthetic parent produced by `tools.city_elevation` passed expansion and
+repeat expansion with reordered sources, and checks rejected rehashed false
+baseline and verification claims. Godot verified 12 inherited meshes and one
+building collider, both bridges in both directions, ordinary driving and seam
+driving. Matched captures showed the two bridges and water profiles retained
+as land expanded. The receipt is
+`work/terrain_migration_native_20261215_v1/verification.json`; the verified
+synthetic preview at `cities/terrain_migration_archive_preview_20261215_v1`
+remains unselected.
+
+The selected Reno archive audit binds 50 inherited buildings and 65 road
+records (`work/selected_terrain_migration_audit_20261215_v1.json`). The plan
+still reports unsupported finish and controller contracts, including rendering
+repair metadata. `cities/reno_street_height_v3/city.json` remains selected and
+unchanged; no reload is needed.
 
 ## Historical design archive slice (after `5f1f758`)
 

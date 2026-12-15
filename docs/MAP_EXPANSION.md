@@ -57,6 +57,25 @@ for the remaining uncaptured views separately.
 .\.venv\Scripts\python.exe -m tests.export_reviewed_expansion_fixture --design-archive --suffix YOUR_NEW_SUFFIX
 ```
 
+### Historical terrain migration
+
+An eligible `--preserve-reviewed` parent can carry its flat-to-DEM migration
+archive: the original city manifest and assets, migrated map and scene,
+migration report, source DEM and historical support grid. The archive is
+checked against the active map's unchanged inherited building and road rows,
+original DEM samples, and water and bridge profiles. Archived support must
+account for the historical building and road heights. Later ground
+refinements can use different active support; the existing constrained
+expansion checks still govern that support and current collision.
+
+Expansion does not replay the old migration or reuse its verification. Native
+verification must pass for the current parent and candidate. Separate terrain
+rendering repair metadata and other unfinished contracts still require review.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --migration-archive --suffix YOUR_NEW_SUFFIX
+```
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

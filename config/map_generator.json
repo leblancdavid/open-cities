@@ -1,6 +1,17 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "historical_terrain_migration_archive_v1": {
+      "owner": "tools/map_terrain_migration_archive.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 33554432,
+      "limits": [
+        "Explicit reviewed expansion retains the original pre-migration manifest and assets, migrated map and scene, report, DEM and support.",
+        "Original DEM samples, inherited buildings and roads, and water and bridge profiles must still bind to the active map. Historical support remains separate from current support.",
+        "The archive does not replay terrain migration, replace later terrain refinements, or transfer historical verification."
+      ]
+    },
     "historical_building_design_preservation_v1": {
       "owner": "tools/map_design_preservation.py",
       "status": "available_with_review_limits",
