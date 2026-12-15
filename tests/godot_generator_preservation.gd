@@ -112,6 +112,41 @@ func inspect_world(world: Node3D) -> Dictionary:
 					continue
 				shapes.append([child.transform, child.disabled, child.shape.points])
 		result.buildings[row.id] = [body.transform, body.collision_layer, body.collision_mask, shapes]
+	var repair: String = world.city_manifest.get("rendering_repairs", {}).get("terrain_normals", "")
+	if not repair.is_empty():
+		var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, repair)
+		var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
+		var expected := {}
+		for row: Dictionary in report.meshes:
+			expected[row.mesh] = expected.get(row.mesh, 0)+1
+		result.repaired_normals = {}
+		for mesh: MeshInstance3D in world.imported.find_children("*", "MeshInstance3D", true, false):
+			if not expected.has(str(mesh.name)):
+				continue
+			var count := 0
+			for surface in range(mesh.mesh.get_surface_count()):
+				var normals: Variant = mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_NORMAL]
+				if normals is PackedVector3Array and not normals.is_empty():
+					count += 1
+			if result.repaired_normals.has(str(mesh.name)) or not mesh.visible:
+				failures.append("Ambiguous or hidden repaired ground: "+str(mesh.name))
+			result.repaired_normals[str(mesh.name)] = count
+		if result.repaired_normals != expected:
+			failures.append("Missing native repaired-normal surfaces.")
+		result.repaired_collision = {}
+		for body_name: String in ["RoadCollision", "MappedRoadDecks"]:
+			var body: StaticBody3D = world.get_node_or_null(body_name)
+			if body == null or body.get_child_count() != 1:
+				failures.append("Missing terrain or road collision body: "+body_name)
+				continue
+			var collider := body.get_child(0) as CollisionShape3D
+			if collider == null or not collider.shape is ConcavePolygonShape3D or collider.disabled:
+				failures.append("Missing active triangle collision: "+body_name)
+				continue
+			result.repaired_collision[body_name] = {
+				"faces": collider.shape.get_faces(),
+				"state": [body.global_transform, body.collision_layer, body.collision_mask,
+					collider.transform, collider.shape.backface_collision]}
 	return result
 
 
@@ -149,6 +184,18 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
+	var collision_counts := {}
+	if snapshots[0].has("repaired_normals"):
+		if snapshots[0].repaired_normals != snapshots[1].get("repaired_normals"):
+			failures.append("Inherited repaired normals are no longer active.")
+		for body_name: String in snapshots[0].repaired_collision:
+			var prior: Dictionary = snapshots[0].repaired_collision[body_name]
+			var current: Dictionary = snapshots[1].get("repaired_collision", {}).get(body_name, {})
+			var faces: PackedVector3Array = prior.faces
+			var candidate_faces: PackedVector3Array = current.get("faces", PackedVector3Array())
+			if faces.is_empty() or faces != candidate_faces.slice(0, faces.size()) or prior.state != current.get("state"):
+				failures.append("Inherited native terrain or road collision changed: "+body_name)
+			collision_counts[body_name] = faces.size()/3
 	var report := {"kind": "MAP_GENERATOR_INHERITED_VISUALS", "passed": failures.is_empty(),
 		"failures": failures, "inherited_meshes": snapshots[0].render.size(),
 		"inherited_building_colliders": snapshots[0].buildings.size(),
@@ -157,6 +204,9 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
+	if snapshots[0].has("repaired_normals"):
+		report.repaired_normals = snapshots[0].repaired_normals
+		report.repaired_collision_faces = collision_counts
 	var output := FileAccess.open(args[2], FileAccess.WRITE)
 	if output == null:
 		quit(1)

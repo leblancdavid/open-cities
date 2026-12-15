@@ -90,7 +90,7 @@ func run() -> void:
 		check(not world.CityPackage.valid_material_names(["window", "window"]), "runtime rejects duplicate glazing selections")
 	else:
 		check(glazing_edits.is_empty(), "legacy city has no implicit glazing changes")
-	if manifest.has("rendering_repairs"):
+	if manifest.get("rendering_repairs", {}).has("paving_uv"):
 		var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, manifest.rendering_repairs.paving_uv)
 		var uv_report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
 		for edit: Dictionary in world.material_edits:

@@ -1,8 +1,76 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with historical terrain migration archive preservation. This is the engineering handoff,
+Updated **2026-12-15**, with active terrain-normal repair preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Legacy terrain normal repair slice (after `e7ae758`)
+
+`--preserve-reviewed` accepts a legacy `terrain_normals` report when its hashed
+source and repaired glTFs differ only by appended ground normal accessors, and
+the repaired scene is still active in the base scene. Expansion keeps that
+scene prefix, inherited materials, support overlap, collision and original
+hashed files. The historical radius and source manifest digest are provenance;
+the legacy report does not pin a support grid or include an approval receipt.
+The repair is not replayed. Fresh native evidence must cover all repaired mesh
+surfaces and both inherited ground and road collision bodies.
+
+Synthetic expansion retained two repaired ground meshes in the same pass and
+again on a larger map with reordered source records. Tests reject missing
+assets or hashes, changed report bytes, rehashed false mesh and source-scene
+claims, superseded outputs and forged historical approval. Additional frozen
+parent checks refused rehashed changes to support, ground collision and the
+archived normal report. The focused regression passed **93 tests, zero skipped**
+(`work/rendering_normals_tests_20261215_v1/summary.json`); the prior 926-test
+full run remains the baseline.
+
+The constrained fixture passed Godot import, integration, inherited rendering
+(13 meshes and one building collider), and exact native ground and road
+collision (4,780 and 4,676 inherited triangles). Ordinary driving, both
+directions on each of two inherited bridges, and east and west seam driving
+passed. Matched frozen-clock overview, spawn and inspection captures show the
+inherited land, road and bridge appearance retained, with visibly different
+material detail on the added land. The first at-grade native fixture passed
+render and collision checks and the east drive, but had no supported west
+seam route; that attempt did not receive a passing receipt.
+`work/rendering_normals_native_20261215_v2/verification.json` passed freshness
+and receipt-required installation; a rehashed receipt missing one repaired
+mesh was rejected. `cities/rendering_normals_preview_20261215_v1` is unselected.
+
+The selected-map audit (`work/selected_rendering_repairs_audit_20261215_v1.json`)
+found three distinct owners:
+
+* **Paving UVs:** the first `ground_finish` run binds `paving_uv.json` to its sibling
+  `report.json`, `design.json` and replacement `streets.gltf`. The archived input
+  street came from `terrain/`, and `riverfront/charts.json` supplies the 13 road
+  charts. The repaired override still replaces `mapped_roads`; the later
+  presentation still uses `road_uv` on the sidewalk and current coverage retains
+  six assignments for that street scene. The UV pass owns no support or collision.
+  Expansion still needs a street-override and material-selector contract that
+  ties the UV evidence to the active road deck and reserves the inherited paving.
+* **Terrain normals:** `terrain_shading/report.json` names `terrain/base.gltf`
+  as input. The archived `terrain_shading/ground.gltf` changes only the normals
+  on 33,867 vertices of `inferred_land`, sampled against the then-active
+  `terrain/support.json`. It owns no collision. Reno's later refinement replaced
+  that ground mesh and normals; the archive passes the normal-only audit, but
+  is not eligible as active terrain. Carry it forward with the refinement, never
+  by restoring the old glTF.
+* **Terrain surface:** `terrain_refinement/report.json` binds the old
+  `terrain/map.json` and records the refined ground. The active
+  `terrain_refinement/{ground.gltf,map.json,support.json}` use the same archived
+  DEM and a refined 4 m support grid (previously 12 m). Ground collision went
+  from 11,289 to 81,791 triangles. The 14,776 road and 572 bridge collision faces,
+  building records, rails and water are unchanged. This needs a coupled
+  render/support/collision contract proving the refined ground stays active and
+  the refined support and seams survive constrained expansion.
+
+Network-free preflight (`work/selected_rendering_repairs_plan_20261215_v2.json`)
+still blocks paving UV and terrain surface repair, plus 28 unsupported
+finish/controller fields (including ground finish, riverfront, and natural
+canopy and placement passes). The later `landscape` presentation and the
+non-building street replacement also remain outside the bounded reviewed
+descriptor/presentation contract. No Reno candidate was built.
+`cities/reno_street_height_v3/city.json` remains selected; no reload is needed.
 
 ## Historical terrain migration archive slice (after `4a543a2`)
 

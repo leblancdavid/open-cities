@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_terrain_normals_expansion_v1": {
+      "owner": "tools/map_rendering_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_report_bytes": 1048576,
+      "maximum_scene_bytes": 134217728,
+      "limits": [
+        "Explicit reviewed expansion retains an active normal-only DEM base-scene repair and its original hashed report and source/output scenes.",
+        "Inherited mesh arrays, materials, support overlap and collision are preserved; the original repair is not rerun.",
+        "Superseded ground, paving UV repairs and terrain surface refinement require separate contracts. Historical reports do not approve expansion."
+      ]
+    },
     "historical_terrain_migration_archive_v1": {
       "owner": "tools/map_terrain_migration_archive.py",
       "status": "available_with_review_limits",

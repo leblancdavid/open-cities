@@ -84,6 +84,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, OSError) as error:
                 block("terrain_migration_archive_required", str(error),
                       "Review the original migration archive and its bindings to the active terrain.")
+        from tools.map_rendering_preservation import FIELD as RENDERING_REPAIRS, inventory as rendering_inventory
+        if RENDERING_REPAIRS in city:
+            try:
+                rendering_inventory(parent, city)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("rendering_repair_preservation_required", str(error),
+                      "Review each repair's original scene and report, and the active terrain or paving owner.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

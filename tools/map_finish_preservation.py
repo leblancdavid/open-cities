@@ -9,13 +9,14 @@ from tools.map_generator import atomic_json, signature
 from tools.map_road_paint_preservation import FIELDS as ROAD_PAINT_FIELDS, inventory as road_paint_inventory
 from tools.map_design_preservation import FIELDS as DESIGN_FIELDS, inventory as design_inventory
 from tools.map_terrain_migration_archive import FIELD as TERRAIN_MIGRATION, inventory as terrain_migration_inventory
+from tools.map_rendering_preservation import FIELD as RENDERING_REPAIRS, inventory as rendering_inventory
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
 CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
-            "mapped_open_roofs", "glazing", TERRAIN_MIGRATION}
+             "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS}
            | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
@@ -186,6 +187,8 @@ def inventory(parent, city, data):
         result["historical_design"] = design_inventory(parent, city, data)
     if TERRAIN_MIGRATION in city:
         result[TERRAIN_MIGRATION] = terrain_migration_inventory(parent, city, data)
+    if RENDERING_REPAIRS in city:
+        result[RENDERING_REPAIRS] = rendering_inventory(parent, city)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -341,6 +344,11 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited historical design passes or camera inventory changed.")
     if TERRAIN_MIGRATION in contracts and terrain_migration_inventory(candidate, city, after) != contracts[TERRAIN_MIGRATION]:
         raise ValueError("Inherited terrain migration archive changed.")
+    if RENDERING_REPAIRS in contracts:
+        from tools.map_rendering_preservation import check_support
+        if rendering_inventory(candidate, city) != contracts[RENDERING_REPAIRS]:
+            raise ValueError("Inherited rendering repair inventory changed.")
+        check_support(parent, candidate)
     if "glazing" in contracts:
         from tools.map_glazing_preservation import inventory as glazing_inventory
         if old.get("glazing") != city.get("glazing") or glazing_inventory(candidate, city, after) != contracts["glazing"]:
