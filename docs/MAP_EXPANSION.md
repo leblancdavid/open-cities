@@ -133,6 +133,16 @@ captures up to four matched façade close-ups. The separate `building_details`
 batch (which can include entrances, lettering and roof equipment) still
 requires its own preservation adapter.
 
+### Inherited urban aprons
+
+Reviewed expansion can retain one complete `urban_surfaces` producer batch.
+Each mesh must agree with the reported footprint, host building and apron
+envelope, and follow the inherited exported ground at the original offset.
+The archived and active concrete material assignments are checked separately.
+Native verification checks every retained apron and captures up to four
+matched views. No new aprons are placed during expansion. Packages with
+multiple apron producer batches still require a lineage adapter.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

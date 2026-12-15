@@ -1,8 +1,44 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited window-shade preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited urban apron preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited urban aprons slice (after `d661078`)
+
+The reviewed expansion path retains one complete `urban_surfaces` batch.
+It verifies the active concrete mesh and material, source building, reported
+footprint and placement on the inherited ground. A clipped triangle-plane
+comparison checks the original surface offset across interior ground seams.
+The original report, geometry, material coverage and collision are retained;
+no aprons are placed in added geography. Multiple producer batches remain a
+review item.
+
+The synthetic batch carried two aprons (652 triangles) through initial and
+reordered repeat expansion. The unsupported and added buildings received no
+aprons. Godot verified the retained aprons, three and then four building
+colliders, and passed import, integration, ordinary driving, bridge and seam
+checks. Both matched frozen-clock close-up sets were reviewed. Receipts
+missing a close-up or an apron entry were refused. Both native receipts
+passed freshness checks (`work/urban_aprons_native_20261215_v1/verification.json`
+and `work/urban_aprons_repeat_native_20261215_v1/verification.json`);
+`cities/urban_aprons_preview_20261215_v1` was installed and stays unselected.
+The focused regression passed 77 tests with zero skips. Another 33 distinct
+support, rendering and detail tests passed.
+
+The checked, offline Reno preflight
+(`work/selected_urban_aprons_plan_20261215_v1.json`) cleared `urban_surfaces`
+after verifying 35 active aprons and 24,107 triangles. There are 24 remaining
+finish/controller blockers. No Reno expansion was built; the selection is
+still `cities/reno_street_height_v3/city.json`, with no reload needed.
+
+The older `building_details` batch remains blocked. Its original scene is
+archived; the lettering pass replaced it and the active terrain-era copy
+matches the lettering output byte-for-byte on the selected map. The five
+other lettering outputs also have one byte-identical active copy each, and
+all six lettering surfaces are intentionally clean in active coverage.
+A follow-up adapter needs to prove that lineage as well as distinguish the
+lettering changes from the protected panels, entrances and roof details.
 
 ## Inherited window shades slice (after `be24429`)
 

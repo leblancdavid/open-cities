@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_urban_surfaces_expansion_v1": {
+      "owner": "tools/map_urban_surface_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 8388608,
+      "maximum_placements": 256,
+      "maximum_triangles": 100000,
+      "capture_budget": 4,
+      "limits": [
+        "One static apron producer batch with verified geometry, concrete materials and existing exported support.",
+        "Copies the existing batch only; multibatch producer history and new-area apron finishing require review."
+      ]
+    },
     "inherited_window_shades_expansion_v1": {
       "owner": "tools/map_window_shade_preservation.py",
       "status": "available_with_review_limits",

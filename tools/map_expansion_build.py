@@ -112,6 +112,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("window_shade_preservation_required", str(error),
                       "Review the archived shade batches, current shell, rigid support and material coverage.")
+        from tools.map_urban_surface_preservation import FIELD as URBAN_SURFACES, inventory as urban_inventory
+        if URBAN_SURFACES in city:
+            try:
+                urban_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("urban_surface_preservation_required", str(error),
+                      "Review the existing apron batch, its applied concrete and exported ground support.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:
