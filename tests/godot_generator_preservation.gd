@@ -99,6 +99,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 	for model: Node3D in world.replacements+world.detail_layers:
 		if not model.find_children("*", "CollisionObject3D", true, false).is_empty():
 			failures.append("Inherited visual asset introduced collision.")
+	if world.city_manifest.has("facade_relief"):
+		result.facade_relief = inspect_facade_relief(world)
 	for row: Dictionary in world.map_data.buildings:
 		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
 		if body == null:
@@ -153,6 +155,32 @@ func inspect_world(world: Node3D) -> Dictionary:
 				"state": [body.global_transform, body.collision_layer, body.collision_mask,
 					collider.transform, collider.shape.backface_collision]}
 	return result
+
+
+func inspect_facade_relief(world: Node3D) -> Dictionary:
+	var city: Dictionary = world.city_manifest
+	var path: String = world.CityPackage.asset_path(world.city_manifest_path, city.facade_relief)
+	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var mounted := {}
+	for placement: Dictionary in report.placements:
+		var shell_visible := false
+		for i in range(world.replacements.size()):
+			if city.visual_overrides[i].get("building_id") == placement.building_id:
+				shell_visible = world.replacements[i].is_visible_in_tree()
+		var triangles := 0
+		for i in range(world.detail_layers.size()):
+			if city.visual_layers[i].scene != placement.scene:
+				continue
+			var trim := world.detail_layers[i].find_child("trim", true, false) as MeshInstance3D
+			if trim == null or not trim.is_visible_in_tree() or trim.mesh.get_surface_count() != 1:
+				continue
+			var arrays: Array = trim.mesh.surface_get_arrays(0)
+			if trim.get_active_material(0) is ShaderMaterial:
+				triangles += arrays[Mesh.ARRAY_INDEX].size()/3
+		if not shell_visible or triangles != placement.triangles:
+			failures.append("Missing active inherited shell or trim: " + placement.building_id)
+		mounted[placement.building_id] = triangles
+	return mounted
 
 
 func inspect_paving(world: Node3D, path: String) -> Dictionary:
@@ -240,6 +268,8 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
+	if snapshots[0].has("facade_relief") and snapshots[0].facade_relief != snapshots[1].get("facade_relief"):
+		failures.append("Inherited facade trim inventory changed.")
 	var collision_counts := {}
 	if snapshots[0].has("repaired_normals"):
 		if snapshots[0].repaired_normals != snapshots[1].get("repaired_normals"):
@@ -263,6 +293,8 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
+	if snapshots[0].has("facade_relief"):
+		report.facade_relief = snapshots[0].facade_relief
 	if snapshots[0].has("repaired_normals"):
 		report.repaired_normals = snapshots[0].repaired_normals
 	if snapshots[0].has("paving_uv"):

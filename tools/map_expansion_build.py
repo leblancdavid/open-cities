@@ -98,6 +98,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, OSError) as error:
                 block("ground_finish_archive_required", str(error),
                       "Keep the current material plan; review any ground finish that cannot prove it changed nothing.")
+        from tools.map_facade_relief_preservation import FIELD as FACADE_RELIEF, inventory as facade_inventory
+        if FACADE_RELIEF in city:
+            try:
+                facade_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("facade_relief_preservation_required", str(error),
+                      "Review the archived trim, its current low-rise shell and support before expansion.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

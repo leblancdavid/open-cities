@@ -112,6 +112,16 @@ audit for older passes, apart from the producer's bookkeeping fields. Any
 later active coverage still follows the usual inherited-material checks.
 Expansion does not rerun ground finish or use its report as approval.
 
+### Inherited façade relief
+
+Reviewed expansion can retain static shared low-rise trim. The archived
+placement report, installed shell and trim mesh, source footprint, rigid
+transform, and active trim material must agree. The original layer and
+collision are preserved, with no trim applied to added buildings. Native
+verification checks all retained trim and captures up to four matched façade
+close-ups. Window shades and authored shell replacements require their own
+contracts.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

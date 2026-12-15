@@ -23,6 +23,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                    "tools/map_rendering_preservation.py",
                    "tools/map_paving_preservation.py", "tools/paving_uv.py", "tools/ground_finish.py",
                    "tools/map_ground_finish_archive.py",
+                   "tools/map_facade_relief_preservation.py", "tools/city_facade_relief.py",
                    "tools/scenery_materials.py",
                    "tools/map_refined_terrain_preservation.py", "tools/terrain_surface.py",
                    "tools/map_layout.py",
@@ -56,6 +57,25 @@ def check_glazing_visuals(visuals, expansion):
     if glazing and visuals.get("glazing_surfaces") != {
             row["building_id"]: row["surfaces"] for row in glazing["slots"]}:
         raise ValueError("Missing or changed native glazing shader surface evidence.")
+
+
+def facade_relief_proof(expansion):
+    return expansion.get("reviewed_preservation", {}).get("finish_contracts", {}).get("facade_relief", {})
+
+
+def check_facade_relief_visuals(visuals, expansion):
+    relief = facade_relief_proof(expansion)
+    if relief and visuals.get("facade_relief") != {
+            row["building_id"]: row["triangles"] for row in relief["bindings"]}:
+        raise ValueError("Missing or changed native facade trim evidence.")
+
+
+def check_matched_views(receipt_path, receipt, views, prefix, label):
+    artifacts = receipt["artifacts"]
+    if ("views.json" not in artifacts or any(
+            f"{side}/{view['name']}.png" not in artifacts for view in views for side in ("baseline", "candidate")) or
+            [view for view in read_json(receipt_path.parent/"views.json") if view["name"].startswith(prefix)] != views):
+        raise ValueError("Missing or changed matched "+label+" camera evidence.")
 
 
 def check_rendering_repairs(visuals, expansion, inherited_map):
@@ -171,7 +191,7 @@ def preservation(parent, candidate):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
     static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
                                                          "mapped_open_roofs", "glazing", TERRAIN_MIGRATION,
-                                                         RENDERING_REPAIRS, "ground_finish"}
+                                                          RENDERING_REPAIRS, "ground_finish", "facade_relief"}
     if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")
@@ -408,7 +428,8 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             if (any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
                                                    "legacy_roof_preservation")) or
                     any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
-                                                       "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish"))):
+                                                       "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish",
+                                                       "facade_relief"))):
                 added = len(city.get("visual_layers", []))-len(old_city.get("visual_layers", []))
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
@@ -416,6 +437,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                                          (["additive_surfaces"] if added > 0 else []))
                 visuals = read_json(output / "inherited_visuals.json")
                 check_glazing_visuals(visuals, expansion)
+                check_facade_relief_visuals(visuals, expansion)
                 check_rendering_repairs(visuals, expansion, inherited_map)
                 receipt["inherited_visuals"] = visuals
                 count = len(old_city["visual_overrides"])+len(old_city.get("visual_layers", []))
@@ -463,6 +485,8 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if parent and "design_views" in city:
             from tools.map_design_preservation import capture_views
             views.extend(capture_views(city))
+        if parent:
+            views.extend(facade_relief_proof(expansion).get("capture_views", []))
         if city.get("street_life"):
             from tools.city_street_life import review_views as storefront_views
             views.extend(storefront_views(read_json(asset_path(candidate, city["street_life"]))))
@@ -555,7 +579,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
                     raise ValueError("Missing or changed inherited bridge drive artifact.")
                 check_bridge_drive(bridge_drive, inherited_map)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
-                                       "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish")):
+                                       "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish", "facade_relief")):
             required.add("inherited_visuals")
         routes = seam_routes(read_json(asset_path(parent, old["map"])),
                              read_json(asset_path(candidate, city["map"])))
@@ -580,17 +604,13 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         preservation(Path(parent), candidate)
         if city.get("design_views"):
             from tools.map_design_preservation import capture_views
-            historical_views = capture_views(city)
-            artifacts = receipt["artifacts"]
-            if ("views.json" not in artifacts or any(
-                    f"{label}/{view['name']}.png" not in artifacts
-                    for view in historical_views for label in ("baseline", "candidate")) or
-                    [view for view in read_json(receipt_path.parent/"views.json")
-                     if view["name"].startswith("legacy_design_")] != historical_views):
-                raise ValueError("Missing or changed matched historical design camera evidence.")
-        if (old.get("glazing") or old.get("rendering_repairs") or old.get("ground_finish") or any(expansion.get(key) for key in
-                                     ("constrained_preservation", "source_baseline", "traffic_preservation",
-                                      "legacy_roof_preservation"))):
+            check_matched_views(receipt_path, receipt, capture_views(city), "legacy_design_", "historical design")
+        relief = facade_relief_proof(expansion)
+        if relief:
+            check_matched_views(receipt_path, receipt, relief["capture_views"], "facade_relief_", "facade relief")
+        if (any(old.get(key) for key in ("glazing", "rendering_repairs", "ground_finish", "facade_relief")) or
+                any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
+                                                   "legacy_roof_preservation"))):
             visuals = read_json(receipt_path.parent/"inherited_visuals.json")
             if (visuals != receipt.get("inherited_visuals") or
                     visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or
@@ -598,6 +618,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
                     not visuals.get("inherited_meshes") or "inherited_visuals.json" not in receipt.get("artifacts", {})):
                 raise ValueError("Missing or changed inherited render evidence.")
             check_glazing_visuals(visuals, expansion)
+            check_facade_relief_visuals(visuals, expansion)
             check_rendering_repairs(visuals, expansion, read_json(asset_path(parent, old["map"])))
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))

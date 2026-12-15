@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_facade_relief_expansion_v1": {
+      "owner": "tools/map_facade_relief_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 8388608,
+      "maximum_placements": 128,
+      "maximum_triangles": 20000,
+      "capture_budget": 4,
+      "limits": [
+        "Retains shared static low-rise trim only when the installed shell, source building, layer transform, trim document and material assignments agree.",
+        "Copies the original reports, assets and collision; recipe evaluation verifies the existing trim without writing replacement assets.",
+        "No trim is placed in added areas, and no historical approval or window-shade contract is imported."
+      ]
+    },
     "historical_noop_ground_finish_v1": {
       "owner": "tools/map_ground_finish_archive.py",
       "status": "available_with_review_limits",

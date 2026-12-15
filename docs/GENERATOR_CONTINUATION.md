@@ -1,8 +1,44 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with historical no-op ground finish preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited low-rise façade relief preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited façade relief slice (after `6e79bc1`)
+
+Reviewed expansion now retains static shared low-rise trim when the original
+report accounts for the whole batch. It binds each sill, lintel and trim
+layer to its current source building, shell, rigid transform and material
+assignment. The shared recipe computes reference geometry in memory for
+comparison; inherited trim is copied unchanged, and no new buildings receive
+trim. The historical material coverage is retained and the active assignment
+is checked independently. Native verification checks the installed trim
+triangle counts and requires matched close-ups of the bounded camera set.
+Window shades are a separate producer and remain outside this contract.
+
+The constrained synthetic fixture carried two 1,584-triangle trim layers
+through initial and reordered repeat expansion, with no trim on the added
+building. Godot matched both close-up pairs and verified the active trim,
+44 and then 52 inherited meshes, and three and then four building colliders.
+Import, integration, ordinary driving, both bridges and the east/west seam
+drives passed. Both receipts are current:
+`work/facade_relief_native_20261215_v2/verification.json` and
+`work/facade_relief_repeat_native_20261215_v2/verification.json`. Receipts
+missing a close-up or one building's trim evidence were refused.
+`cities/facade_relief_preview_20261215_v2` passed receipt-checked installation
+and remains unselected.
+
+The focused regression passed **81 tests, zero skipped**
+(`work/facade_relief_preservation_tests_20261215_v2/summary.json`), including
+rehashed or incomplete trim evidence and a moved transform. Another 55
+template, layout and design tests passed without skips.
+
+The selected-map audit (`work/selected_facade_relief_audit_20261215_v2.json`)
+verified both active trim layers, 840 triangles each. The network-free
+preflight (`work/selected_facade_relief_plan_20261215_v2.json`) cleared
+`facade_relief`; 26 finish/controller blockers remain. No Reno candidate was
+built. `cities/reno_street_height_v3/city.json` remains selected; no reload
+is needed.
 
 ## Historical no-op ground finish slice (after `167f92c`)
 

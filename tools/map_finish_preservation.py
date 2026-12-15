@@ -11,13 +11,14 @@ from tools.map_design_preservation import FIELDS as DESIGN_FIELDS, inventory as 
 from tools.map_terrain_migration_archive import FIELD as TERRAIN_MIGRATION, inventory as terrain_migration_inventory
 from tools.map_rendering_preservation import FIELD as RENDERING_REPAIRS, inventory as rendering_inventory
 from tools.map_ground_finish_archive import FIELD as GROUND_FINISH, inventory as ground_finish_inventory
+from tools.map_facade_relief_preservation import FIELD as FACADE_RELIEF, inventory as facade_inventory
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
 CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
-             "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS, GROUND_FINISH}
+             "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS, GROUND_FINISH, FACADE_RELIEF}
            | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
@@ -194,6 +195,8 @@ def inventory(parent, city, data):
         ground_finish = ground_finish_inventory(parent, city)
         if ground_finish:
             result[GROUND_FINISH] = ground_finish
+    if FACADE_RELIEF in city:
+        result[FACADE_RELIEF] = facade_inventory(parent, city, data)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -353,6 +356,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited terrain migration archive changed.")
     if GROUND_FINISH in contracts and ground_finish_inventory(candidate, city) != contracts[GROUND_FINISH]:
         raise ValueError("Inherited historical ground finish archive changed.")
+    if FACADE_RELIEF in contracts and facade_inventory(candidate, city, after) != contracts[FACADE_RELIEF]:
+        raise ValueError("Inherited facade relief, shell or trim material binding changed.")
     if RENDERING_REPAIRS in contracts:
         from tools.map_rendering_preservation import check_support
         if rendering_inventory(candidate, city, after) != contracts[RENDERING_REPAIRS]:

@@ -313,6 +313,11 @@ def make_geometry(arrays, manifest, cfg):
 
 def export_gltf(surfaces, destination, batch_prefixes=None, material_roles=None, *,
                 deduplicate_vertices=False):
+    write_json(destination, gltf_document(surfaces, batch_prefixes, material_roles,
+                                          deduplicate_vertices=deduplicate_vertices))
+
+
+def gltf_document(surfaces, batch_prefixes=None, material_roles=None, *, deduplicate_vertices=False):
     """Embedded glTF 2.0. No implicit unit conversion or texture dependencies."""
     binary = bytearray()
     buffer_views, accessors, meshes, materials, nodes = [], [], [], [], []
@@ -379,13 +384,12 @@ def export_gltf(surfaces, destination, batch_prefixes=None, material_roles=None,
         meshes.append(dict(name=name, primitives=[dict(attributes=dict(POSITION=pos, NORMAL=norm),
                                                        indices=indices, material=len(materials)-1)]))
         nodes.append(dict(name=name, mesh=len(meshes)-1, extras=dict(inferred=inferred)))
-    gltf = dict(asset=dict(version="2.0", generator="Open Corners offline pipeline"),
+    return dict(asset=dict(version="2.0", generator="Open Corners offline pipeline"),
                 scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes,
                 meshes=meshes, materials=materials, accessors=accessors, bufferViews=buffer_views,
                 buffers=[dict(byteLength=len(binary),
                               uri="data:application/octet-stream;base64," +
                               base64.b64encode(binary).decode("ascii"))])
-    write_json(destination, gltf)
 
 
 def run(folder, output, cfg, mode="fixture", allow_download=False):

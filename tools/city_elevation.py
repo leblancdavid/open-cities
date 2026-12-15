@@ -46,13 +46,17 @@ def load_scene(path):
             raise ValueError("GLB binary chunk missing")
         data["buffers"][0]["uri"] = "data:application/octet-stream;base64,"+base64.b64encode(
             raw[offset+8:offset+8+size]).decode()
+    return data, embedded_buffers(data)
+
+
+def embedded_buffers(data):
     buffers = []
     for entry in data["buffers"]:
         uri = entry.get("uri", "")
         if not uri.startswith("data:") or ";base64," not in uri:
             raise ValueError("Terrain migration requires embedded geometry buffers")
         buffers.append(base64.b64decode(uri.split(",", 1)[1]))
-    return data, buffers
+    return buffers
 
 
 def accessor(gltf, buffers, index):

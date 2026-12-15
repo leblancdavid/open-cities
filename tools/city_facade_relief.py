@@ -6,20 +6,22 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
-import tempfile
 
 import numpy as np
 
 from tools.building_templates import generate
-from tools.city_elevation import accessor, load_scene, node_offsets
+from tools.city_elevation import accessor, embedded_buffers, load_scene, node_offsets
 from tools.city_package import asset_path, digest, validate
-from tools.reconstruct import export_gltf, read_json, write_json
+from tools.reconstruct import export_gltf, gltf_document, read_json, write_json
 from tools.scenery_materials import audit
 
 
 def scene_geometry(path):
     """Compare actual indexed triangles, including node translations, not just bounds."""
-    gltf, buffers = load_scene(path)
+    return indexed_geometry(*load_scene(path))
+
+
+def indexed_geometry(gltf, buffers):
     offsets = node_offsets(gltf)
     geometry = {}
     for index, node in enumerate(gltf["nodes"]):
@@ -52,15 +54,13 @@ def verified_lowrise(city_path, entry, building, old):
     plain, baseline = generate(b, variant, old["front_edge"])
     if baseline["openings"] != old["openings"] or baseline["palette"] != old["palette"]:
         raise ValueError("Template openings/palette changed; manual review required.")
-    with tempfile.TemporaryDirectory() as temp:
-        path = Path(temp) / "baseline.gltf"
-        export_gltf(plain, path, batch_prefixes={r+"_": r for r in baseline["palette"]})
-        expected = scene_geometry(path)
-        actual = scene_geometry(asset_path(city_path, entry["scene"]))
-        if (expected.keys() != actual.keys() or any(
-                expected[k].shape != actual[k].shape or
-                not np.allclose(expected[k], actual[k], atol=.001, rtol=0) for k in expected)):
-            raise ValueError("Existing geometry differs from the shared template; preserve it for review.")
+    expected_scene = gltf_document(plain, batch_prefixes={r+"_": r for r in baseline["palette"]})
+    expected = indexed_geometry(expected_scene, embedded_buffers(expected_scene))
+    actual = scene_geometry(asset_path(city_path, entry["scene"]))
+    if (expected.keys() != actual.keys() or any(
+            expected[k].shape != actual[k].shape or
+            not np.allclose(expected[k], actual[k], atol=.001, rtol=0) for k in expected)):
+        raise ValueError("Existing geometry differs from the shared template; preserve it for review.")
     return b, variant, plain, baseline
 
 
@@ -90,6 +90,10 @@ def relief_for(city_path, entry, building):
     if any(remaining.values()) or not relief:
         raise ValueError("Detail generation must be strictly additive.")
     return relief, [d for d in report["facade_details"] if "kind" in d]
+
+
+def relief_asset_name(building_id):
+    return hashlib.sha256(building_id.encode()).hexdigest()[:20]+".gltf"
 
 
 def build(city_path, output):
@@ -135,8 +139,7 @@ def build(city_path, output):
     records = []
     for addition in additions:
         identity = addition["building_id"]
-        name = hashlib.sha256(identity.encode()).hexdigest()[:20]
-        scene = folder+"/"+name+".gltf"
+        scene = folder+"/"+relief_asset_name(identity)
         export_gltf(addition["surfaces"], output / scene, batch_prefixes={"trim_": "trim"})
         translation = addition["entry"].get("translation", [0, 0, 0])
         city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=attribution,
