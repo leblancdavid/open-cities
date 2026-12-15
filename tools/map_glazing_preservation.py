@@ -97,24 +97,30 @@ def inventory(parent, city, data):
             row = decision[1]
             if entry.get("glazing_materials") != row["materials"] or row["materials"] != names or row["surfaces"] != count:
                 raise ValueError("Inherited glazing selector/material slots or surface count changed: "+identity)
-            slots.append(dict(building_id=identity, scene=entry["scene"], scene_sha256=city["files"][entry["scene"]],
-                              descriptor_sha256=signature(entry), materials=names, surfaces=count))
-            surfaces += count
         elif decision and decision[0] == "skipped":
             if "glazing_materials" in entry:
                 raise ValueError("Excluded facade program must not acquire glazing: "+identity)
+            continue
         elif "glazing_materials" in entry:
-            raise ValueError("Glazing annotation is missing an explicit historical decision: "+identity)
+            # The package descriptor is the runtime selection. Keep explicit
+            # selectors outside the historical batch separate from its counts.
+            if not names or entry["glazing_materials"] != names:
+                raise ValueError("Glazing descriptor outside the historical batch differs from named slots: "+identity)
         else:
-            # Later reviewed assets are not silently opted into an older global
-            # profile merely because they contain eligible material names.
             unannotated.append(identity)
-    if set(decisions)-seen or surfaces != report.get("surface_count") or surfaces > cfg["maximum_surfaces"]:
+            continue
+        slots.append(dict(building_id=identity, scene=entry["scene"], scene_sha256=city["files"][entry["scene"]],
+                          descriptor_sha256=signature(entry), materials=names, surfaces=count,
+                          basis="historical_report" if decision else "explicit_package_descriptor"))
+        surfaces += count
+    report_surfaces = sum(row["surfaces"] for row in slots if row["basis"] == "historical_report")
+    if set(decisions)-seen or report_surfaces != report["surface_count"] or surfaces > cfg["maximum_surfaces"]:
         raise ValueError("Glazing report coverage/surface inventory is incomplete or exceeds its budget.")
     return dict(capability=CAPABILITY, report=city["glazing"], report_sha256=city["files"][city["glazing"]],
                 presentation=city["presentation"], presentation_sha256=city["files"][city["presentation"]],
                 render_sha256=signature(profile["render"]), slots=sorted(slots, key=lambda row: row["building_id"]),
                 excluded_building_ids=sorted(row["building_id"] for row in skipped),
                 unannotated_building_ids=sorted(unannotated), archive_scope="historical_glazing_selection_only",
-                surface_count=surfaces, scan_complete=True, geometry_changed=False, collision_changed=False,
+                surface_count=surfaces, historical_surface_count=report_surfaces,
+                scan_complete=True, geometry_changed=False, collision_changed=False,
                 new_area_glazing="not_generated", reconstruction_approved=False, review_required=True)

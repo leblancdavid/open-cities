@@ -1,8 +1,43 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-07**, with bounded historical traffic-archive preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited architectural glazing preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Current glazing slice (after `c2cd891`)
+
+Reviewed expansion preserves the original analytic glazing batch, the frozen
+presentation profile and exact inherited material selectors. Package descriptors
+outside the historical batch are counted separately and must match the actual
+eligible glTF slots. Unannotated overrides and excluded facades stay unglazed.
+Expansion generates no new glazing. The existing presentation gate still rejects
+landscape and unsupported controller contracts.
+
+Native inherited-render verification checks that the architectural shader is
+active on exactly the expected surfaces, then compares shader code, uniforms
+and inherited mesh/collider state. The fresh receipt also requires the per-building
+surface counts. Tests cover repeat expansion, descriptor-only selections,
+excluded and unannotated buildings, changed uniforms/counts and incomplete
+native evidence. The focused suite passed 62 tests.
+The full regression passed **918 tests, zero skips**:
+`work/glazing_preservation_release_20261215_v1/summary.json`.
+
+`work/glazing_preservation_native_20261215_v3/verification.json` passed import,
+integration, inherited rendering, ordinary and seam drives. The fixture retained
+four active glazed surfaces across two buildings, three colliders and 36 inherited
+meshes. Matched facade captures retain the same materials; the fixture uses
+intentionally coarse box faces. Initial Godot imports hit a Windows access
+violation; running the same verifier with one logical CPU passed. The package
+installed with that fresh receipt at `cities/glazing_preservation_preview_20261215_v1`
+and remains unselected.
+
+The read-only selected-map audit at
+`work/selected_glazing_preservation_20261215_v1.json` validated 66 slots on 33
+buildings, including 16 surfaces covered by the historical report. The full
+presentation and remaining legacy finish/controller and enclosed-roof contracts
+still block expansion (`work/selected_glazing_expansion_plan_20261215_v1.json`).
+`cities/reno_street_height_v3/city.json` remains selected;
+no selected-map candidate was built and no reload is needed.
 
 ## Current traffic-archive slice (after `53fdecb`)
 

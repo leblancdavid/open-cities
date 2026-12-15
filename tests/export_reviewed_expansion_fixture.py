@@ -117,6 +117,7 @@ def main():
                         help="Include actual pipeline choice-state plus a static opaque/lighting presentation.")
     parser.add_argument("--wide-seams", action="store_true",
                         help="Use a larger synthetic acquisition with room beyond both seam driving windows.")
+    parser.add_argument("--glazing", action="store_true", help="Use the historical glazing batch fixture.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -128,13 +129,19 @@ def main():
     from tests.test_map_expansion_build import fixture
     owner = unittest.TestCase()
     try:
-        case, cache = fixture(owner, decorate_parent=add_finished_assets if args.finished else add_reviewed_assets,
-                              bounds=[-.0011, -.0007, .0018, .0015] if args.wide_seams else None)
+        if args.glazing:
+            if args.finished or args.wide_seams:
+                parser.error("--glazing uses its own finished fixture and seam bounds.")
+            from tests.test_glazing_preservation import fixture as glazing_fixture
+            case, cache = glazing_fixture(owner)
+        else:
+            case, cache = fixture(owner, decorate_parent=add_finished_assets if args.finished else add_reviewed_assets,
+                                  bounds=[-.0011, -.0007, .0018, .0015] if args.wide_seams else None)
         shutil.copytree(case.parent.parent, parent)
         shutil.copytree(cache.parent, sources)
         report = build(parent / "city.json", sources / "expansion_cache.json", expanded, preserve_reviewed=True)
         print(report["counts"])
-        print("Synthetic reviewed override/bench preserved. No real acquisition or local selection.")
+        print("Synthetic reviewed assets preserved. No real acquisition or local selection.")
     finally:
         owner.doCleanups()
 

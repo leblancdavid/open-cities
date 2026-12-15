@@ -106,6 +106,12 @@ finish/controller metadata or later source archives.
 The separate [traffic archive preservation contract](TRAFFIC_ARCHIVE_PRESERVATION.md)
 now retains verified historical mapped facts and associations through expansion,
 without merging archive authority or approving control support/behavior.
+Reviewed expansion can also preserve bounded analytic glazing using the frozen
+report, presentation profile and actual named glTF surfaces. Explicit selectors
+outside the historical batch are inventoried separately; excluded and unannotated
+facades stay as authored. Native checks confirm shader ownership and inherited
+render preservation. This does not enable glazing on added buildings or admit
+landscape and unrelated controller profiles.
 For expansion, acquire with `--terrain-state <previous city.json>` and continue
 with terrain-aware pipeline `--state` choices. Planning rejects missing terrain,
 changed references or omitted inherited support instead of flattening the map.

@@ -96,6 +96,67 @@ def fixture(owner, *, later=False):
 
 
 class GlazingPreservationTests(unittest.TestCase):
+    def test_later_selectors_and_unannotated_overrides_preserve_historical_scope(self):
+        case, cache = fixture(self, later=True)
+        city = validate(case.parent)
+        data = read_json(asset_path(case.parent, city["map"]))
+        self.assertEqual(glazing.inventory(case.parent, city, data)["unannotated_building_ids"], ["osm/way/204"])
+        city["visual_overrides"][-1]["glazing_materials"] = ["window", "door"]
+        write_json(case.parent, city)
+        before = glazing.inventory(case.parent, city, data)
+        self.assertEqual(before["surface_count"], 6)
+        self.assertEqual(before["historical_surface_count"], 4)
+        cache = capture(case, case.parent, BOUNDS, name="explicit_glazing_sources")
+        first = case.folder/"first"
+        assembly.build(case.parent, cache, first, preserve_reviewed=True)
+        case.raw["elements"].reverse()
+        bounds = [-.0017, -.00095, .0022, .0018]
+        main = next(row for row in case.raw["elements"] if row["id"] == 100)
+        main["geometry"][0]["lon"], main["geometry"][-1]["lon"] = bounds[0], bounds[2]
+        case.raw["elements"].append(dict(type="way", id=205, tags=dict(highway="residential"),
+            geometry=[dict(lon=.0015, lat=-.00085), dict(lon=.0018, lat=-.00085)]))
+        cache = capture(case, first/"city.json", bounds, name="repeat_glazing_sources")
+        second = case.folder/"second"
+        record = assembly.build(first/"city.json", cache, second, preserve_reviewed=True)
+        self.assertEqual(record["reviewed_preservation"]["finish_contracts"]["glazing"], before)
+        native.preservation(first/"city.json", second/"city.json")
+
+    def test_changed_counts_uniforms_missing_slots_and_excluded_annotations_are_refused(self):
+        case, _ = fixture(self)
+        city = validate(case.parent)
+        data = read_json(asset_path(case.parent, city["map"]))
+        for mode in ("counts", "uniforms", "slots", "excluded"):
+            with self.subTest(mode=mode):
+                changed = copy.deepcopy(city)
+                relative = city["presentation"] if mode == "uniforms" else city["glazing"]
+                path = case.parent.parent/relative
+                payload = path.read_bytes()
+                try:
+                    if mode in ("counts", "uniforms"):
+                        report = read_json(path)
+                        if mode == "counts":
+                            report["surface_count"] += 1
+                        else:
+                            report["architectural_glazing"]["roughness"] = .4
+                        write_json(path, report)
+                        changed["files"][relative] = digest(path)
+                    elif mode == "slots":
+                        changed["visual_overrides"][0]["glazing_materials"] = ["window"]
+                    else:
+                        changed["visual_overrides"][2]["glazing_materials"] = ["window", "door"]
+                    with self.assertRaises(ValueError):
+                        glazing.inventory(case.parent, changed, data)
+                finally:
+                    path.write_bytes(payload)
+
+    def test_native_surface_evidence_requires_exact_glazed_buildings_and_counts(self):
+        expansion = {"reviewed_preservation": {"finish_contracts": {
+            "glazing": {"slots": [{"building_id": "one", "surfaces": 2}, {"building_id": "two", "surfaces": 1}]}}}}
+        native.check_glazing_visuals({"glazing_surfaces": {"one": 2, "two": 1}}, expansion)
+        for counts in ({}, {"one": 3}, {"one": 2, "two": 1, "parking": 1}):
+            with self.assertRaisesRegex(ValueError, "glazing shader surface evidence"):
+                native.check_glazing_visuals({"glazing_surfaces": counts}, expansion)
+
     def test_expansion_retains_two_glazed_facades_and_an_excluded_parking_facade(self):
         case, cache = fixture(self)
         old = validate(case.parent)

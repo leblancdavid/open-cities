@@ -42,6 +42,13 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "config/map_generator.json", "config/terrain.json", "tools/building_passages.py")
 
 
+def check_glazing_visuals(visuals, expansion):
+    glazing = expansion.get("reviewed_preservation", {}).get("finish_contracts", {}).get("glazing")
+    if glazing and visuals.get("glazing_surfaces") != {
+            row["building_id"]: row["surfaces"] for row in glazing["slots"]}:
+        raise ValueError("Missing or changed native glazing shader surface evidence.")
+
+
 def verifier_state(root):
     return signature({p: digest(root / p) for p in VERIFIER_FILES})
 
@@ -359,6 +366,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                                          "res://cities/parent/city.json", uri, str(output / "inherited_visuals.json")]+
                                          (["additive_surfaces"] if added > 0 else []))
                 visuals = read_json(output / "inherited_visuals.json")
+                check_glazing_visuals(visuals, expansion)
                 receipt["inherited_visuals"] = visuals
                 count = len(old_city["visual_overrides"])+len(old_city.get("visual_layers", []))
                 if (visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or visuals.get("passed") is not True or
@@ -516,13 +524,15 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         inspect_package(parent)
         preservation(Path(parent), candidate)
-        if expansion.get("constrained_preservation") or expansion.get("source_baseline") or expansion.get("traffic_preservation"):
+        if (old.get("glazing") or expansion.get("constrained_preservation") or
+                expansion.get("source_baseline") or expansion.get("traffic_preservation")):
             visuals = read_json(receipt_path.parent/"inherited_visuals.json")
             if (visuals != receipt.get("inherited_visuals") or
                     visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or
                     visuals.get("passed") is not True or visuals.get("lighting_preserved") is not True or
                     not visuals.get("inherited_meshes") or "inherited_visuals.json" not in receipt.get("artifacts", {})):
-                raise ValueError("Missing or changed inherited constrained render evidence.")
+                raise ValueError("Missing or changed inherited render evidence.")
+            check_glazing_visuals(visuals, expansion)
         if city.get("terrain_sidewalks"):
             active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
             if "expansion_publication" in active:

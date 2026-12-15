@@ -3,6 +3,7 @@ extends SceneTree
 
 var failures: Array[String] = []
 var texture_cache := {}
+const GLAZING_SHADER = preload("res://game/shaders/architectural_glazing.gdshader")
 
 
 func _initialize() -> void:
@@ -79,6 +80,22 @@ func inspect_world(world: Node3D) -> Dictionary:
 	for index in range(world.detail_layers.size()):
 		meshes(world.detail_layers[index], "layer/"+str(index), result.render)
 	result.reviewed_instances = world.replacements.size()+world.detail_layers.size()
+	result.glazing_surfaces = {}
+	for index in range(world.replacements.size()):
+		var entry: Dictionary = world.city_manifest.visual_overrides[index]
+		var count := 0
+		for mesh: MeshInstance3D in world.replacements[index].find_children("*", "MeshInstance3D", true, false):
+			for surface in range(mesh.mesh.get_surface_count()):
+				var material := mesh.get_active_material(surface)
+				var original := mesh.mesh.surface_get_material(surface)
+				var active: bool = material is ShaderMaterial and material.shader == GLAZING_SHADER
+				var expected: bool = original != null and original.resource_name in entry.get("glazing_materials", [])
+				if active != expected:
+					failures.append("Inherited glazing shader ownership changed: "+str(entry.get("building_id", "")))
+				if active:
+					count += 1
+		if count > 0:
+			result.glazing_surfaces[entry.get("building_id", "")] = count
 	for model: Node3D in world.replacements+world.detail_layers:
 		if not model.find_children("*", "CollisionObject3D", true, false).is_empty():
 			failures.append("Inherited visual asset introduced collision.")
@@ -130,12 +147,16 @@ func run() -> void:
 		float(snapshots[1].shadow_distance)+.001 >= float(snapshots[0].shadow_distance))
 	if not lighting_preserved:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
+	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
+		failures.append("Inherited glazing surface inventory changed.")
 	var report := {"kind": "MAP_GENERATOR_INHERITED_VISUALS", "passed": failures.is_empty(),
 		"failures": failures, "inherited_meshes": snapshots[0].render.size(),
 		"inherited_building_colliders": snapshots[0].buildings.size(),
 		"reviewed_instances": snapshots[0].reviewed_instances, "lighting_preserved": lighting_preserved}
 	if args.size() == 4:
 		report.added_reviewed_instances = added
+	if not snapshots[0].glazing_surfaces.is_empty():
+		report.glazing_surfaces = snapshots[0].glazing_surfaces
 	var output := FileAccess.open(args[2], FileAccess.WRITE)
 	if output == null:
 		quit(1)
