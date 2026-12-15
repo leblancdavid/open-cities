@@ -20,6 +20,8 @@ passed import, inherited rendering (17 meshes and two building colliders),
 ordinary and seam drives, and matched design captures. A verified synthetic
 copy was installed at `cities/design_archive_preview_20261215_v1` and remains
 unselected.
+The full regression passed **924 tests, zero skipped**:
+`work/design_archive_release_20261215_v1/summary.json`.
 
 The selected-map audit at `work/selected_design_archive_audit_20261215_v1.json`
 validated two archived design passes, 22 building selections and 50 camera
