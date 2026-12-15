@@ -1,6 +1,19 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_surface_preserving_paving_v2": {
+      "owner": "tools/map_paving_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 33554432,
+      "maximum_scene_bytes": 134217728,
+      "maximum_faces": 200000,
+      "limits": [
+        "Retains the V2 ground-finish paving repair and one untranslated mapped_roads override with matching asphalt and inherited road collider.",
+        "Pins the source street, road chart, UV evidence, active road_uv selector and original assets. Legacy migrated input must resolve from its archived baseline.",
+        "Appends only outside the inherited street envelope. No paving repair replay, sidewalk continuation, new collision for the replacement, or transfer of approval."
+      ]
+    },
     "inherited_refined_terrain_expansion_v1": {
       "owner": "tools/map_refined_terrain_preservation.py",
       "status": "available_with_review_limits",

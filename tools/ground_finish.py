@@ -72,6 +72,7 @@ def build(city_path, output, retrofit=False, inherited_scenes=None):
         streets = [e for e in result["visual_overrides"] if
                    any(n == "mapped_roads" or n.startswith("road_") for n in e["original_visual_names"])]
         paving = None
+        paving_inputs = None
         if len(streets) > 1:
             raise ValueError("Ambiguous street replacement; review its paving ownership.")
         if streets and streets[0]["scene"] in eligible:
@@ -79,6 +80,12 @@ def build(city_path, output, retrofit=False, inherited_scenes=None):
             if street.get("translation", [0, 0, 0]) != [0, 0, 0]:
                 raise ValueError("Paving recharting requires an untranslated street batch.")
             data, road_ids, design = paving_context(city_path, city, street)
+            chart_map = design.get("paving_chart_map")
+            if chart_map not in city["files"]:
+                chart_map = city["map"]
+            paving_inputs = dict(scene=street["scene"], map=city["map"], chart_map=chart_map,
+                                 road_ids=road_ids, hashes={path: city["files"][path]
+                                                           for path in (street["scene"], city["map"], chart_map)})
             scene_path = folder+"/streets.gltf"
             paving = align_preserving_surface(asset_path(city_path, street["scene"]), candidate / scene_path,
                 data, road_ids, cfg["junction_margin_m"], cfg["maximum_edge_m"], cfg["triangle_budget"])
@@ -128,6 +135,8 @@ def build(city_path, output, retrofit=False, inherited_scenes=None):
                       paving=paving, terrain_preserved=True, collision_changed=False, source_files_preserved=True,
                       network_used=False, imagery_used=False, source_manifest_sha256=digest(city_path),
                       note="Material art and piecewise-surface-preserving paving UVs; no land-use or access inference.")
+        if paving_inputs is not None:
+            report["paving_inputs"] = paving_inputs
         write_json(candidate / folder / "report.json", report)
         for path in (candidate / folder).iterdir():
             if path.is_file():

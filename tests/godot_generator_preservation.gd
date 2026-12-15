@@ -114,6 +114,9 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.buildings[row.id] = [body.transform, body.collision_layer, body.collision_mask, shapes]
 	var repairs: Dictionary = world.city_manifest.get("rendering_repairs", {})
 	var repair: String = repairs.get("terrain_surface", repairs.get("terrain_normals", ""))
+	if repairs.has("paving_uv"):
+		result.paving_uv = inspect_paving(world, repairs.paving_uv)
+		result.paving_asphalt = inspect_asphalt(world, str(repairs.paving_uv).get_base_dir().path_join("streets.gltf"))
 	if not repair.is_empty():
 		var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, repair)
 		var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
@@ -134,6 +137,7 @@ func inspect_world(world: Node3D) -> Dictionary:
 			result.repaired_normals[str(mesh.name)] = count
 		if result.repaired_normals != expected:
 			failures.append("Missing native repaired-normal surfaces.")
+	if not repair.is_empty() or repairs.has("paving_uv"):
 		result.repaired_collision = {}
 		for body_name: String in ["RoadCollision", "MappedRoadDecks"]:
 			var body: StaticBody3D = world.get_node_or_null(body_name)
@@ -149,6 +153,57 @@ func inspect_world(world: Node3D) -> Dictionary:
 				"state": [body.global_transform, body.collision_layer, body.collision_mask,
 					collider.transform, collider.shape.backface_collision]}
 	return result
+
+
+func inspect_paving(world: Node3D, path: String) -> Dictionary:
+	var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, path)
+	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
+	var found := {"surfaces": 0, "matched_witnesses": 0}
+	var base := world.imported.find_child("mapped_roads", true, false) as MeshInstance3D
+	if base == null or base.is_visible_in_tree():
+		failures.append("Inherited road replacement did not hide the original road mesh.")
+	for edit: Dictionary in world.material_edits:
+		var mesh: MeshInstance3D = edit.mesh
+		if mesh.name != "sidewalk" or not mesh.is_visible_in_tree() or mesh.get_active_material(edit.surface) != edit.styled:
+			continue
+		if not edit.styled.get_shader_parameter("use_paving_uv"):
+			continue
+		found.surfaces += 1
+		var arrays: Array = mesh.mesh.surface_get_arrays(edit.surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		for witness: Dictionary in report.uv_witnesses:
+			var point: Vector3 = world.vec(witness.position)
+			var expected := Vector2(witness.uv[0], witness.uv[1])
+			for i in range(vertices.size()):
+				if vertices[i].distance_to(point) < .01 and uv[i].distance_to(expected) < .01:
+					found.matched_witnesses += 1
+					break
+	if found.surfaces != 1 or found.matched_witnesses != report.uv_witnesses.size():
+		failures.append("Active paving shader or imported road-local UV witnesses changed.")
+	return found
+
+
+func inspect_asphalt(world: Node3D, street: String) -> Array[String]:
+	var original: ShaderMaterial
+	for index in range(world.replacements.size()):
+		if world.city_manifest.visual_overrides[index].scene != street:
+			continue
+		var mesh := world.replacements[index].find_child("asphalt", true, false) as MeshInstance3D
+		if mesh != null:
+			original = mesh.get_active_material(0) as ShaderMaterial
+			break
+	var names: Array[String] = []
+	if original == null:
+		failures.append("Paving lost the active inherited asphalt material.")
+		return names
+	for mesh: MeshInstance3D in world.imported.find_children("*", "MeshInstance3D", true, false):
+		var label := str(mesh.name)
+		if label.begins_with("expansion_") and label.ends_with("_mapped_roads") and mesh.is_visible_in_tree() and \
+				mesh.get_active_material(0) == original:
+			names.append(label)
+	names.sort()
+	return names
 
 
 func run() -> void:
@@ -189,6 +244,9 @@ func run() -> void:
 	if snapshots[0].has("repaired_normals"):
 		if snapshots[0].repaired_normals != snapshots[1].get("repaired_normals"):
 			failures.append("Inherited repaired normals are no longer active.")
+	if snapshots[0].has("paving_uv") and snapshots[0].paving_uv != snapshots[1].get("paving_uv"):
+		failures.append("Inherited road-local paving is no longer active.")
+	if snapshots[0].has("repaired_collision"):
 		for body_name: String in snapshots[0].repaired_collision:
 			var prior: Dictionary = snapshots[0].repaired_collision[body_name]
 			var current: Dictionary = snapshots[1].get("repaired_collision", {}).get(body_name, {})
@@ -207,6 +265,13 @@ func run() -> void:
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
 	if snapshots[0].has("repaired_normals"):
 		report.repaired_normals = snapshots[0].repaired_normals
+	if snapshots[0].has("paving_uv"):
+		report.paving_uv = snapshots[0].paving_uv
+		report.new_asphalt_finish = []
+		for label: String in snapshots[1].paving_asphalt:
+			if label not in snapshots[0].paving_asphalt:
+				report.new_asphalt_finish.append(label)
+	if snapshots[0].has("repaired_collision"):
 		report.repaired_collision_faces = collision_counts
 	var output := FileAccess.open(args[2], FileAccess.WRITE)
 	if output == null:

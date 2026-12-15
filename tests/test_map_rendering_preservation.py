@@ -93,11 +93,11 @@ class RenderingPreservationTests(unittest.TestCase):
         city["files"]["later_ground.gltf"] = digest(replacement)
         with self.assertRaisesRegex(ValueError, "no longer active"):
             repairs.normal_archive(case.parent, dict(city, scene="later_ground.gltf"))
-        city[repairs.FIELD].update(paving_uv="paving.json", unknown_repair="unknown.json")
+        city[repairs.FIELD]["unknown_repair"] = "unknown.json"
         before = read_json(asset_path(case.parent, city["map"]))
         blockers = assembly.parent_blockers(case.parent, city, before, preserve_reviewed=True)
         self.assertTrue(any(row["code"] == "rendering_repair_preservation_required" and
-                            "paving_uv, unknown_repair" in row["reason"] for row in blockers))
+                            "unknown_repair" in row["reason"] for row in blockers))
         city[repairs.FIELD] = {repairs.NORMALS: relative}
         path.unlink()
         with self.assertRaisesRegex(ValueError, "Missing/escaping city asset"):

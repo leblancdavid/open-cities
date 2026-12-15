@@ -73,6 +73,7 @@ def inventory(parent, city, data):
     entries += [("layer", e) for e in city.get("visual_layers", [])]
     from tools.map_finish_preservation import inventory as finish_inventory
     contracts = finish_inventory(parent, city, data)
+    paving = (contracts or {}).get("rendering_repairs", {}).get("paving_uv", {})
     override_keys = OVERRIDE_KEYS | ({"glazing_materials"} if contracts and "glazing" in contracts else set())
     if len(entries) > limits["maximum_instances"]:
         raise ValueError("Reviewed instance budget exceeded; inherited content cannot be dropped.")
@@ -89,7 +90,7 @@ def inventory(parent, city, data):
         if unrecognized and not (unrecognized == {"road_fixture_support"} and path_marker):
             raise ValueError("Unsupported reviewed descriptor/controller contract requires a dedicated migration adapter: "+
                              entry["scene"])
-        if scope == "override":
+        if scope == "override" and entry["scene"] != paving.get("scene"):
             feature = entry.get("building_id")
             if feature not in buildings:
                 raise ValueError("Reviewed override needs an explicit inherited building_id association.")
@@ -133,10 +134,16 @@ def inventory(parent, city, data):
 
 def check_additions(record, road_faces, buildings, clearance):
     """Reserve reviewed envelopes even in the old acquisition buffer."""
+    paving = record.get("finish_contracts", {}).get("rendering_repairs", {}).get("paving_uv", {})
+    if paving:
+        from tools.map_paving_preservation import check_additions as check_streets
+        check_streets(paving, road_faces, buildings, clearance)
     obstacles = [Polygon([(p[0], p[2]) for p in face]) for face in road_faces]
     obstacles += [Polygon([(p[0], p[2]) for p in row["footprint"]]) for row in buildings]
     tree = STRtree(obstacles)
     for entry in record["instances"]:
+        if entry["scene"] == paving.get("scene"):
+            continue
         reserved = Polygon(entry["footprint"]).buffer(clearance)
         if len(tree.query(reserved, predicate="intersects")):
             raise ValueError("New geometry conflicts with a protected reviewed envelope: "+

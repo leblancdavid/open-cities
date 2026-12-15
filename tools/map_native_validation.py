@@ -21,6 +21,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/map_design_preservation.py",
                    "tools/map_terrain_migration_archive.py",
                    "tools/map_rendering_preservation.py",
+                   "tools/map_paving_preservation.py", "tools/paving_uv.py", "tools/ground_finish.py",
+                   "tools/scenery_materials.py",
                    "tools/map_refined_terrain_preservation.py", "tools/terrain_surface.py",
                    "tools/map_layout.py",
                   "tools/map_source_baseline.py",
@@ -59,11 +61,16 @@ def check_rendering_repairs(visuals, expansion, inherited_map):
     repair = expansion.get("reviewed_preservation", {}).get("finish_contracts", {}).get("rendering_repairs")
     if repair:
         from collections import Counter
-        if (visuals.get("repaired_normals") != Counter(row["mesh"] for row in repair["meshes"]) or
+        if (("meshes" in repair and visuals.get("repaired_normals") != Counter(row["mesh"] for row in repair["meshes"])) or
                 visuals.get("repaired_collision_faces") != {
                     "RoadCollision": len(inherited_map["ground_collision_faces"]),
                     "MappedRoadDecks": len(inherited_map["road_collision_faces"])}):
             raise ValueError("Missing or changed native repaired terrain normal/collision evidence.")
+        if "paving_uv" in repair and visuals.get("paving_uv") != {
+                "surfaces": 1, "matched_witnesses": repair["paving_uv"]["witness_count"]}:
+            raise ValueError("Missing or changed native active paving UV evidence.")
+        if "paving_uv" in repair and visuals.get("new_asphalt_finish") != expansion.get("paving_asphalt_added", []):
+            raise ValueError("Missing or changed native matched-asphalt presentation evidence.")
 
 
 def verifier_state(root):
@@ -163,7 +170,7 @@ def preservation(parent, candidate):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
     static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
                                                          "mapped_open_roofs", "glazing", TERRAIN_MIGRATION,
-                                                         RENDERING_REPAIRS}
+                                                         RENDERING_REPAIRS, "ground_finish"}
     if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")
@@ -175,6 +182,13 @@ def preservation(parent, candidate):
         if contracts:
             from tools.map_finish_preservation import check_preserved
             check_preserved(parent, candidate, old, city, before, after, contracts)
+            paving = contracts.get("rendering_repairs", {}).get("paving_uv")
+            if paving:
+                from tools.map_expansion_build import policy
+                from tools.map_paving_preservation import check_additions, check_asphalt_continuation
+                check_additions(paving, after["road_collision_faces"][len(before["road_collision_faces"]):],
+                                after["buildings"][len(before["buildings"]):], policy()["minimum_building_clearance_m"])
+                check_asphalt_continuation(candidate, city, report, paving)
     if old.get("scenery_finish"):
         prior = read_json(asset_path(parent, old["scenery_finish"]))["assignments"]
         current = read_json(asset_path(candidate, city["scenery_finish"]))["assignments"]

@@ -88,8 +88,20 @@ active support and the inherited bridge collision must replay exactly.
 
 Earlier normal repairs are retained as history when refinement supersedes
 them. No repair is rerun, and checks and captures apply only to the new
-candidate. Paving UV reports and refinements without their archived normal
-input still require separate review.
+candidate. Refinements without their archived normal input still require
+separate review.
+
+The bounded `SURFACE_PRESERVING_JUNCTION_PAVING_UVS_V2` ground finish can
+retain one untranslated `mapped_roads` replacement. Its asphalt has to match
+the hidden base road mesh and original collision, while its sidewalk mesh
+must stay on the archived piecewise surface and use the original road-local
+UVs. A pinned input or a traceable terrain migration supplies the source
+street and charts. Expansion reserves the actual street and roadside
+footprints. Added road blockouts may meet inherited asphalt but cannot cover
+it or impinge on the curb and sidewalk clearance. The added road mesh shares
+the active inherited asphalt shader and its pinned material assignment. Only
+the asphalt presentation continues: other paving producers, broad ground
+finish, and new sidewalks still require separate review.
 
 ## Plan against a parent
 

@@ -56,6 +56,10 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
               "Reviewed visual overrides require a preservation-aware migration adapter.",
               "Assess explicit preserve-reviewed mode; unsupported assets must remain protected.")
     allowed = ALLOWED | (FIELDS | {"building_passages", "traffic_data"} if preserve_reviewed else set())
+    if preserve_reviewed:
+        from tools.map_rendering_preservation import owns_ground_finish_report
+        if owns_ground_finish_report(city):
+            allowed.add("ground_finish")
     unsupported = sorted(set(city) - allowed)
     if unsupported:
         block("unsupported_parent_contracts",
@@ -547,6 +551,9 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         if report.get("reviewed_preservation"):
             record["reviewed_preservation"] = report["reviewed_preservation"]
             record["accepted_preflight_blockers"] = report["accepted_preflight_blockers"]
+        paving = record.get("reviewed_preservation", {}).get("finish_contracts", {}).get("rendering_repairs", {}).get("paving_uv")
+        if paving and any(node["name"] == "mapped_roads" for node in gltf["nodes"]):
+            record["paving_asphalt_added"] = ["expansion_"+key+"_mapped_roads"]
         if report.get("open_structure_preservation"):
             record["open_structure_preservation"] = report["open_structure_preservation"]
         if report.get("legacy_roof_preservation"):
@@ -589,7 +596,12 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         from tools.scenery_materials import audit
         old_targets = {("base", scene, node["name"]) for node in parent_gltf["nodes"] if "mesh" in node}
         materials = audit(temporary / "city.json", inherited_scenes=set(city["files"]),
-                          preserve_inherited=True, preserved_targets=old_targets)
+                           preserve_inherited=True, preserved_targets=old_targets)
+        if record.get("paving_asphalt_added"):
+            from tools.map_paving_preservation import continue_asphalt
+            continue_asphalt(materials, paving, record["paving_asphalt_added"][0])
+            from tools.scenery_materials import validate_report
+            validate_report(materials, result)
         if materials["review_required"]:
             raise ValueError("Scenery material coverage requires review; no automatic unknown-role finish.")
         atomic_json(folder / "scenery_materials.json", materials)

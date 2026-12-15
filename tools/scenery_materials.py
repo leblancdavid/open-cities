@@ -103,6 +103,12 @@ def validate_report(report, city):
                 row.get("mode") not in ("detail", "special", "standard")):
             raise ValueError("Invalid scenery target selector/mode.")
         validate_selection({"surface": row.get("selection")})
+        if "paving_asphalt_source" in row and (
+                row["scope"] != "base" or row["surface"] != 0 or row["mode"] != "special" or
+                not re.fullmatch(r"expansion_[0-9a-f]{16}_mapped_roads", row["mesh"]) or
+                row["paving_asphalt_source"] not in allowed["override"] or
+                "paving_uv" not in city.get("rendering_repairs", {})):
+            raise ValueError("Invalid scope for an inherited asphalt material assignment.")
         key = (row["scope"], row["scene"], row["mesh"], row["surface"])
         if key in seen:
             raise ValueError("Duplicate scenery target.")

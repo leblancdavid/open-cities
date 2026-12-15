@@ -22,6 +22,11 @@ from tools.terrain_conform import CONSTRAINED_CAPABILITY, conform_map, lift, spl
 from tools.terrain_elevation import SupportGrid, acquire, settings, state_record
 
 
+def migrated_scene_name(entry):
+    translation = entry.get("translation", [0, 0, 0])
+    return hashlib.sha256((entry["scene"]+str(translation)).encode()).hexdigest()[:20]+".gltf"
+
+
 def load_scene(path):
     path = Path(path)
     if path.suffix == ".gltf":
@@ -239,7 +244,7 @@ def _build(city_path, output, elevation_path=None, allow_download=False, state_p
             delta = field.height((bound[0]+bound[2])/2, (bound[1]+bound[3])/2)
             entry["translation"] = [translation[0], translation[1]+delta, translation[2]]
         else:
-            name = hashlib.sha256((entry["scene"]+str(translation)).encode()).hexdigest()[:20]+".gltf"
+            name = migrated_scene_name(entry)
             statistics.append(conform_scene(asset_path(city_path, entry["scene"]), folder/name, field, translation))
             entry["scene"] = "terrain/"+name
         if "front_edge_world" in entry:

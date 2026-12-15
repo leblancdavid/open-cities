@@ -213,8 +213,10 @@ def inventory(parent, city, data):
         for entry in city["visual_overrides"]:
             scene = read_json(asset_path(parent, entry["scene"]))
             selectors.update(node.get("name") for node in scene["nodes"] if "mesh" in node)
+        paving = result.get(RENDERING_REPAIRS, {}).get("paving_uv")
         for name, spec in profile.get("materials", {}).items():
-            if name not in selectors or set(spec)-material_keys or spec.get("coordinates", "world") != "world":
+            coordinate_mode = "road_uv" if paving and name == "sidewalk" else "world"
+            if name not in selectors or set(spec)-material_keys or spec.get("coordinates", "world") != coordinate_mode:
                 raise ValueError("Presentation needs an existing replacement mesh and world-coordinate static material: "+name)
         if "furniture" in profile:
             from tools.city_finish import validate_furniture

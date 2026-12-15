@@ -12,6 +12,7 @@ from tools.terrain_shading import is_ground
 FIELD = "rendering_repairs"
 NORMALS = "terrain_normals"
 SURFACE = "terrain_surface"
+PAVING = "paving_uv"
 CAPABILITY = "inherited_terrain_normals_expansion_v1"
 APPENDED = ("accessors", "bufferViews", "buffers")
 
@@ -22,6 +23,12 @@ def references(city):
             any(not isinstance(path, str) or not path for path in repairs.values())):
         raise ValueError("Rendering repairs require explicit report references.")
     return repairs
+
+
+def owns_ground_finish_report(city):
+    repairs = city.get(FIELD)
+    path = repairs.get(PAVING) if isinstance(repairs, dict) else None
+    return isinstance(path, str) and city.get("ground_finish") == (PurePosixPath(path).parent/"report.json").as_posix()
 
 
 def hashed_asset(parent, city, relative, maximum_bytes):
@@ -129,11 +136,14 @@ def inventory(parent, city, data):
         normals = normal_archive(parent, city, require_active=False)
         result = refined_inventory(parent, city, data, normals)
     else:
-        result = None
-    unsupported = sorted(set(repairs)-{NORMALS, SURFACE})
+        result = normal_archive(parent, city) if NORMALS in repairs else {}
+    if PAVING in repairs:
+        from tools.map_paving_preservation import inventory as paving_inventory
+        result[PAVING] = paving_inventory(parent, city, data)
+    unsupported = sorted(set(repairs)-{NORMALS, SURFACE, PAVING})
     if unsupported:
         raise ValueError("Unsupported rendering repair contracts: "+", ".join(unsupported))
-    return result if result is not None else normal_archive(parent, city)
+    return result
 
 
 def check_support(parent, candidate):

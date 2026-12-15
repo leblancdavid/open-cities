@@ -28,6 +28,10 @@ static func valid_report(report: Variant, city: Dictionary) -> bool:
 			return false
 		if not Surfaces.valid_selection({"surface": row.get("selection")}):
 			return false
+		if row.has("paving_asphalt_source") and (row.scope != "base" or row.surface != 0 or row.mode != "special" or
+				not row.mesh.begins_with("expansion_") or not row.mesh.ends_with("_mapped_roads") or
+				not row.paving_asphalt_source in scopes.override or not city.get("rendering_repairs", {}).has("paving_uv")):
+			return false
 		var key := JSON.stringify([row.scope, row.scene, row.mesh, row.surface])
 		if seen.has(key):
 			return false
@@ -72,6 +76,13 @@ static func prepare(world: Node3D) -> bool:
 				for edit: Dictionary in world.material_edits:
 					if edit.mesh == mesh and edit.surface == index:
 						active = edit.styled
+				if row.has("paving_asphalt_source"):
+					active = inherited_asphalt(world, models.override[row.paving_asphalt_source], report.assignments, row)
+					if active == null:
+						push_error("Added road lost its inherited asphalt material: " + row.mesh)
+						return false
+					world.material_edits.append({"mesh": mesh, "surface": index,
+						"original": mesh.get_surface_override_material(index), "styled": active, "category": "surface"})
 				if row.mode == "special":
 					if not active is ShaderMaterial:
 						push_error("Scenery finish expected an existing special shader: " + row.mesh)
@@ -104,3 +115,17 @@ static func prepare(world: Node3D) -> bool:
 			return false
 		world.scenery_finish_targets += matches
 	return true
+
+
+static func inherited_asphalt(world: Node3D, models: Array, assignments: Array, row: Dictionary) -> ShaderMaterial:
+	if models.size() != 1 or not assignments.any(func(source: Dictionary) -> bool:
+		return source.scope == "override" and source.scene == row.paving_asphalt_source and source.mesh == "asphalt" and \
+			source.surface == 0 and source.mode == "special" and source.selection == row.selection):
+		return null
+	var mesh := models[0].find_child("asphalt", true, false) as MeshInstance3D
+	for edit: Dictionary in world.material_edits:
+		if mesh != null and edit.mesh == mesh and edit.surface == 0 and edit.get("category") == "surface":
+			var material := edit.styled as ShaderMaterial
+			if material != null and material.shader == world.UrbanSurface and material.get_shader_parameter("surface_kind") == 0:
+				return material
+	return null

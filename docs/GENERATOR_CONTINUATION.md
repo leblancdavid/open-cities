@@ -1,8 +1,59 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with legacy terrain surface refinement preservation. This is the engineering handoff,
+Updated **2026-12-15**, with legacy paving UV preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Legacy paving UV slice (after `be7d755`)
+
+Reviewed expansion now retains a bounded V2 surface-preserving ground-finish
+repair. One untranslated replacement must own `mapped_roads`; its asphalt
+must match the hidden base mesh and original road collider. The checker
+validates the original piecewise sidewalk surface, road charts, chart region
+UVs and active concrete `road_uv` selector. New finishes pin their input
+files directly. For the legacy migration format, the hashed terrain baseline
+and relocation rule recover the original street without rerunning any repair.
+
+New road blockout can join inherited asphalt using the existing road geometry.
+The preservation gate reserves the actual asphalt and roadside footprints
+instead of rejecting every road that passes through their bounding rectangle.
+It still rejects coverage overlap or loss of clearance to inherited roadside
+geometry. The added road mesh uses the same world-coordinate asphalt shader
+and pinned material selection, avoiding the color break observed when the
+extension used the default road material. This does not extend sidewalks or
+reapply general ground finish or landscape presentation.
+
+The two-chart synthetic batch and the reordered repeat passed Godot import,
+integration, ordinary driving, both inherited bridges in both directions,
+and both directions on the east and west seams. Native checks matched all
+eight UV witnesses and confirmed one active sidewalk shader plus the shared
+asphalt shader on the added road mesh. They retained 14 then 16 inherited
+meshes, the building collider, and the inherited ground and road collision
+faces. The frozen-clock close-up showed no gap or color break at the reviewed
+asphalt join; an earlier blockout road-edge irregularity elsewhere was
+unchanged. Both receipts are current:
+`work/paving_preservation_native_20261215_v2/verification.json` and
+`work/paving_preservation_repeat_native_20261215_v2/verification.json`.
+A rehashed receipt lacking matched-asphalt evidence and a rehashed candidate
+with a different continuation material were refused.
+`cities/paving_preservation_preview_20261215_v2` passed receipt-required
+installation and remains unselected.
+
+The focused regression passed **106 tests, zero skipped**
+(`work/paving_preservation_tests_20261215_v2/summary.json`). Another 36 layout,
+river-layout and terrain-shading tests passed. The tracked demo passed native
+integration, and a combined synthetic build preserved all three legacy
+rendering repairs in the same package.
+
+Reno's audit (`work/selected_paving_preservation_audit_20261215_v3.json`)
+matched 13 road-chart owners and the active replacement, including the
+53,796 sidewalk triangles and eight UV witnesses. Four legacy apron-edge
+faces use the adjoining chart frame within the bounded verification fringe
+(0.00562 m²); their original mesh and UVs are retained unchanged. The
+network-free preflight (`work/selected_paving_preservation_plan_20261215_v3.json`)
+no longer reports a rendering-repair blocker. All 28 other finish/controller
+fields, including the later broad ground finish, still block assembly.
+`cities/reno_street_height_v3/city.json` remains selected; no reload is needed.
 
 ## Legacy terrain surface refinement slice (after `127e04f`)
 
