@@ -1,8 +1,46 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited intersection preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited pedestrian preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited pedestrian slice (after `a3e9c99`)
+
+The reviewed expansion path binds the original pedestrian plan to archived
+building entrances, flat road sections and exported paving. It checks full
+flat sidewalk coverage and exact visual driveway triangles, reserves the
+route footprints, and retains the original disposition of the planter batch.
+Native verification compares the inherited scene and collision and captures
+both packages from the same approach cameras. Expansion adds no approach,
+planter, collision or access claim.
+
+The synthetic batch contains a sidewalk approach and a driveway on
+opposite sides of the street. Both survive initial and reordered expansion.
+Tests reject moved hosts, missing sidewalk support, altered ramp heights,
+rehash-only report edits, reinstated planters and overlap by new geometry.
+The native receipt checker rejects missing approach captures.
+
+Both builds passed Godot import, integration, inherited mesh and
+collision checks, driving, and east-seam drives in both directions.
+The other expanded sides had no eligible mapped drive route. All four
+matched, frozen-clock approach pairs were reviewed and are pixel-identical.
+Both native receipts passed freshness checks
+(`work/pedestrian_preservation_native_20261215_v3/verification.json` and
+`work/pedestrian_preservation_repeat_native_20261215_v3/verification.json`).
+
+Reno's checked offline preflight (`work/selected_pedestrian_plan_20261215_v3.json`)
+cleared `pedestrian`, leaving 16
+unsupported contracts. It retained one walkway and one visual-only
+driveway, with the original planters archived. No Reno candidate was built
+or selected. For the next slice, the original, natural planting and natural
+bulk versions of the riverfront report each describe 64 clusters. The
+archived landscape was revised through natural props, branching, planting
+and bulk. The active planting report points directly to the bulk output,
+while the bulk report still names its intermediate planting input. Verify
+that lineage alongside the independently retained street paving. All 64
+cluster seeds still match the original report, their stable IDs match the
+planting records, and their reported footprints fit the bank and meadow
+masks. The installed envelopes and support still need to be checked.
 
 ## Inherited intersections slice (after `8ead8c2`)
 

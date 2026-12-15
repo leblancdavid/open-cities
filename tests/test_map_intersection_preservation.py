@@ -30,7 +30,7 @@ def repeat_source(case):
     case.raw["elements"].reverse()
 
 
-def fixture(owner):
+def fixture(owner, *, flat_finish=None):
     raw = copy.deepcopy(source_fixture.RAW)
     raw["elements"].append(dict(type="way", id=103, tags=dict(highway="residential", width="7"),
         geometry=[dict(lon=0, lat=y) for y in (-.00055, 0, .00055)]))
@@ -86,10 +86,13 @@ def fixture(owner):
     for asset in (flat/"street").iterdir():
         city["files"][asset.relative_to(flat).as_posix()] = digest(asset)
     write_json(parent, city)
-    plan = case.folder/"junction_plan.json"
-    write_json(plan, dict(schema_version=1, junctions=[dict(road_ids=connected, control="signals", basis="artist_inferred")]))
     completed = case.folder/"intersection"
-    city_intersections.run(parent, plan, completed)
+    if flat_finish:
+        flat_finish(parent, completed)
+    else:
+        plan = case.folder/"junction_plan.json"
+        write_json(plan, dict(schema_version=1, junctions=[dict(road_ids=connected, control="signals", basis="artist_inferred")]))
+        city_intersections.run(parent, plan, completed)
     terrain = case.folder/"terrain_city"
     city_elevation.build(completed/"city.json", terrain, dem)
     parent = terrain/"city.json"

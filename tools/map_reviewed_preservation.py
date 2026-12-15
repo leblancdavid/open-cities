@@ -153,6 +153,9 @@ def check_additions(record, road_faces, buildings, clearance):
     for crossing in record.get("finish_contracts", {}).get("intersections", {}).get("crossings", []):
         if len(tree.query(shape(crossing).buffer(clearance), predicate="intersects")):
             raise ValueError("New geometry conflicts with an inherited intersection crossing.")
+    for route in record.get("finish_contracts", {}).get("pedestrian", {}).get("bindings", []):
+        if len(tree.query(shape(route["area"]).buffer(clearance), predicate="intersects")):
+            raise ValueError("New geometry conflicts with an inherited pedestrian approach.")
     for entry in record["instances"]:
         if entry["scene"] == paving.get("scene"):
             continue

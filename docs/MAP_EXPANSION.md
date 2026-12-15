@@ -205,6 +205,21 @@ drives its original lenses through both phases and that frozen-clock views
 match. This preserves the existing visual controls and collision without
 adding traffic rules, interpreting new junctions or claiming accessibility.
 
+### Inherited pedestrian approaches
+
+Reviewed expansion can keep a bounded pedestrian batch whose original
+producer files survive in the terrain archive. It binds each route to its
+archived entrance, selected flat road section and actual street export.
+The walking surface must still cover the whole route at the original
+paving height. Visual driveway ramps must retain their indexed geometry,
+and new roads and buildings must avoid the retained approaches.
+
+The original planter export remains in the archive. An installed planter
+layer also needs its preserved transform and paved mounts; a layer already
+absent at terrain migration stays archived. Native verification compares
+the inherited street meshes, materials and collision and requires matched
+approach views. The adapter creates no paths, traffic access or collision.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

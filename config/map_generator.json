@@ -1,6 +1,19 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_pedestrian_expansion_v1": {
+      "owner": "tools/map_pedestrian_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 67108864,
+      "maximum_connections": 16,
+      "capture_budget": 4,
+      "limits": [
+        "Preserves bounded archived visual-only approaches on independently verified paving.",
+        "Keeps existing walking and driveway surfaces and preserves planter disposition. Adds no approaches, access rights or collision."
+      ]
+    },
     "inherited_intersections_expansion_v1": {
       "owner": "tools/map_intersection_preservation.py",
       "status": "available_with_review_limits",

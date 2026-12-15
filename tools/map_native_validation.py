@@ -31,6 +31,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_lamp_preservation.py", "tools/lamp_props.py", "config/lamp_props.json",
                     "tools/map_bicycle_rack_preservation.py",
                     "tools/map_intersection_preservation.py", "tools/street_network.py",
+                    "tools/map_pedestrian_preservation.py", "tools/city_pedestrian.py",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
@@ -72,6 +73,7 @@ DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades
                  "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering"),
                  "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
                  "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections")}
+CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {"pedestrian": "pedestrian approaches"}
 
 
 def layer_proof(expansion, field):
@@ -521,7 +523,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             from tools.map_design_preservation import capture_views
             views.extend(capture_views(city))
         if parent:
-            for field in DETAIL_LAYERS:
+            for field in CAPTURE_FIELDS:
                 views.extend(layer_proof(expansion, field).get("capture_views", []))
         if city.get("street_life"):
             from tools.city_street_life import review_views as storefront_views
@@ -643,7 +645,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         if city.get("design_views"):
             from tools.map_design_preservation import capture_views
             check_matched_views(receipt_path, receipt, capture_views(city), "legacy_design_", "historical design")
-        for field, (_, label) in DETAIL_LAYERS.items():
+        for field, label in CAPTURE_FIELDS.items():
             proof = layer_proof(expansion, field)
             if proof:
                 check_matched_views(receipt_path, receipt, proof["capture_views"], field+"_", label)

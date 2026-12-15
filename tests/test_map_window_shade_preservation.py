@@ -11,7 +11,7 @@ from tools.city_package import asset_path, digest, validate
 from tools.reconstruct import ROOT, read_json, write_json
 
 
-def install_shell(parent, source_id, style):
+def install_shell(parent, source_id, style, *, front_edge=0):
     city = validate(parent)
     data = read_json(asset_path(parent, city["map"]))
     original = read_json(asset_path(parent, city["scene"]))
@@ -22,7 +22,7 @@ def install_shell(parent, source_id, style):
         point[1] = 0
     cfg = read_json(ROOT/"config/regularized_building.json")
     cfg.update(read_json(ROOT/"config/architecture_styles.json")["styles"][style])
-    cfg["front_edge"] = 0
+    cfg["front_edge"] = front_edge
     vertices, faces, materials, report = regularized_building.build(local, cfg)
     folder = f"test_shells/{source_id}"
     directory = parent.parent/folder

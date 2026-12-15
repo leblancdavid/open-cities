@@ -154,6 +154,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("intersection_preservation_required", str(error),
                       "Review mapped approach evidence, inherited paving, mounted fixtures and visual signal phases.")
+        from tools.map_pedestrian_preservation import FIELD as PEDESTRIAN, inventory as pedestrian_inventory
+        if PEDESTRIAN in city:
+            try:
+                pedestrian_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("pedestrian_preservation_required", str(error),
+                      "Review archived entrance selections, installed paving and planter disposition.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:
