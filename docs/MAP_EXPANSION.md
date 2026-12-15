@@ -157,6 +157,18 @@ review. No letters or signs are generated in added geography. Native
 verification checks each visible clean lettering mesh and requires matched
 close-ups.
 
+### Inherited designed frontages
+
+Reviewed expansion can retain the static designed-shell `frontage` batch.
+The adapter verifies the original hosts, street-facing openings, complete
+overlay and pinned material assignments. It uses the inherited source map
+for the same obstacle and street checks on repeat expansion. If terrain
+migration renamed the overlay, its descriptor and bytes must still match
+the original. Native verification checks all retained material surfaces and
+captures up to four matched façade views. Blockout frontage and deformed
+frontage require separate review. Added buildings receive no frontage from
+this preservation pass.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

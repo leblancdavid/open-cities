@@ -1,8 +1,41 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited lettering and static sign/detail preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited designed-frontage preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited designed frontage slice (after `ffe0f4b`)
+
+Reviewed expansion retains the complete designed-shell frontage overlay and
+its host shells. The adapter checks the original map, street-facing openings,
+obstacle checks, baked mesh and applied material assignments. The overlay is
+verified in memory against the shared producer; the assets and collision
+are carried forward. Repeat expansion uses the same inherited source frame.
+Terrain-era copies need a matching archived descriptor and identical bytes.
+Blockout frontage and terrain-deformed frontage remain separate contracts.
+The shared static terrain alias check is also used by lettering.
+
+The synthetic fixture retained two storefronts and 3,024 overlay triangles
+through initial and reordered repeat expansion. Godot verified all eight
+material surfaces and passed import, inherited collision, integration, route,
+bridge and applicable seam drives. Both frozen-clock close-up pairs were
+reviewed for each run. Receipts missing a close-up or a material surface
+were refused. `work/frontage_native_20261215_v1/verification.json` and
+`work/frontage_repeat_native_20261215_v1/verification.json` passed freshness
+checks. `cities/frontage_preview_20261215_v1` is installed and unselected.
+The focused regression passed 90 tests with zero skips, and another 66
+distinct producer, pipeline, design and template tests passed.
+
+Reno's offline preflight (`work/selected_frontage_plan_20261215_v1.json`)
+verified five host shells, the 15,444-triangle overlay and 14 active
+material assignments, clearing `frontage` and leaving 20 blockers. A moved
+terrain-layer descriptor and a mismatched alias digest were both refused in
+read-only checks. No Reno expansion was built; the existing selection needs
+no reload.
+
+The remaining `lamp_props` report has seven active unlit fixtures: three
+street lamps on exported sidewalk support and four wall fixtures on verified
+low-rise shells. Those are distinct support checks for a follow-up adapter.
 
 ## Inherited lettering slice (after `c87c8a1`)
 

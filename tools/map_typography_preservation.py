@@ -6,13 +6,14 @@ import re
 
 import numpy as np
 
-from tools.city_elevation import embedded_buffers, migrated_scene_name
+from tools.city_elevation import embedded_buffers
 from tools.city_facade_relief import indexed_geometry
 from tools.city_package import digest, vector
 from tools.city_typography import FONT_NAME, FONT_PATH, LICENSE_PATH, lettering_updates
 from tools.city_wayfinding import street_label
 from tools.map_generator import signature
 from tools.map_rendering_preservation import hashed_asset
+from tools.map_terrain_migration_archive import archived_context, static_layer
 from tools.reconstruct import ROOT, read_json
 
 FIELD = "typography"
@@ -104,15 +105,9 @@ def inventory(parent, city, data):
     if {path for path in city["files"] if path.startswith("typography/")} != expected_files:
         raise ValueError("Lettering report does not account for its entire archived batch.")
 
-    archive_city, archive_data = city, data
-    if city.get("terrain_migration"):
-        from tools.map_terrain_migration_archive import inventory as migration_inventory
-        migration = migration_inventory(parent, city, data)
-        baseline_path = next(path for path in migration["files"] if PurePosixPath(path).name == "baseline_city.json")
-        archive_city = read_json(pinned(baseline_path))
-        archive_data = read_json(pinned(archive_city["map"]))
-        if any(archive_city.get(key) != city.get(key) for key in {*staged, FIELD}):
-            raise ValueError("Lettering reports disagree with the archived terrain migration baseline.")
+    baseline_path, archive_city, archive_data = archived_context(parent, city, data, pinned)
+    if any(archive_city.get(key) != city.get(key) for key in {*staged, FIELD}):
+        raise ValueError("Lettering reports disagree with the archived terrain migration baseline.")
     old_city = copy.deepcopy(archive_city)
     for field in ROLES:
         old_city.pop(field, None)
@@ -151,19 +146,12 @@ def inventory(parent, city, data):
         source, target = job["source"], job["target"]
         pinned(source, scene=True)
         targets[target] = read_json(pinned(target, scene=True))
-        earlier, = [row for row in archive_city.get("visual_layers", []) if row["scene"] == target]
-        path = target
-        if archive_city is not city:
-            path = (PurePosixPath(baseline_path).parent/migrated_scene_name(earlier)).as_posix()
-            pinned(path, scene=True)
-            if evidence[path] != evidence[target]:
-                raise ValueError("Lettering terrain successor is not a byte-identical copy.")
-        entry, = [row for row in city.get("visual_layers", []) if row["scene"] == path]
-        if (entry != dict(earlier, scene=path) or entry["attribution"] != ATTRIBUTION or
-                not vector(entry.get("translation"))):
-            raise ValueError("Active lettering transform or credit changed.")
+        entry = static_layer(city, archive_city, baseline_path, target, ATTRIBUTION, pinned)
+        path = entry["scene"]
+        if not vector(entry.get("translation")):
+            raise ValueError("Invalid lettering transform.")
         active_scenes.add(path)
-        old_layers.append(dict(earlier, scene=source))
+        old_layers.append(dict(entry, scene=source))
         if source in signs:
             check_wayfinding(signs[source], entry, roads, buildings)
         clean, = [row for row in coverage if row["scene"] == path and row["mesh"] == job["role"]]

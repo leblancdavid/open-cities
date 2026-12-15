@@ -126,6 +126,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("lettering_preservation_required", str(error),
                       "Review the original lettering jobs, complete static owner reports and active terrain copies.")
+        from tools.map_frontage_preservation import FIELD as FRONTAGE, inventory as frontage_inventory
+        if FRONTAGE in city:
+            try:
+                frontage_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("frontage_preservation_required", str(error),
+                      "Review the designed frontage batch, source shells, opening geometry and active materials.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

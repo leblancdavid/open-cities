@@ -1,6 +1,7 @@
 """Preserve the evidence of an earlier terrain migration as package history."""
 from pathlib import PurePosixPath
 
+from tools.city_elevation import migrated_scene_name
 from tools.city_package import asset_path
 from tools.map_expansion import source_overlap
 from tools.reconstruct import ROOT, read_json
@@ -9,6 +10,32 @@ from tools.terrain_elevation import SupportGrid, load_city_state
 
 FIELD = "terrain_migration"
 CAPABILITY = "historical_terrain_migration_archive_v1"
+
+
+def archived_context(parent, city, data, pinned):
+    """Return the proved pre-migration frame, or the current frame for unmigrated assets."""
+    if not city.get(FIELD):
+        return None, city, data
+    record = inventory(parent, city, data)
+    baseline_path = next(path for path in record["files"] if PurePosixPath(path).name == "baseline_city.json")
+    baseline = read_json(pinned(baseline_path))
+    return baseline_path, baseline, read_json(pinned(baseline["map"]))
+
+
+def static_layer(city, archived_city, baseline_path, scene, attribution, pinned):
+    """Resolve an unchanged visual-only layer through the known terrain rename."""
+    earlier, = [row for row in archived_city.get("visual_layers", []) if row["scene"] == scene]
+    path = scene
+    if baseline_path:
+        path = (PurePosixPath(baseline_path).parent/migrated_scene_name(earlier)).as_posix()
+        if (archived_city["files"].get(scene) != city["files"].get(scene) or
+                city["files"].get(path) != city["files"].get(scene)):
+            raise ValueError("Static layer terrain successor is not a byte-identical copy: "+scene)
+        pinned(path, scene=True)
+    entry, = [row for row in city.get("visual_layers", []) if row["scene"] == path]
+    if entry != dict(earlier, scene=path) or entry["attribution"] != attribution:
+        raise ValueError("Active static layer transform or credit changed: "+scene)
+    return entry
 
 
 def inventory(parent, city, data):
