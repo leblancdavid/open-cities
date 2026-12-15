@@ -16,7 +16,7 @@ from shapely.ops import unary_union
 
 from tools.city_design import footprint, road_faces, street_design
 from tools.city_package import asset_path, digest, validate, validate_presentation
-from tools.reconstruct import ROOT, export_gltf, read_json, write_json
+from tools.reconstruct import ROOT, export_gltf, gltf_document, read_json, write_json
 from tools.river_layout import network
 from tools.visual_primitives import box_faces
 
@@ -146,6 +146,15 @@ def walking_corridors(map_data, road_ids, offset_m=3.0, width_m=1.8, *, include_
     return unary_union(reserved)
 
 
+def furniture_slot(line, road_width, side, along, kind):
+    p = np.array(line.interpolate(along).coords[0])
+    tangent = np.array(line.interpolate(along+.15).coords[0])-np.array(line.interpolate(along-.15).coords[0])
+    tangent /= np.linalg.norm(tangent)
+    outward = np.array([-tangent[1], tangent[0]])*side
+    anchor = p+outward*(road_width/2+(1.4 if kind == "bike_rack" else 1.2))
+    return p, tangent, outward, anchor
+
+
 def place_furniture(map_data, paving, road_ids, cfg, crossings=(), reserved=None):
     validate_furniture(cfg)
     road_area = unary_union([Polygon(np.asarray(face)[:, [0, 2]]) for face in road_faces(map_data)])
@@ -176,12 +185,8 @@ def place_furniture(map_data, paving, road_ids, cfg, crossings=(), reserved=None
             for index, along in enumerate(np.arange(start, line.length-10, cfg["slot_spacing_m"])):
                 if len(placed) >= cfg["max_instances"]:
                     break
-                p = np.array(line.interpolate(along).coords[0])
-                tangent = np.array(line.interpolate(along+0.15).coords[0])-np.array(line.interpolate(along-0.15).coords[0])
-                tangent /= np.linalg.norm(tangent)
-                outward = np.array([-tangent[1], tangent[0]])*side
                 kind = cfg["pattern"][(index+(1 if side == 1 else 0)) % len(cfg["pattern"])]
-                anchor = p+outward*(road["width_m"]/2+(1.4 if kind == "bike_rack" else 1.2))
+                p, tangent, outward, anchor = furniture_slot(line, road["width_m"], side, along, kind)
                 shape = prop_footprint(kind, anchor, tangent, outward)
                 walking_clearance = Point(p+outward*(road["width_m"]/2+3.0)).buffer(cfg["walking_strip_width_m"]/2)
                 if (not paving.covers(shape.buffer(0.10)) or not paving.buffer(0.02).covers(walking_clearance) or
@@ -379,9 +384,25 @@ def extend_furniture(manifest_path, output, profile_path=ROOT / "config/city_fin
                                         crossings, reserved)
     if not instances:
         raise ValueError("No safe bicycle-rack envelopes; clearances were not relaxed.")
+    return publish_bicycle_racks(manifest_path, output, manifest, instances, report, base_y)
+
+
+def bicycle_rack_anchor(item):
+    identity = f"{item['source_road_id']}:{item['source_side']}:{item['source_distance_m']:.4f}"
+    return "bike_rack/"+hashlib.sha256(identity.encode()).hexdigest()[:20]
+
+
+def bicycle_rack_document(item, geometry):
+    center = np.array([item["position"][0], 0, item["position"][1]])
+    local = [(name, (np.asarray(face)-center).tolist(), color, inferred)
+             for name, face, color, inferred in geometry]
+    return gltf_document(local, batch_prefixes={m+"_": "Furniture_"+m for m in PALETTE})
+
+
+def publish_bicycle_racks(manifest_path, output, manifest, instances, report, base_y):
+    """Write the existing small local kit batches and their placement report."""
     for item in instances:
-        identity = f"{item['source_road_id']}:{item['source_side']}:{item['source_distance_m']:.4f}"
-        item.update(anchor_id="bike_rack/"+hashlib.sha256(identity.encode()).hexdigest()[:20],
+        item.update(anchor_id=bicycle_rack_anchor(item),
                     kit="street_furniture", kit_version=2, placement="artist_inferred",
                     support=dict(kind="exported_sidewalk", elevation_m=base_y),
                     reserved_bicycle_envelope=True,
@@ -404,14 +425,11 @@ def extend_furniture(manifest_path, output, profile_path=ROOT / "config/city_fin
     folder.mkdir()
     # Small local batches keep metal rails readable after native mesh compression.
     for index, item in enumerate(instances):
-        center = np.array([item["position"][0], 0, item["position"][1]])
-        local = [(name, (np.asarray(face)-center).tolist(), color, inferred)
-                 for name, face, color, inferred in furniture_geometry([item], base_y)]
-        export_gltf(local, folder / f"rack_{index}.gltf",
-                    batch_prefixes={m+"_": "Furniture_"+m for m in PALETTE})
+        center = [item["position"][0], 0, item["position"][1]]
+        write_json(folder / f"rack_{index}.gltf", bicycle_rack_document(item, furniture_geometry([item], base_y)))
         manifest["visual_layers"].append(dict(scene=f"furniture_extension/rack_{index}.gltf",
                                              attribution="furniture_extension/ATTRIBUTION.md",
-                                             translation=center.tolist()))
+                                              translation=center))
     write_json(folder / "report.json", report)
     (folder / "ATTRIBUTION.md").write_text(
         "# Bicycle racks\n\nOriginal shared low-poly street furniture. Artist-inferred positions, not mapped "

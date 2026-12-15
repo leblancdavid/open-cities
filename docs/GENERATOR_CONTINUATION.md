@@ -1,8 +1,42 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited unlit fixture preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited bicycle-rack preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited bicycle racks slice (after `8c8eef4`)
+
+The reviewed expansion adapter retains the original `furniture_extension`
+batch. It verifies each recorded road slot, shared kit mesh, applied metal
+material, and static terrain alias. It checks the four mounting feet for
+contact with the active flat pavement, separately from full pavement
+coverage and reservation of the bicycle envelope. The broader envelope
+remains protected even where the metal rack itself has no mesh. Native
+verification checks the imported feet and materials and requires matched
+close-ups. No new racks, bicycles, collision or access claims are added.
+
+The synthetic batch retained seven racks, 840 triangles and 28 mounting feet
+through initial and reordered repeat expansion. Godot passed import,
+integration, inherited collision, sidewalk support, driving and applicable
+seam checks. Four matched close-up pairs were reviewed for each run. Receipts
+missing a close-up, rack mesh or foot count were refused. Both native
+receipts are current (`work/rack_preservation_native_20261215_v1/verification.json`
+and `work/rack_preservation_repeat_native_20261215_v1/verification.json`).
+`cities/rack_preservation_preview_20261215_v1` is installed and unselected.
+The focused regression passed 98 tests with zero skips, and another 24
+producer, paving, terrain and fixture tests passed.
+
+The offline Reno preflight (`work/selected_bicycle_racks_plan_20261215_v1.json`)
+cleared `furniture_extension`. Both racks (240 triangles) have supported
+mounting feet and covered bicycle envelopes. Eighteen contracts still block
+expansion. No Reno expansion was built; the same map remains selected and
+needs no reload.
+
+The intersection audit found three historical junction treatments, eight
+crossings, eight signals and one stop sign. The eight signal scenes have
+byte-identical active terrain copies. The broader intersection contract
+still needs to bind the signal controllers, crossing evidence and inherited
+paving revisions.
 
 ## Inherited unlit fixtures slice (after `23a82d0`)
 

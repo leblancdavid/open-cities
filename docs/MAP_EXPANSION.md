@@ -181,6 +181,18 @@ fixture lights or collision. Legacy rows are checked without rewriting the
 report or granting new placement rights; appended fixture batches currently
 require a separate lineage adapter.
 
+### Inherited bicycle racks
+
+Reviewed expansion retains one complete `furniture_extension` bicycle-rack
+batch. Each rack must match its original curb slot, shared metal geometry,
+and material assignment. Terrain-era copies must be byte-identical to the
+original. The adapter checks the four physical feet against the imported
+sidewalk plane and separately reserves the larger bicycle envelope against
+new geometry. The envelope must remain covered by exported paving. These
+checks add no racks, bicycles, collision or access claims. The native
+receipt includes matched close-ups and verifies every foot on the imported
+sidewalk.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

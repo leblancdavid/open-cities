@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_bicycle_racks_expansion_v1": {
+      "owner": "tools/map_bicycle_rack_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 8388608,
+      "capture_budget": 4,
+      "limits": [
+        "Retains the original static bicycle-rack batch. Terrain aliases must be byte-identical and each rack must match its original road slot.",
+        "Verifies four physical feet against flat exported paving and reserves the separate full bicycle footprint. Adds no racks, bicycles, collision or access claims."
+      ]
+    },
     "inherited_unlit_lamps_expansion_v1": {
       "owner": "tools/map_lamp_preservation.py",
       "status": "available_with_review_limits",

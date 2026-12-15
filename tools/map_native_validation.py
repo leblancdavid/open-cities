@@ -29,6 +29,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_typography_preservation.py", "tools/city_typography.py", "tools/city_wayfinding.py",
                     "tools/map_frontage_preservation.py", "tools/city_frontage.py", "config/frontage_styles.json",
                     "tools/map_lamp_preservation.py", "tools/lamp_props.py", "config/lamp_props.json",
+                    "tools/map_bicycle_rack_preservation.py",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
@@ -68,7 +69,8 @@ def check_glazing_visuals(visuals, expansion):
 
 DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades": ("surfaces", "window shades"),
                  "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering"),
-                 "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps")}
+                 "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
+                 "furniture_extension": ("triangles", "bicycle racks")}
 
 
 def layer_proof(expansion, field):
@@ -78,7 +80,7 @@ def layer_proof(expansion, field):
 def check_detail_layers(visuals, expansion):
     for field, (measure, label) in DETAIL_LAYERS.items():
         proof = layer_proof(expansion, field)
-        identity = "scene" if field in ("typography", "frontage", "lamp_props") else "building_id"
+        identity = "scene" if field in ("typography", "frontage", "lamp_props", "furniture_extension") else "building_id"
         if proof and visuals.get(field) != {row[identity]: row[measure] for row in proof["bindings"]}:
             raise ValueError("Missing or changed native "+label+" evidence.")
 
@@ -89,6 +91,17 @@ def check_matched_views(receipt_path, receipt, views, prefix, label):
             f"{side}/{view['name']}.png" not in artifacts for view in views for side in ("baseline", "candidate")) or
             [view for view in read_json(receipt_path.parent/"views.json") if view["name"].startswith(prefix)] != views):
         raise ValueError("Missing or changed matched "+label+" camera evidence.")
+
+
+def check_rack_support(text, expansion):
+    records = [json.loads(line.partition(": ")[2]) for line in text.splitlines()
+               if line.startswith("BICYCLE_RACK_SUPPORT: ")]
+    expected = {row["scene"]: len(row["feet"]) for row in layer_proof(expansion, "furniture_extension")["bindings"]}
+    if (len(records) != 1 or records[0].get("kind") != "EXPORTED_BICYCLE_RACK_SUPPORT" or
+            records[0].get("passed") is not True or records[0].get("failures") != [] or
+            records[0].get("feet") != expected):
+        raise ValueError("Missing or changed native bicycle rack foot support evidence.")
+    return records[0]
 
 
 def check_rendering_repairs(visuals, expansion, inherited_map):
@@ -435,6 +448,10 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             old_city = validate(parent)
             expansion = read_json(asset_path(candidate, city["expansion"]))
             inherited_map = read_json(asset_path(parent, old_city["map"]))
+            if layer_proof(expansion, "furniture_extension"):
+                receipt["bicycle_rack_support"] = check_rack_support(run("bicycle_rack_support", [
+                    "--headless", "--fixed-fps", "60", "--script", "res://tests/godot_fixture_support_smoke.gd",
+                    "--", uri, "preserve_racks"]), expansion)
             if expansion.get("constrained_preservation") and any(row.get("is_bridge") for row in inherited_map["roads"]):
                 run("inherited_bridge_drive", ["--headless", "--fixed-fps", "60", "--script",
                     "res://tests/godot_constrained_preservation.gd", "--", uri, str(output/"inherited_bridge_drive.json")])
@@ -572,6 +589,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         {"baseline", "seam_drive"} if parent else set())
     if city.get("lamp_props"):
         required.add("fixture_support")
+    if parent and city.get("furniture_extension"):
+        required.add("bicycle_rack_support")
     if city.get("graded_furniture"):
         required.add("graded_furniture_support")
     if city.get("graded_wayfinding"):
@@ -634,6 +653,12 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
                     check_native_support((receipt_path.parent/log).read_text(encoding="utf-8"), candidate, city,
                                          preserve_lamps=True) != receipt.get("fixture_support")):
                 raise ValueError("Missing or changed native lamp support evidence.")
+        if layer_proof(expansion, "furniture_extension"):
+            log = "bicycle_rack_support.log"
+            if (log not in receipt["artifacts"] or
+                    check_rack_support((receipt_path.parent/log).read_text(encoding="utf-8"), expansion) !=
+                    receipt.get("bicycle_rack_support")):
+                raise ValueError("Missing or changed native bicycle rack foot support evidence.")
         if (any(old.get(key) for key in ("glazing", "rendering_repairs", "ground_finish", *DETAIL_LAYERS)) or
                 any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
                                                    "legacy_roof_preservation"))):

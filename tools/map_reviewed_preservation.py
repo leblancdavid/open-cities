@@ -74,6 +74,8 @@ def inventory(parent, city, data):
     from tools.map_finish_preservation import inventory as finish_inventory
     contracts = finish_inventory(parent, city, data)
     paving = (contracts or {}).get("rendering_repairs", {}).get("paving_uv", {})
+    rack_envelopes = {row["scene"]: Polygon(row["envelope"]) for row in
+                      (contracts or {}).get("furniture_extension", {}).get("bindings", [])}
     override_keys = OVERRIDE_KEYS | ({"glazing_materials"} if contracts and "glazing" in contracts else set())
     if len(entries) > limits["maximum_instances"]:
         raise ValueError("Reviewed instance budget exceeded; inherited content cannot be dropped.")
@@ -110,6 +112,8 @@ def inventory(parent, city, data):
         low, high = low + translation, high + translation
         margin = limits["footprint_margin_m"]
         footprint = box(low[0]-margin, low[2]-margin, high[0]+margin, high[2]+margin)
+        if scope == "layer" and scene in rack_envelopes:
+            footprint = footprint.union(rack_envelopes[scene].buffer(margin, join_style="mitre"))
         if not ground.covers(footprint):
             raise ValueError("Reviewed whole-object envelope extends beyond inherited ground/support; review required: "+scene)
         key = scope + "/" + signature(dict(scene=scene, translation=translation.tolist(),

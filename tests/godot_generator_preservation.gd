@@ -111,6 +111,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.frontage = inspect_frontage(world)
 	if world.city_manifest.has("lamp_props"):
 		result.lamp_props = inspect_lamps(world)
+	if world.city_manifest.has("furniture_extension"):
+		result.furniture_extension = inspect_bicycle_racks(world)
 	for row: Dictionary in world.map_data.buildings:
 		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
 		if body == null:
@@ -271,6 +273,15 @@ func inspect_lamps(world: Node3D) -> Dictionary:
 	return mounted
 
 
+func inspect_bicycle_racks(world: Node3D) -> Dictionary:
+	var mounted := {}
+	for i in range(world.detail_layers.size()):
+		var entry: Dictionary = world.city_manifest.visual_layers[i]
+		if entry.attribution == "furniture_extension/ATTRIBUTION.md":
+			mounted[entry.scene] = styled_triangles(world.detail_layers[i]).get("Furniture_metal", 0)
+	return mounted
+
+
 func inspect_paving(world: Node3D, path: String) -> Dictionary:
 	var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, path)
 	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
@@ -356,7 +367,7 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension"]:
 		if snapshots[0].has(field) and snapshots[0][field] != snapshots[1].get(field):
 			failures.append("Inherited " + field + " inventory changed.")
 	var collision_counts := {}
@@ -382,7 +393,7 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension"]:
 		if snapshots[0].has(field):
 			report[field] = snapshots[0][field]
 	if snapshots[0].has("repaired_normals"):
