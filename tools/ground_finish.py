@@ -137,6 +137,9 @@ def build(city_path, output, retrofit=False, inherited_scenes=None):
                       note="Material art and piecewise-surface-preserving paving UVs; no land-use or access inference.")
         if paving_inputs is not None:
             report["paving_inputs"] = paving_inputs
+        elif not changes:
+            source_coverage = city["scenery_finish"]
+            report["source_coverage"] = dict(path=source_coverage, sha256=city["files"][source_coverage])
         write_json(candidate / folder / "report.json", report)
         for path in (candidate / folder).iterdir():
             if path.is_file():

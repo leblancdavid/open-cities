@@ -218,6 +218,11 @@ def audit(city_path, retrofit=False, inherited_scenes=None, preserve_inherited=F
     return validate_report(report, city)
 
 
+def coverage_path(report):
+    key = hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:16]
+    return f"scenery_finish/{key}/coverage.json"
+
+
 def build(city_path, output, retrofit=False, inherited_scenes=None):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
@@ -225,13 +230,12 @@ def build(city_path, output, retrofit=False, inherited_scenes=None):
     if output.exists() or output.resolve().is_relative_to(source) or source.is_relative_to(output.resolve()):
         raise ValueError("Choose a new and separate scenery finish package.")
     report = audit(city_path, retrofit, inherited_scenes)
-    folder = "scenery_finish/"+hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:16]
     output.mkdir(parents=True)
     for relative in city["files"]:
         target = output / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(asset_path(city_path, relative), target)
-    relative = folder+"/coverage.json"
+    relative = coverage_path(report)
     write_json(output / relative, report)
     city["files"][relative] = digest(output / relative)
     city["scenery_finish"] = relative

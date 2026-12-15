@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "historical_noop_ground_finish_v1": {
+      "owner": "tools/map_ground_finish_archive.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_legacy_coverage_reports": 64,
+      "limits": [
+        "Retains a no-op ground-finish report and exact archived before/after material coverage through reviewed expansion.",
+        "The after report may differ only in producer bookkeeping; active later material assignments are preserved independently.",
+        "No paving, changed materials, geometry, repair replay or transfer of historical approval."
+      ]
+    },
     "inherited_surface_preserving_paving_v2": {
       "owner": "tools/map_paving_preservation.py",
       "status": "available_with_review_limits",

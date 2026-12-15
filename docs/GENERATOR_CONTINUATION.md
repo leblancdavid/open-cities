@@ -1,8 +1,43 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with legacy paving UV preservation. This is the engineering handoff,
+Updated **2026-12-15**, with historical no-op ground finish preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Historical no-op ground finish slice (after `167f92c`)
+
+Reviewed expansion retains a ground-finish archive with zero surface changes
+and no paving pass. The archived input and output material coverage must
+match apart from the producer's source-manifest digest, rebase marker, and
+recomputed counts. New no-op reports pin the input coverage hash. A legacy
+report must have a unique matching content-addressed standalone coverage
+audit; it does not reconstruct the unavailable source manifest. The active
+coverage continues independently, so later material choices still win.
+Passes that changed materials or lack the comparison evidence remain
+blocked. The separately verified V2 paving producer still owns its report.
+
+The synthetic archive and a distinct later asphalt material survived initial
+and reordered repeat expansion. Both passed Godot import, inherited rendering,
+collision and integration checks, ordinary driving, both bridges, east/west
+seam drives, and matched frozen-clock captures. Fresh receipts are in
+`work/noop_ground_finish_native_20261215_v2/verification.json` and
+`work/noop_ground_finish_repeat_native_20261215_v2/verification.json`.
+The receipt-checked `cities/noop_ground_finish_preview_20261215_v2` remains
+unselected. Synthetic rehashed evidence was refused; a real producer run
+that changed three materials was also refused. A separate synthetic build
+retained both the no-op archive and active paving continuation. A rehashed
+candidate changing the later material and a receipt omitting the inherited
+render check were refused. The focused regression passed **96 tests, zero
+skipped** (`work/noop_ground_finish_tests_20261215_v2/summary.json`).
+
+Reno's checked read-only plan
+(`work/selected_noop_ground_finish_plan_20261215_v2.json`) clears
+`ground_finish`, leaving 27 unrelated finish/controller blockers. The archive
+audit (`work/selected_noop_ground_finish_audit_20261215_v2.json`) matched
+1,010 material assignments and 1,122 coverage rows across 177 archived
+scenes. Current material coverage remains `natural_street_height/coverage.json`.
+No Reno candidate was built; `cities/reno_street_height_v3/city.json` remains
+selected and needs no reload.
 
 ## Legacy paving UV slice (after `be7d755`)
 

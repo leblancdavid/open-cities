@@ -56,10 +56,6 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
               "Reviewed visual overrides require a preservation-aware migration adapter.",
               "Assess explicit preserve-reviewed mode; unsupported assets must remain protected.")
     allowed = ALLOWED | (FIELDS | {"building_passages", "traffic_data"} if preserve_reviewed else set())
-    if preserve_reviewed:
-        from tools.map_rendering_preservation import owns_ground_finish_report
-        if owns_ground_finish_report(city):
-            allowed.add("ground_finish")
     unsupported = sorted(set(city) - allowed)
     if unsupported:
         block("unsupported_parent_contracts",
@@ -95,6 +91,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("rendering_repair_preservation_required", str(error),
                       "Review each repair's original scene and report, and the active terrain or paving owner.")
+        from tools.map_ground_finish_archive import FIELD as GROUND_FINISH, inventory as ground_finish_inventory
+        if GROUND_FINISH in city:
+            try:
+                ground_finish_inventory(parent, city)
+            except (ValueError, KeyError, TypeError, OSError) as error:
+                block("ground_finish_archive_required", str(error),
+                      "Keep the current material plan; review any ground finish that cannot prove it changed nothing.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

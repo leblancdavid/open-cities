@@ -103,6 +103,15 @@ the active inherited asphalt shader and its pinned material assignment. Only
 the asphalt presentation continues: other paving producers, broad ground
 finish, and new sidewalks still require separate review.
 
+### Historical no-op ground finish
+
+An `INFERRED_GROUND_FINISH_V1` pass with no paving and zero material changes
+can be carried as history. Its archived output coverage must agree with the
+pinned input audit, or with a unique matching content-addressed standalone
+audit for older passes, apart from the producer's bookkeeping fields. Any
+later active coverage still follows the usual inherited-material checks.
+Expansion does not rerun ground finish or use its report as approval.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

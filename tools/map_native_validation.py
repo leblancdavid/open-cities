@@ -22,6 +22,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                    "tools/map_terrain_migration_archive.py",
                    "tools/map_rendering_preservation.py",
                    "tools/map_paving_preservation.py", "tools/paving_uv.py", "tools/ground_finish.py",
+                   "tools/map_ground_finish_archive.py",
                    "tools/scenery_materials.py",
                    "tools/map_refined_terrain_preservation.py", "tools/terrain_surface.py",
                    "tools/map_layout.py",
@@ -407,7 +408,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             if (any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
                                                    "legacy_roof_preservation")) or
                     any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
-                                                      "terrain_sidewalks", "iteration", "rendering_repairs"))):
+                                                       "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish"))):
                 added = len(city.get("visual_layers", []))-len(old_city.get("visual_layers", []))
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
@@ -554,7 +555,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
                     raise ValueError("Missing or changed inherited bridge drive artifact.")
                 check_bridge_drive(bridge_drive, inherited_map)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
-                                       "terrain_sidewalks", "iteration", "rendering_repairs")):
+                                       "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish")):
             required.add("inherited_visuals")
         routes = seam_routes(read_json(asset_path(parent, old["map"])),
                              read_json(asset_path(candidate, city["map"])))
@@ -587,7 +588,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
                     [view for view in read_json(receipt_path.parent/"views.json")
                      if view["name"].startswith("legacy_design_")] != historical_views):
                 raise ValueError("Missing or changed matched historical design camera evidence.")
-        if (old.get("glazing") or old.get("rendering_repairs") or any(expansion.get(key) for key in
+        if (old.get("glazing") or old.get("rendering_repairs") or old.get("ground_finish") or any(expansion.get(key) for key in
                                      ("constrained_preservation", "source_baseline", "traffic_preservation",
                                       "legacy_roof_preservation"))):
             visuals = read_json(receipt_path.parent/"inherited_visuals.json")
