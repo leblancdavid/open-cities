@@ -119,6 +119,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("urban_surface_preservation_required", str(error),
                       "Review the existing apron batch, its applied concrete and exported ground support.")
+        from tools.map_typography_preservation import FIELDS as LETTERING_FIELDS, inventory as lettering_inventory
+        if LETTERING_FIELDS.intersection(city):
+            try:
+                lettering_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("lettering_preservation_required", str(error),
+                      "Review the original lettering jobs, complete static owner reports and active terrain copies.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

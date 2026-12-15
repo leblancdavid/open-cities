@@ -130,8 +130,8 @@ designs, and archived and active material coverage. Existing geometry and
 collision are carried forward; new buildings receive no shades. Native
 verification checks every retained panel and rail material surface and
 captures up to four matched façade close-ups. The separate `building_details`
-batch (which can include entrances, lettering and roof equipment) still
-requires its own preservation adapter.
+batch, including entrances and roof equipment, can continue under the
+lettering contract below when its full lineage is available.
 
 ### Inherited urban aprons
 
@@ -142,6 +142,20 @@ The archived and active concrete material assignments are checked separately.
 Native verification checks every retained apron and captures up to four
 matched views. No new aprons are placed during expansion. Packages with
 multiple apron producer batches still require a lineage adapter.
+
+### Inherited lettering, wayfinding and building details
+
+Reviewed expansion verifies a complete lettering-only producer batch against
+the original reports, source glTFs and bundled font. That comparison checks
+both the letters and unchanged boards, panels, entrances and roof details.
+An active terrain-era copy must be byte-identical and match the archived
+migration descriptor. The path preserves the associated static `wayfinding`
+and `building_details` reports when the whole batches and their source
+associations can be verified. Intersection lettering can be verified here;
+the wider `intersections` placement and road/control contract still requires
+review. No letters or signs are generated in added geography. Native
+verification checks each visible clean lettering mesh and requires matched
+close-ups.
 
 ## Plan against a parent
 

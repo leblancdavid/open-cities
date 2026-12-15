@@ -105,6 +105,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.window_shades = inspect_detail_layers(world, "window_shades", "buildings", ["shade", "shade_cool", "metal"])
 	if world.city_manifest.has("urban_surfaces"):
 		result.urban_surfaces = inspect_detail_layers(world, "urban_surfaces", "placements", ["Urban_concrete"])
+	if world.city_manifest.has("typography"):
+		result.typography = inspect_lettering(world)
 	for row: Dictionary in world.map_data.buildings:
 		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
 		if body == null:
@@ -193,6 +195,30 @@ func inspect_detail_layers(world: Node3D, field: String, placements: String, rol
 	return mounted
 
 
+func inspect_lettering(world: Node3D) -> Dictionary:
+	var city: Dictionary = world.city_manifest
+	var path: String = world.CityPackage.asset_path(world.city_manifest_path, city.typography)
+	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var mounted := {}
+	for job: Dictionary in report.jobs:
+		var found := false
+		for i in range(world.detail_layers.size()):
+			var entry: Dictionary = city.visual_layers[i]
+			if entry.attribution != "typography/ATTRIBUTION.md" or city.files[entry.scene] != city.files[job.target]:
+				continue
+			var mesh := world.detail_layers[i].find_child(job.role, true, false) as MeshInstance3D
+			if mesh == null or not mesh.is_visible_in_tree() or mesh.mesh.get_surface_count() != 1:
+				continue
+			var arrays: Array = mesh.mesh.surface_get_arrays(0)
+			var count: int = arrays[Mesh.ARRAY_INDEX].size()/3
+			if mesh.get_active_material(0) is StandardMaterial3D and count == job.new_triangles:
+				mounted[entry.scene] = count
+				found = true
+		if not found:
+			failures.append("Missing inherited lettering mesh or clean material: " + job.target)
+	return mounted
+
+
 func inspect_paving(world: Node3D, path: String) -> Dictionary:
 	var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, path)
 	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
@@ -278,7 +304,7 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography"]:
 		if snapshots[0].has(field) and snapshots[0][field] != snapshots[1].get(field):
 			failures.append("Inherited " + field + " inventory changed.")
 	var collision_counts := {}
@@ -304,7 +330,7 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography"]:
 		if snapshots[0].has(field):
 			report[field] = snapshots[0][field]
 	if snapshots[0].has("repaired_normals"):

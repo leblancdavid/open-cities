@@ -45,17 +45,8 @@ def available_board_widths(scene, item):
     return result
 
 
-def run(manifest_path, output):
-    manifest_path, output = Path(manifest_path), Path(output)
-    city = validate(manifest_path)
-    source = manifest_path.resolve().parent
-    if output.exists() and (not output.is_dir() or any(output.iterdir())):
-        raise ValueError("Choose a new/empty typography output; existing cities are never overwritten.")
-    if source.is_relative_to(output.resolve()) or output.resolve().is_relative_to(source):
-        raise ValueError("Typography output must be separate from source.")
-    if city.get("typography"):
-        raise ValueError("Typography update already applied.")
-    data = read_json(asset_path(manifest_path, city["map"]))
+def lettering_updates(manifest_path, city, data):
+    """Calculate the existing lettering-only edits entirely in memory."""
     jobs, labels, reports = [], [], {}
     result = copy.deepcopy(city)
 
@@ -149,6 +140,21 @@ def run(manifest_path, output):
 
     if not jobs:
         raise ValueError("No supported existing lettering layers to update.")
+    return result, jobs, labels, reports
+
+
+def run(manifest_path, output):
+    manifest_path, output = Path(manifest_path), Path(output)
+    city = validate(manifest_path)
+    source = manifest_path.resolve().parent
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise ValueError("Choose a new/empty typography output; existing cities are never overwritten.")
+    if source.is_relative_to(output.resolve()) or output.resolve().is_relative_to(source):
+        raise ValueError("Typography output must be separate from source.")
+    if city.get("typography"):
+        raise ValueError("Typography update already applied.")
+    data = read_json(asset_path(manifest_path, city["map"]))
+    result, jobs, labels, reports = lettering_updates(manifest_path, city, data)
     output.mkdir(parents=True, exist_ok=True)
     for relative in city["files"]:
         target = output/relative

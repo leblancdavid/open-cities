@@ -26,6 +26,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_facade_relief_preservation.py", "tools/city_facade_relief.py",
                     "tools/map_window_shade_preservation.py", "tools/city_building_details.py",
                     "tools/map_urban_surface_preservation.py",
+                    "tools/map_typography_preservation.py", "tools/city_typography.py", "tools/city_wayfinding.py",
+                    "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
                    "tools/map_refined_terrain_preservation.py", "tools/terrain_surface.py",
@@ -63,7 +65,7 @@ def check_glazing_visuals(visuals, expansion):
 
 
 DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades": ("surfaces", "window shades"),
-                 "urban_surfaces": ("triangles", "urban aprons")}
+                 "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering")}
 
 
 def layer_proof(expansion, field):
@@ -73,7 +75,8 @@ def layer_proof(expansion, field):
 def check_detail_layers(visuals, expansion):
     for field, (measure, label) in DETAIL_LAYERS.items():
         proof = layer_proof(expansion, field)
-        if proof and visuals.get(field) != {row["building_id"]: row[measure] for row in proof["bindings"]}:
+        identity = "scene" if field == "typography" else "building_id"
+        if proof and visuals.get(field) != {row[identity]: row[measure] for row in proof["bindings"]}:
             raise ValueError("Missing or changed native "+label+" evidence.")
 
 
@@ -123,6 +126,7 @@ def preservation(parent, candidate):
     from tools.map_design_preservation import FIELDS as DESIGN_FIELDS
     from tools.map_terrain_migration_archive import FIELD as TERRAIN_MIGRATION
     from tools.map_rendering_preservation import FIELD as RENDERING_REPAIRS
+    from tools.map_typography_preservation import FIELDS as LETTERING_FIELDS
 
     old, city = validate(parent), validate(candidate)
     if city.get("terrain_sidewalks"):
@@ -198,7 +202,7 @@ def preservation(parent, candidate):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
     static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
                                                          "mapped_open_roofs", "glazing", TERRAIN_MIGRATION,
-                                                           RENDERING_REPAIRS, "ground_finish"} | DETAIL_LAYERS.keys()
+                                                           RENDERING_REPAIRS, "ground_finish"} | DETAIL_LAYERS.keys() | LETTERING_FIELDS
     if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")

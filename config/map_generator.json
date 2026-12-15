@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_lettering_expansion_v1": {
+      "owner": "tools/map_typography_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 16777216,
+      "maximum_jobs": 64,
+      "maximum_triangles": 100000,
+      "capture_budget": 4,
+      "limits": [
+        "Preserves exact lettering-only updates and the complete associated static wayfinding and building detail layers.",
+        "Terrain aliases must match the archived migration descriptor and target bytes. Intersection placement, geometry and traffic controls remain a separate review contract."
+      ]
+    },
     "inherited_urban_surfaces_expansion_v1": {
       "owner": "tools/map_urban_surface_preservation.py",
       "status": "available_with_review_limits",

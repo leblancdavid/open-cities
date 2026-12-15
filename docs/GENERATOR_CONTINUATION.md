@@ -1,8 +1,41 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited urban apron preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited lettering and static sign/detail preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited lettering slice (after `c87c8a1`)
+
+Reviewed expansion preserves a complete lettering-only pass and its associated
+static wayfinding and building-detail batches. The producer computes reference
+edits in memory from the original reports, meshes, host data, and bundled
+font. Both the lettering and the rest of each glTF must match the archived
+output. Terrain-era aliases are accepted only when the migration archive
+proves their descriptor and they are byte-identical to the typography output.
+The active clean material coverage is preserved, with no collision or
+new-area lettering changes. The separate intersection contract stays
+blocked even when its stop lettering passes this audit.
+
+The synthetic fixture retained two lettering meshes (2,188 triangles), an
+entrance kit and a wall marker through initial and reordered repeat expansion.
+Godot passed import, integration, inherited collision, driving, bridge and
+applicable seam checks. Both matched close-up sets were reviewed; removing a
+close-up or a native lettering entry invalidated the receipt. The two current
+receipts are `work/typography_native_20261215_v1/verification.json` and
+`work/typography_repeat_native_20261215_v1/verification.json`. The verified
+`cities/typography_preview_20261215_v1` package remains unselected.
+The focused regression passed 82 tests with zero skips, and 36 additional
+wayfinding, intersection, building-detail, design and rendering tests passed.
+
+The offline Reno preflight (`work/selected_typography_plan_20261215_v1.json`)
+verified six active lettering assets (19,212 lettering triangles) and
+cleared `typography`, `wayfinding`, and `building_details`, leaving 21
+finish/controller blockers. No Reno expansion was built. The selected
+`cities/reno_street_height_v3/city.json` remains unchanged and needs no reload.
+
+The next bounded static batch is `frontage`: Reno still has a byte-identical
+active terrain copy of the original batch (five host buildings, 15,444
+triangles). The five hosts retain their original shell paths and translations.
 
 ## Inherited urban aprons slice (after `d661078`)
 

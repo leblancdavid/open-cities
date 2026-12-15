@@ -14,6 +14,7 @@ from tools.map_ground_finish_archive import FIELD as GROUND_FINISH, inventory as
 from tools.map_facade_relief_preservation import FIELD as FACADE_RELIEF, inventory as facade_inventory
 from tools.map_window_shade_preservation import FIELD as WINDOW_SHADES, inventory as shade_inventory
 from tools.map_urban_surface_preservation import FIELD as URBAN_SURFACES, inventory as urban_inventory
+from tools.map_typography_preservation import FIELDS as LETTERING_FIELDS, inventory as lettering_inventory
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
@@ -22,7 +23,7 @@ GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
              "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS, GROUND_FINISH, FACADE_RELIEF,
              WINDOW_SHADES, URBAN_SURFACES}
-           | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS)
+           | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | LETTERING_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
 
@@ -204,6 +205,8 @@ def inventory(parent, city, data):
         result[WINDOW_SHADES] = shade_inventory(parent, city, data)
     if URBAN_SURFACES in city:
         result[URBAN_SURFACES] = urban_inventory(parent, city, data)
+    if LETTERING_FIELDS.intersection(city):
+        result["typography"] = lettering_inventory(parent, city, data)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -369,6 +372,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited window shade, shell or material binding changed.")
     if URBAN_SURFACES in contracts and urban_inventory(candidate, city, after) != contracts[URBAN_SURFACES]:
         raise ValueError("Inherited urban apron or concrete material binding changed.")
+    if "typography" in contracts and lettering_inventory(candidate, city, after) != contracts["typography"]:
+        raise ValueError("Inherited lettering or static owner bindings changed.")
     if RENDERING_REPAIRS in contracts:
         from tools.map_rendering_preservation import check_support
         if rendering_inventory(candidate, city, after) != contracts[RENDERING_REPAIRS]:

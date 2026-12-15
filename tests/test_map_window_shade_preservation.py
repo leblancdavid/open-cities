@@ -29,7 +29,7 @@ def install_shell(parent, source_id, style):
     directory.mkdir(parents=True)
     scene = folder+"/building.gltf"
     regularized_building.export(vertices, faces, materials, cfg, parent.parent/scene)
-    write_json(directory/"design.json", dict(report, config=cfg))
+    write_json(directory/"design.json", dict(report, config=cfg, style=style))
     for path in directory.iterdir():
         city["files"][path.relative_to(parent.parent).as_posix()] = digest(path)
     prefix = re.sub(r"[^A-Za-z0-9_]", "_", record["id"])+"_inferred_"
