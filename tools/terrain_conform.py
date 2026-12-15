@@ -194,10 +194,10 @@ def split_triangle(vertices, field, attributes=None):
                         yield tri
 
 
-def conform_faces(faces, field):
+def conform_faces(faces, field, *, tessellation_grid=None):
     result = []
     for face in faces:
-        for tri in split_triangle(face, field):
+        for tri in split_triangle(face, tessellation_grid if tessellation_grid is not None else field):
             lifted = [lift(p[:3], field) for p in tri]
             # A grid-edge sliver can survive double-precision clipping but
             # collapse when Godot/glTF reads its float32 positions.
@@ -208,11 +208,12 @@ def conform_faces(faces, field):
     return result
 
 
-def conform_map(data, field):
+def conform_map(data, field, *, bridge_tessellation_grid=None):
     result = copy.deepcopy(data)
     for key in ("ground_collision_faces", "road_collision_faces", "bridge_collision_faces"):
         if key in result:
-            result[key] = conform_faces(result[key], field)
+            result[key] = conform_faces(result[key], field, tessellation_grid=(
+                bridge_tessellation_grid if key == "bridge_collision_faces" else None))
     for building in result["buildings"]:
         delta = field.height(building["footprint"][0][0], building["footprint"][0][2])
         building["footprint"] = [[x, y+delta, z] for x, y, z in building["footprint"]]

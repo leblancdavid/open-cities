@@ -69,12 +69,27 @@ refinements can use different active support; the existing constrained
 expansion checks still govern that support and current collision.
 
 Expansion does not replay the old migration or reuse its verification. Native
-verification must pass for the current parent and candidate. Separate terrain
-rendering repair metadata and other unfinished contracts still require review.
+verification must pass for the current parent and candidate.
 
 ```powershell
 .\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --migration-archive --suffix YOUR_NEW_SUFFIX
 ```
+
+### Legacy terrain rendering repairs
+
+Reviewed expansion can retain a legacy active ground-normal repair, or a
+later surface refinement with its archived normal-pass input. The refinement
+requires the hashed original and refined maps, scenes and support evidence.
+The active scene must retain the refined ground and its materials. The refined
+mesh triangles must match ground collision, and the refined support samples
+must survive expansion exactly. For inherited bridges, the archived grid
+controls collision tessellation during replay; elevations still come from the
+active support and the inherited bridge collision must replay exactly.
+
+Earlier normal repairs are retained as history when refinement supersedes
+them. No repair is rerun, and checks and captures apply only to the new
+candidate. Paving UV reports and refinements without their archived normal
+input still require separate review.
 
 ## Plan against a parent
 

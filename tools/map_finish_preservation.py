@@ -188,7 +188,7 @@ def inventory(parent, city, data):
     if TERRAIN_MIGRATION in city:
         result[TERRAIN_MIGRATION] = terrain_migration_inventory(parent, city, data)
     if RENDERING_REPAIRS in city:
-        result[RENDERING_REPAIRS] = rendering_inventory(parent, city)
+        result[RENDERING_REPAIRS] = rendering_inventory(parent, city, data)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -346,7 +346,7 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited terrain migration archive changed.")
     if RENDERING_REPAIRS in contracts:
         from tools.map_rendering_preservation import check_support
-        if rendering_inventory(candidate, city) != contracts[RENDERING_REPAIRS]:
+        if rendering_inventory(candidate, city, after) != contracts[RENDERING_REPAIRS]:
             raise ValueError("Inherited rendering repair inventory changed.")
         check_support(parent, candidate)
     if "glazing" in contracts:

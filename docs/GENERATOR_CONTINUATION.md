@@ -1,8 +1,58 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with active terrain-normal repair preservation. This is the engineering handoff,
+Updated **2026-12-15**, with legacy terrain surface refinement preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Legacy terrain surface refinement slice (after `127e04f`)
+
+Reviewed expansion now binds the refined mesh, ground triangle collision and
+fine support grid to the original hashed map, scene, support and repair report.
+The archived normal repair must identify the input scene and stays historical.
+The active scene keeps the refined mesh and material arrays; its inherited
+ground collision and fine-grid overlap stay exact. Refined terrain preserves
+the active height range from actual assembled ground faces. Legacy refinements
+without the archived normal-pass input need a separately pinned source-scene
+contract.
+
+On constrained maps, the original support grid defines the tessellation planes
+for inherited bridge collision replay. Lifts use the active fine grid, and
+all inherited bridge collision faces still have to replay exactly. Subdividing
+the old decks with the fine grid changed their collision triangle topology even
+where elevations were identical. The coarse grid is not used for new land or
+installed as the active support. Repeat expansion reserves the authored and
+native-precision footprints of refined constrained terrain, including old
+join fringes, under the existing land/water coverage and rounding budgets.
+
+The synthetic fixture uses the actual normal and refinement producers on two
+ground meshes, going from 12 m to 4 m support. Godot import, integration and
+native preservation passed for 13 inherited meshes, one building collider and
+6,965 ground and 2,022 road faces. Ordinary driving, both inherited bridges in
+both directions, and the east and west seams passed. Matched frozen-clock
+views retain the inherited refined surface and show the additional terrain.
+`work/refined_terrain_native_20261215_v2/verification.json` passed freshness
+and receipt-required installation; a rehashed receipt that undercounted the
+refined ground collision failed. `cities/refined_terrain_preview_20261215_v2`
+remains unselected.
+
+Reordered repeat expansion also passed the native gates and matched captures
+with 15 inherited meshes, 12,557 ground faces, and 3,793 road faces. Its fresh
+receipt is `work/refined_terrain_repeat_native_20261215_v1/verification.json`.
+Rehashed package changes to the inherited fine support, ground collision, and
+historical approval claim were rejected. The focused expansion, repair and
+coverage regression passed **105 tests, zero skipped**
+(`work/refined_terrain_tests_20261215_v2/summary.json`). Another 18 support
+and elevation tests (`work/refined_terrain_support_tests_20261215_v2/summary.json`)
+and 32 map-layout and river-layout tests passed, also with no skips.
+
+The network-free Reno audit
+(`work/selected_refined_terrain_audit_20261215_v1.json`) binds all 81,791
+refined triangles and the original evidence. The checked preflight
+(`work/selected_refined_terrain_plan_20261215_v2.json`) now lists only
+`paving_uv` under rendering repairs. Paving still requires the street
+override, `road_uv` presentation and collision binding. The 28 unrelated
+finish/controller fields remain unsupported. No Reno candidate was built;
+`cities/reno_street_height_v3/city.json` remains selected and needs no reload.
 
 ## Legacy terrain normal repair slice (after `e7ae758`)
 

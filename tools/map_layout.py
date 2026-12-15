@@ -152,9 +152,11 @@ def coordinates(geometry):
     return list(walk(value))
 
 
-def build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, inherited_passage_entries=None):
+def build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, inherited_passage_entries=None,
+                 bridge_tessellation_grid=None):
     from tools.building_passages import apply
-    surfaces, report = _build_layout(data, manifest, cfg, elevation, terrain_state)
+    surfaces, report = _build_layout(data, manifest, cfg, elevation, terrain_state,
+                                     bridge_tessellation_grid=bridge_tessellation_grid)
     report, replaced, additions = apply(report, data)
     foundation_meshes = set()
     if inherited_passage_entries:
@@ -173,7 +175,7 @@ def build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, inh
             not face[0].startswith(prefixes)]+additions, report
 
 
-def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
+def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, bridge_tessellation_grid=None):
     if elevation is not None:
         from tools.terrain_elevation import apply
         if (terrain_state and terrain_state.get("processing", {}).get("conformance")) or any(f.get("properties", {}).get("natural") == "water"
@@ -199,7 +201,7 @@ def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None):
                 faces = ([points[:3], [points[0], points[2], points[3]]]
                          if len(points) == 4 else [points])
                 output.extend((name, tri, color, solid) for tri in conform_faces(faces, field))
-            report = conform_map(report, field)
+            report = conform_map(report, field, bridge_tessellation_grid=bridge_tessellation_grid)
             report["terrain"] = dict(status="applied", capability=CONSTRAINED_CAPABILITY,
                                      source="elevation/elevation.json", support_grid=constrained,
                                      processing=constrained["processing"], provenance=elevation["provenance"],

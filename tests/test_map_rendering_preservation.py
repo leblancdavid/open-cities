@@ -33,7 +33,7 @@ class RenderingPreservationTests(unittest.TestCase):
     def test_expansion_and_reordered_repeat_preserve_both_repaired_meshes(self):
         case, cache = fixture(self, decorate_parent=shade_two_ground_meshes)
         old = validate(case.parent)
-        proof = repairs.inventory(case.parent, old)
+        proof = repairs.normal_archive(case.parent, old)
         self.assertEqual(len(proof["meshes"]), 2)
         output = case.folder/"expanded"
         with patch.object(terrain_shading, "build", side_effect=AssertionError("legacy repair rerun")):
@@ -72,17 +72,17 @@ class RenderingPreservationTests(unittest.TestCase):
         missing_hash = copy.deepcopy(city)
         del missing_hash["files"][relative]
         with self.assertRaisesRegex(ValueError, "repair evidence"):
-            repairs.inventory(case.parent, missing_hash)
+            repairs.normal_archive(case.parent, missing_hash)
         write_json(path, dict(report, meshes=report["meshes"][:1]))
         with self.assertRaisesRegex(ValueError, "repair evidence"):
-            repairs.inventory(case.parent, city)
+            repairs.normal_archive(case.parent, city)
         city["files"][relative] = digest(path)
         with self.assertRaisesRegex(ValueError, "does not match"):
-            repairs.inventory(case.parent, city)
+            repairs.normal_archive(case.parent, city)
         write_json(path, dict(report, source_scene_sha256="0"*64))
         city["files"][relative] = digest(path)
         with self.assertRaisesRegex(ValueError, "hashed source scene"):
-            repairs.inventory(case.parent, city)
+            repairs.normal_archive(case.parent, city)
         write_json(path, report)
         city["files"][relative] = digest(path)
 
@@ -92,16 +92,16 @@ class RenderingPreservationTests(unittest.TestCase):
         write_json(replacement, active)
         city["files"]["later_ground.gltf"] = digest(replacement)
         with self.assertRaisesRegex(ValueError, "no longer active"):
-            repairs.inventory(case.parent, dict(city, scene="later_ground.gltf"))
-        city[repairs.FIELD].update(paving_uv="paving.json", terrain_surface="refinement.json")
+            repairs.normal_archive(case.parent, dict(city, scene="later_ground.gltf"))
+        city[repairs.FIELD].update(paving_uv="paving.json", unknown_repair="unknown.json")
         before = read_json(asset_path(case.parent, city["map"]))
         blockers = assembly.parent_blockers(case.parent, city, before, preserve_reviewed=True)
         self.assertTrue(any(row["code"] == "rendering_repair_preservation_required" and
-                            "paving_uv, terrain_surface" in row["reason"] for row in blockers))
+                            "paving_uv, unknown_repair" in row["reason"] for row in blockers))
         city[repairs.FIELD] = {repairs.NORMALS: relative}
         path.unlink()
         with self.assertRaisesRegex(ValueError, "Missing/escaping city asset"):
-            repairs.inventory(case.parent, city)
+            repairs.normal_archive(case.parent, city)
 
     def test_native_evidence_requires_both_meshes_and_collision_bodies(self):
         proof = dict(meshes=[dict(mesh="inferred_land"), dict(mesh="elevation_ground_second")])

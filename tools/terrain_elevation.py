@@ -41,6 +41,13 @@ def load_city_state(city_path):
     from tools.city_package import asset_path, validate
     city = validate(city_path)
     data = read_json(asset_path(city_path, city["map"]))
+    return load_terrain_state(city_path, city, data)
+
+
+def load_terrain_state(city_path, city, data):
+    """Resolve terrain state from an active or already validated archived map."""
+    from tools.city_package import asset_path
+
     terrain = data.get("terrain", {})
     if terrain.get("status") != "applied":
         raise ValueError("Expansion state city has no applied terrain")

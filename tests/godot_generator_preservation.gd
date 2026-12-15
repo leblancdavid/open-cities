@@ -112,7 +112,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 					continue
 				shapes.append([child.transform, child.disabled, child.shape.points])
 		result.buildings[row.id] = [body.transform, body.collision_layer, body.collision_mask, shapes]
-	var repair: String = world.city_manifest.get("rendering_repairs", {}).get("terrain_normals", "")
+	var repairs: Dictionary = world.city_manifest.get("rendering_repairs", {})
+	var repair: String = repairs.get("terrain_surface", repairs.get("terrain_normals", ""))
 	if not repair.is_empty():
 		var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, repair)
 		var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))

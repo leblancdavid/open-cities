@@ -21,6 +21,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/map_design_preservation.py",
                    "tools/map_terrain_migration_archive.py",
                    "tools/map_rendering_preservation.py",
+                   "tools/map_refined_terrain_preservation.py", "tools/terrain_surface.py",
+                   "tools/map_layout.py",
                   "tools/map_source_baseline.py",
                   "tools/map_glazing_preservation.py", "tools/city_glazing.py",
                   "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",

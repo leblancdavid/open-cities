@@ -1,6 +1,19 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_refined_terrain_expansion_v1": {
+      "owner": "tools/map_refined_terrain_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 67108864,
+      "maximum_scene_bytes": 134217728,
+      "maximum_faces": 500000,
+      "limits": [
+        "Retains active legacy refined ground with exact mesh and ground collision binding and aligned support overlap.",
+        "Requires the archived normal-pass input scene, original map and support, refinement report and original refined output. Superseded normals remain historical.",
+        "No legacy repair replay, paving adaptation, new water/bridges, or transfer of historical review."
+      ]
+    },
     "inherited_terrain_normals_expansion_v1": {
       "owner": "tools/map_rendering_preservation.py",
       "status": "available_with_review_limits",

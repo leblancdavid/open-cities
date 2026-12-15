@@ -72,16 +72,17 @@ def analyze(data):
     if wet.is_empty:
         report["reason"] = "Water has no projected area; review its source/cutout geometry."
         return report
-    if acceptable(raw, cfg["maximum_coverage_error_m2"]):
-        report.update(accepted=True, review_required=False)
-        return report
     # This is exactly the float32 conversion used by native Vector3 collision
     # points, not a spatial weld, clearance waiver or arbitrary larger epsilon.
     native_a, native_b = a.astype("<f4").astype(float), b.astype("<f4").astype(float)
     native_bounds = bounds.astype("<f4").astype(float)
     displacement = float(max(np.abs(native_a-a).max(), np.abs(native_b-b).max(),
                              np.abs(native_bounds-bounds).max()))
-    report.update(mode="review_required", maximum_coordinate_rounding_m=displacement)
+    report["maximum_coordinate_rounding_m"] = displacement
+    if acceptable(raw, cfg["maximum_coverage_error_m2"]):
+        report.update(accepted=True, review_required=False)
+        return report
+    report["mode"] = "review_required"
     if not math.isfinite(displacement) or displacement > cfg["maximum_coordinate_rounding_m"]:
         report["reason"] = "Native coordinate rounding exceeds the bounded local-map precision contract."
         return report

@@ -87,7 +87,7 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
         from tools.map_rendering_preservation import FIELD as RENDERING_REPAIRS, inventory as rendering_inventory
         if RENDERING_REPAIRS in city:
             try:
-                rendering_inventory(parent, city)
+                rendering_inventory(parent, city, data)
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("rendering_repair_preservation_required", str(error),
                       "Review each repair's original scene and report, and the active terrain or paving owner.")
@@ -336,8 +336,12 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     _, previous = load_city_state(parent)
     elevation = read_json(asset_path(root / "manifest.json", manifest["elevation"]))
     local_plan = inherited_passage_entries(parent, city, data, replay_split=True)
+    bridge_grid = None
+    if constrained_record and data.get("bridge_collision_faces") and "terrain_surface" in city.get("rendering_repairs", {}):
+        from tools.map_refined_terrain_preservation import bridge_tessellation_grid
+        bridge_grid = bridge_tessellation_grid(parent, city, reviewed["finish_contracts"]["rendering_repairs"])
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
-                                         inherited_passage_entries=local_plan)
+                                          inherited_passage_entries=local_plan, bridge_tessellation_grid=bridge_grid)
     if legacy:
         omissions = {row["id"] for row in generated.get("skipped", []) if row == open_structure_review(row["id"])}
         if not legacy_ids <= omissions or any(row["source_feature_id"] in legacy_ids for row in generated["buildings"]):
@@ -468,6 +472,9 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
         raise ValueError("Cumulative collision budget exceeded; parent geometry cannot be removed.")
     for key in ("ground", "overview", "terrain", "terrain_height_range"):
         result[key] = generated[key]
+    if "terrain_surface" in city.get("rendering_repairs", {}):
+        heights = np.asarray(result["ground_collision_faces"])[:, :, 1]
+        result["terrain_height_range"] = [float(heights.min()), float(heights.max())]
     result["fall_reset_y"] = min(data["fall_reset_y"], generated["fall_reset_y"])
     seen = {signature(row) for row in result.get("skipped", [])}
     result.setdefault("skipped", []).extend(row for row in generated.get("skipped", []) if signature(row) not in seen)

@@ -11,6 +11,7 @@ from tools.terrain_shading import is_ground
 
 FIELD = "rendering_repairs"
 NORMALS = "terrain_normals"
+SURFACE = "terrain_surface"
 CAPABILITY = "inherited_terrain_normals_expansion_v1"
 APPENDED = ("accessors", "bufferViews", "buffers")
 
@@ -29,6 +30,21 @@ def hashed_asset(parent, city, relative, maximum_bytes):
             digest(path) != city["files"][relative]):
         raise ValueError("Missing, oversized or changed rendering repair evidence: "+relative)
     return path
+
+
+def check_active_scene(parent, city, archived, limits):
+    from tools.map_expansion_build import check_exporter_scene
+
+    active = read_json(hashed_asset(parent, city, city["scene"], limits["maximum_scene_bytes"]))
+    check_exporter_scene(active)
+    if (any(active[key][:len(archived[key])] != archived[key]
+            for key in ("nodes", "meshes", "materials", *APPENDED)) or
+            any(node.get("mesh", -1) < len(archived["meshes"]) for node in active["nodes"][len(archived["nodes"]):]) or
+            len({node["name"] for node in active["nodes"]}) != len(active["nodes"])):
+        raise ValueError("Terrain repair output is no longer active; a later terrain pass requires separate review.")
+    targets = {name for entry in city["visual_overrides"] for name in entry["original_visual_names"]}
+    if any(is_ground(name) for name in targets):
+        raise ValueError("Terrain repair output is hidden by a ground replacement.")
 
 
 def normal_archive(parent, city, *, require_active=True):
@@ -62,15 +78,7 @@ def normal_archive(parent, city, *, require_active=True):
     for scene in (before, after):
         check_exporter_scene(scene)
     if require_active:
-        active = read_json(hashed_asset(parent, city, city["scene"], limits["maximum_scene_bytes"]))
-        check_exporter_scene(active)
-        if (any(active[key][:len(after[key])] != after[key] for key in ("nodes", "meshes", "materials", *APPENDED)) or
-                any(node.get("mesh", -1) < len(after["meshes"]) for node in active["nodes"][len(after["nodes"]):]) or
-                len({node["name"] for node in active["nodes"]}) != len(active["nodes"])):
-            raise ValueError("Terrain normal output is no longer active; a later terrain pass requires separate review.")
-        targets = {name for entry in city["visual_overrides"] for name in entry["original_visual_names"]}
-        if any(is_ground(name) for name in targets):
-            raise ValueError("Terrain normal output is hidden by a ground replacement.")
+        check_active_scene(parent, city, after, limits)
 
     rows, seen = [], set()
     for node in before["nodes"]:
@@ -112,12 +120,20 @@ def normal_archive(parent, city, *, require_active=True):
                 historical_verification_reused=False)
 
 
-def inventory(parent, city):
+def inventory(parent, city, data):
     repairs = references(city)
-    unsupported = sorted(set(repairs)-{NORMALS})
+    if SURFACE in repairs:
+        from tools.map_refined_terrain_preservation import inventory as refined_inventory
+        if NORMALS not in repairs:
+            raise ValueError("Legacy surface refinement needs its archived terrain normal input scene.")
+        normals = normal_archive(parent, city, require_active=False)
+        result = refined_inventory(parent, city, data, normals)
+    else:
+        result = None
+    unsupported = sorted(set(repairs)-{NORMALS, SURFACE})
     if unsupported:
         raise ValueError("Unsupported rendering repair contracts: "+", ".join(unsupported))
-    return normal_archive(parent, city)
+    return result if result is not None else normal_archive(parent, city)
 
 
 def check_support(parent, candidate):
@@ -127,4 +143,4 @@ def check_support(parent, candidate):
     _, old = load_city_state(parent)
     _, new = load_city_state(candidate)
     if old is None or new is None or old["vertical_origin_m"] != new["vertical_origin_m"] or not source_overlap(old, new):
-        raise ValueError("Inherited terrain normal repair support overlap changed.")
+        raise ValueError("Inherited terrain repair support overlap changed.")

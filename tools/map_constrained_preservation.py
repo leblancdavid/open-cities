@@ -71,7 +71,13 @@ def inventory(parent, city, data):
         record["archived_support"] = dict(path=terrain["support"],
                                           sha256=digest(asset_path(parent, terrain["support"])),
                                           resolved_support_sha256=signature(support))
-    if coverage["mode"] == "native_float32":
+    # The refinement exporter stores ground in float32 even when the whole
+    # inherited surface already met the authored area budget. Reserve both
+    # precision forms on subsequent expansions, including old join fringes.
+    refined = "terrain_surface" in city.get("rendering_repairs", {})
+    if refined and coverage["maximum_coordinate_rounding_m"] > coverage["policy"]["maximum_coordinate_rounding_m"]:
+        raise ConstrainedReviewRequired("Refined terrain exceeds the bounded native rounding budget.", coverage)
+    if coverage["mode"] == "native_float32" or refined:
         record["coverage_precision"] = coverage
     return record
 
