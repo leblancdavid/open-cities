@@ -39,6 +39,9 @@ a hashed JSON inventory and adjacent `map.svg` with a north-up, 50 m grid.
 unfinished buildings only; `unassessed` has no supported detail records.
 Mapped open roofs are separately recorded as `source_preserved`, never counted
 as missing enclosed buildings.
+An inherited enclosed roof blockout is explicitly labeled as legacy in coverage.
+Reviewed expansion can preserve eligible original enclosures through the
+[legacy roof contract](MAP_EXPANSION.md#legacy-enclosed-blockouts).
 Unassessed includes acquisition buffers and unmapped space, not approved lots.
 Feature IDs, blockout reasons and active report hashes accompany the grid.
 Cells use a fixed local origin, so expansion retains identities when the

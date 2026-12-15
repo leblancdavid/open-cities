@@ -97,6 +97,29 @@ blockouts, unreservable new structures, missing review records, changed inherite
 or dimensions, constrained terrain, columns or access. Those remain blockers.
 No geometry or collision is removed from the parent.
 
+### Legacy enclosed blockouts
+
+In `--preserve-reviewed` mode, an existing enclosure for a mapped roof,
+carport or canopy can be retained as a historical blockout. The adapter
+requires unchanged archived tags and a unique simple polygon, exact ownership
+of named base wall/roof meshes, a collider matching the inherited footprint,
+and containment inside the old ground. It assesses up to 64 inherited
+blockouts per map; ambiguous or overridden assets require review.
+
+The current importer still omits these sources during replay. Expansion keeps
+the original building rows, collider and scene assets, records
+`legacy_roof_preservation`, and neither publishes a duplicate nor labels the
+inherited building as an omission. Native verification checks the archived
+bindings, render/collision preservation and absence of overlapping new paving.
+Coverage identifies the retained enclosure as a legacy blockout needing review,
+not a reconstructed roof. New roofs use the existing omission/visual adapters.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_reviewed_expansion_fixture --legacy-roofs --suffix YOUR_NEW_SUFFIX
+```
+
+### Omission fixture
+
 Synthetic omission source/expansion fixture (new output suffix required):
 
 ```powershell
@@ -121,7 +144,7 @@ continue alongside the roofs. Repeated expansion preserves the same producer
 bindings without resetting budgets or generating roof geometry.
 
 Changed inherited dimensions/geometry/support, recipe or mesh changes, missing
-records, legacy enclosed roof blockouts, constrained terrain, controllers and
+records, unsupported legacy blockouts, constrained terrain, controllers and
 unsupported old iteration records still block. `--replan` never waives these
 limits. Floating visual shells remain floating and structurally unverified:
 preservation is not reconstruction, access permission or transferred approval.

@@ -17,6 +17,7 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
+                  "tools/map_legacy_roofs.py",
                   "tools/map_source_baseline.py",
                   "tools/map_glazing_preservation.py", "tools/city_glazing.py",
                   "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",
@@ -105,6 +106,16 @@ def preservation(parent, candidate):
     for key in ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces", "skipped"):
         if after.get(key, [])[:len(before.get(key, []))] != before.get(key, []):
             raise ValueError("Inherited map/collision prefix changed: "+key)
+    from tools import map_legacy_roofs as legacy_roofs
+    legacy = legacy_roofs.inventory(parent, old, before)
+    if report.get("legacy_roof_preservation") != legacy:
+        raise ValueError("Inherited legacy roof preservation inventory is missing or changed.")
+    if legacy:
+        from tools.map_expansion import features, source_paths
+        legacy_roofs.check_sources(legacy, features(read_json(asset_path(candidate, source_paths(city)[0]))))
+        if legacy_roofs.inventory(candidate, city, after) != legacy:
+            raise ValueError("Inherited legacy roof ownership or blockout inventory changed.")
+        legacy_roofs.check_added_paving(before, after)
     from tools.map_layout import open_structure_review
     omitted_roofs = sorted(row["id"] for row in before.get("skipped", [])
                            if row == open_structure_review(row["id"]))
@@ -359,7 +370,10 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 from tools.map_constrained_preservation import check_bridge_drive
                 check_bridge_drive(bridge_drive, inherited_map)
                 receipt["inherited_bridge_drive"] = bridge_drive
-            if expansion.get("constrained_preservation") or expansion.get("source_baseline") or expansion.get("traffic_preservation") or any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation", "terrain_sidewalks", "iteration")):
+            if (any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
+                                                   "legacy_roof_preservation")) or
+                    any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
+                                                     "terrain_sidewalks", "iteration"))):
                 added = len(city.get("visual_layers", []))-len(old_city.get("visual_layers", []))
                 run("inherited_visuals", ["--headless", "--fixed-fps", "60", "--script",
                                          "res://tests/godot_generator_preservation.gd", "--",
@@ -488,7 +502,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         old = validate(parent)
         expansion = read_json(asset_path(candidate, city["expansion"]))
-        if expansion.get("source_baseline") or expansion.get("traffic_preservation"):
+        if any(expansion.get(key) for key in ("source_baseline", "traffic_preservation", "legacy_roof_preservation")):
             required.add("inherited_visuals")
         if expansion.get("constrained_preservation"):
             required.add("inherited_visuals")
@@ -524,8 +538,9 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         inspect_package(parent)
         preservation(Path(parent), candidate)
-        if (old.get("glazing") or expansion.get("constrained_preservation") or
-                expansion.get("source_baseline") or expansion.get("traffic_preservation")):
+        if (old.get("glazing") or any(expansion.get(key) for key in
+                                     ("constrained_preservation", "source_baseline", "traffic_preservation",
+                                      "legacy_roof_preservation"))):
             visuals = read_json(receipt_path.parent/"inherited_visuals.json")
             if (visuals != receipt.get("inherited_visuals") or
                     visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or

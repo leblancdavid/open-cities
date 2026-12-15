@@ -14,7 +14,7 @@ The source importer never encloses these polygons or adds building collision.
 Missing dimensions, non-flat/complex outlines, clearance failures and budget
 stops leave them unbuilt. Their complete mapped polygons remain reserved by
 the shared scenery helper. Unreservable/non-polygon source geometry, changed
-inherited evidence, constrained terrain and legacy enclosed blockouts still
+inherited evidence, constrained terrain and unsupported legacy enclosed blockouts still
 require a separate adapter.
 
 ## Shared recipe and finite work

@@ -118,6 +118,7 @@ def main():
     parser.add_argument("--wide-seams", action="store_true",
                         help="Use a larger synthetic acquisition with room beyond both seam driving windows.")
     parser.add_argument("--glazing", action="store_true", help="Use the historical glazing batch fixture.")
+    parser.add_argument("--legacy-roofs", action="store_true", help="Use the inherited enclosed-roof batch fixture.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -129,7 +130,24 @@ def main():
     from tests.test_map_expansion_build import fixture
     owner = unittest.TestCase()
     try:
-        if args.glazing:
+        if args.legacy_roofs:
+            if args.finished or args.wide_seams or args.glazing:
+                parser.error("--legacy-roofs uses its own parent and seam bounds.")
+            from tests.test_legacy_roof_expansion import BOUNDS, fixture as roof_fixture
+            from tests.test_map_constrained_expansion import capture
+            from tools.map_legacy_roofs import rows
+            case = roof_fixture(owner)
+            city = validate(case.parent)
+            data = read_json(asset_path(case.parent, city["map"]))
+            views = []
+            for row in rows(data):
+                x, y, z = [sum(point[i] for point in row["footprint"])/len(row["footprint"]) for i in range(3)]
+                views.append(dict(name="Inherited "+row["id"], target=[x, y+2, z],
+                                  position=[x+12, y+7, z+12], fov=60))
+            city["inspection_views"] = views
+            write_json(case.parent, city)
+            cache = capture(case, case.parent, BOUNDS)
+        elif args.glazing:
             if args.finished or args.wide_seams:
                 parser.error("--glazing uses its own finished fixture and seam bounds.")
             from tests.test_glazing_preservation import fixture as glazing_fixture

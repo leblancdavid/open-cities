@@ -1,6 +1,18 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_enclosed_roof_blockouts_v1": {
+      "owner": "tools/map_legacy_roofs.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_blockouts": 64,
+      "limits": [
+        "Explicit reviewed expansion can retain inherited, uniquely source-bound enclosed roof blockouts and their exact base meshes and colliders.",
+        "Preservation only: current import omits the legacy IDs during replay and never rebuilds an enclosure or changes access.",
+        "Changed evidence, ambiguous footprints or overrides require separate review. New mapped roofs still use the dedicated open-roof adapter.",
+        "Native inherited-render, collision and driving evidence are required."
+      ]
+    },
     "analytic_glazing_preservation_v1": {
       "owner": "tools/map_glazing_preservation.py",
       "status": "available_with_review_limits",

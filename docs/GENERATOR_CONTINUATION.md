@@ -1,8 +1,34 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited architectural glazing preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited enclosed roof blockout preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Legacy roof blockout slice (after `51708d1`)
+
+Reviewed expansion now retains source-bound enclosed roof blockouts through a
+separate bounded inventory. The current importer still omits these sources
+while replaying the base layout; old building rows, scene meshes and colliders
+remain exact. New mapped open structures follow the existing roof adapter.
+Native preservation independently checks the inventory and refuses overlapping
+new paving. Coverage labels the retained enclosures as legacy blockouts.
+
+The synthetic batch exercises retained roof/carport enclosures, unbuilt new
+roof/canopy candidates, repeat expansion with reordered input, and rejection of
+changed evidence, invalid collision and forged proofs. Native verification at
+`work/legacy_roof_native_20261215_v2/verification.json` retained 21 meshes and
+three building colliders, with passing ordinary and seam drives. A matched
+close-up confirms the coarse enclosure is preserved as terrain expands.
+Receipt-required installation passed at `cities/legacy_roof_preservation_preview_20261215_v1`.
+That fixture remains unselected.
+The full frozen-code regression passed **921 tests, zero skips**:
+`work/legacy_roof_release_20261215_v1/summary.json`.
+
+The selected-map audit at `work/selected_legacy_roof_audit_20261215_v1.json`
+verified all nine old blockouts. The network-free plan is recorded at
+`work/selected_legacy_roof_plan_20261215_v2.json`. Legacy finish/controller contracts still
+prevent building a candidate for `cities/reno_street_height_v3/city.json`.
+Selection is unchanged and no reload is needed.
 
 ## Current glazing slice (after `c2cd891`)
 

@@ -109,11 +109,18 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             block("unsupported_parent_road", "Unsupported parent road/grade requires review.",
                   "Add a tested bridge/grade preservation adapter or explicitly review the source geometry.",
                   feature_id=road["id"])
-    for row in sorted(data["buildings"], key=lambda row: row["id"]):
-        if classify(row.get("properties", {}))[0] == "roof_only":
-            block("open_roof_adapter_required",
-                  "Open roofs/carports require a dedicated source adapter; they must not be enclosed.",
-                  "Preserve open structure geometry through a dedicated source adapter.", feature_id=row["id"])
+    from tools import map_legacy_roofs as legacy_roofs
+    legacy = legacy_roofs.rows(data)
+    if legacy:
+        try:
+            if not preserve_reviewed:
+                raise ValueError("Legacy enclosed blockouts require explicit preserve-reviewed mode.")
+            legacy_roofs.inventory(parent, city, data)
+        except (ValueError, KeyError, TypeError) as error:
+            for row in sorted(legacy, key=lambda row: row["id"]):
+                block("open_roof_adapter_required", str(error),
+                      "Review the legacy blockout binding before any replacement or expansion.",
+                      feature_id=row["id"])
     return blockers
 
 
@@ -275,11 +282,18 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     omitted_roofs = {row["id"] for row in data.get("skipped", [])
                      if row == open_structure_review(row["id"])}
     built_sources = {row["source_feature_id"] for row in data["buildings"]}
+    from tools import map_legacy_roofs as legacy_roofs
+    legacy = legacy_roofs.inventory(parent, city, data)
+    legacy_ids = set(legacy["records"]) if legacy else set()
+    if legacy:
+        legacy_roofs.check_sources(legacy, preflight.features(source))
+        report["legacy_roof_preservation"] = legacy
     retained_roofs = []
     added_roofs = []
     for feature in source["features"]:
         tags = feature["properties"]
-        if classify(tags)[0] == "roof_only":
+        roof_only = classify(tags)[0] == "roof_only"
+        if roof_only and feature["id"] not in legacy_ids:
             identity = feature["id"]
             if identity in report["source_diff"]["added"] and feature["geometry"]["type"] in ("Polygon", "MultiPolygon"):
                 added_roofs.append(identity)
@@ -287,7 +301,7 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
                 raise ValueError("Open roofs/carports require a dedicated source adapter; they must not be enclosed.")
             else:
                 retained_roofs.append(identity)
-        if is_connector(tags) and classify(tags)[0] != "roof_only" and feature["id"] not in passage_spans:
+        if is_connector(tags) and not roof_only and feature["id"] not in passage_spans:
             raise ValueError("New or unresolved building connectors require a dedicated expansion adapter.")
         tunnel = tags.get("tunnel")
         inherited_passage = tunnel == "building_passage" and feature["id"] in passage_roads
@@ -301,7 +315,12 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     elevation = read_json(asset_path(root / "manifest.json", manifest["elevation"]))
     local_plan = inherited_passage_entries(parent, city, data, replay_split=True)
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
-                                        inherited_passage_entries=local_plan)
+                                         inherited_passage_entries=local_plan)
+    if legacy:
+        omissions = {row["id"] for row in generated.get("skipped", []) if row == open_structure_review(row["id"])}
+        if not legacy_ids <= omissions or any(row["source_feature_id"] in legacy_ids for row in generated["buildings"]):
+            raise ValueError("Expansion must not regenerate inherited enclosed roof blockouts.")
+        generated["skipped"] = [row for row in generated["skipped"] if row["id"] not in legacy_ids]
     if constrained_record:
         constrained.check_replay(constrained_record, data, generated,
                                  traffic_road_ids=report.get("traffic_preservation", {}).get("historical_road_ids", ()))
@@ -501,6 +520,8 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             record["accepted_preflight_blockers"] = report["accepted_preflight_blockers"]
         if report.get("open_structure_preservation"):
             record["open_structure_preservation"] = report["open_structure_preservation"]
+        if report.get("legacy_roof_preservation"):
+            record["legacy_roof_preservation"] = report["legacy_roof_preservation"]
         if report.get("constrained_preservation"):
             record["constrained_preservation"] = report["constrained_preservation"]
         if report.get("source_baseline"):

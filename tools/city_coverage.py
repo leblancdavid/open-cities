@@ -32,8 +32,8 @@ def inventory(city_path, city, data):
         roof_only = classify(building.get("properties", {}))[0] == "roof_only"
         records.append(dict(id=building["id"], category="building",
                             status="detailed" if detailed else "source_preserved" if roof_only else "blockout",
-                            basis="existing_visual_override" if detailed else "mapped_open_roof" if roof_only else "source_blockout",
-                            reason="" if detailed else "Open roof retained; not an enclosed-building gap." if roof_only else review.get(building["id"],
+                            basis="existing_visual_override" if detailed else "legacy_enclosed_roof_blockout" if roof_only else "source_blockout",
+                            reason="" if detailed else "Inherited enclosed blockout retained; review before replacement." if roof_only else review.get(building["id"],
                                 "No visual override; inspect template/foundation eligibility."),
                             footprint=[[p[0], p[2]] for p in building["footprint"]]))
 
