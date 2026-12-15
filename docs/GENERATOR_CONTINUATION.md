@@ -1,8 +1,43 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited low-rise façade relief preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited window-shade preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited window shades slice (after `be24429`)
+
+Reviewed expansion retains static window panels and rails on their verified
+regularized host shells. It checks each archived batch against its source
+design, rigid support, layer descriptor, installed mesh and original material
+coverage, then checks the current material coverage independently. Native
+verification checks every retained shade material surface and up to four
+matched close-ups. No shades are added in new geography, and previous reports
+carry no visual approval into an expansion. The broader `building_details`
+batch remains a separate unsupported contract.
+
+The synthetic fixture carried two producer batches (672 triangles across two
+buildings) through initial and reordered repeat expansion. An unsupported
+civic shell remained unshaded, as did the new building. Godot verified 33
+and then 41 inherited meshes, three and then four building colliders, and
+the native panel and rail material surfaces. Import, integration, driving,
+bridge and applicable seam checks passed. Both frozen-clock close-up pairs
+were reviewed for each run. Receipts missing a close-up or the rail evidence
+were refused; both original receipts are current:
+`work/window_shades_native_20261215_v1/verification.json` and
+`work/window_shades_repeat_native_20261215_v1/verification.json`.
+The receipt-checked `cities/window_shades_preview_20261215_v1` is unselected.
+
+The focused regression passed **100 tests, zero skipped**
+(`work/window_shades_preservation_tests_20261215_v1/summary.json`), including
+missing history, a shifted layer and rehashed mesh or material evidence.
+Another 39 building, design and passage tests passed.
+
+The selected-map audit (`work/selected_window_shades_audit_20261215_v1.json`)
+verified 19 active layers totaling 3,624 triangles. The checked offline
+preflight (`work/selected_window_shades_plan_20261215_v1.json`) cleared
+`window_shades`, leaving 25 finish/controller blockers. No Reno expansion
+candidate was built; `cities/reno_street_height_v3/city.json` remains
+selected and no reload is needed.
 
 ## Inherited façade relief slice (after `6e79bc1`)
 

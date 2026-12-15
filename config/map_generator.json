@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_window_shades_expansion_v1": {
+      "owner": "tools/map_window_shade_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 8388608,
+      "maximum_batches": 16,
+      "maximum_buildings": 128,
+      "maximum_triangles": 10000,
+      "capture_budget": 4,
+      "limits": [
+        "Retains static window shades and rails on verified rigid regularized shells across the complete producer report chain.",
+        "Preserves bytes and checks archived and active material bindings separately. Adds no shades, collision, lights or approval."
+      ]
+    },
     "inherited_facade_relief_expansion_v1": {
       "owner": "tools/map_facade_relief_preservation.py",
       "status": "available_with_review_limits",

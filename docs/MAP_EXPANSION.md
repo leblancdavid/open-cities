@@ -119,8 +119,19 @@ placement report, installed shell and trim mesh, source footprint, rigid
 transform, and active trim material must agree. The original layer and
 collision are preserved, with no trim applied to added buildings. Native
 verification checks all retained trim and captures up to four matched façade
-close-ups. Window shades and authored shell replacements require their own
-contracts.
+close-ups. Authored shell replacements require their own contracts.
+
+### Inherited window shades
+
+Reviewed expansion preserves existing static window panels and rails on
+verified regularized shells. It checks the full producer report chain,
+including older batches, against the installed scenes, rigid support, source
+designs, and archived and active material coverage. Existing geometry and
+collision are carried forward; new buildings receive no shades. Native
+verification checks every retained panel and rail material surface and
+captures up to four matched façade close-ups. The separate `building_details`
+batch (which can include entrances, lettering and roof equipment) still
+requires its own preservation adapter.
 
 ## Plan against a parent
 

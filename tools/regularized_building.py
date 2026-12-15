@@ -450,6 +450,10 @@ def build(building, cfg):
 
 
 def export(vertices, triangles, material_names, cfg, output):
+    write_json(output, gltf_document(vertices, triangles, material_names, cfg))
+
+
+def gltf_document(vertices, triangles, material_names, cfg):
     binary, views, accessors = bytearray(), [], []
 
     def accessor(values, kind, component, target):
@@ -496,11 +500,11 @@ def export(vertices, triangles, material_names, cfg, output):
         primitives.append(dict(attributes=dict(POSITION=pos, NORMAL=norm), indices=idx, material=len(palette)))
         palette.append(dict(name=name, doubleSided=False, pbrMetallicRoughness=dict(
             baseColorFactor=[*linear.tolist(), 1], metallicFactor=0, roughnessFactor=0.88)))
-    write_json(output, dict(asset=dict(version="2.0", generator="Open Corners regularized architectural approximation"),
+    return dict(asset=dict(version="2.0", generator="Open Corners regularized architectural approximation"),
         scene=0, scenes=[dict(nodes=[0])], nodes=[dict(name="RegularizedBuilding", mesh=0)],
         meshes=[dict(name="ContiguousArchitecturalShell", primitives=primitives)],
         materials=palette, accessors=accessors, bufferViews=views,
-        buffers=[dict(byteLength=len(binary), uri="data:application/octet-stream;base64,"+base64.b64encode(binary).decode())]))
+        buffers=[dict(byteLength=len(binary), uri="data:application/octet-stream;base64,"+base64.b64encode(binary).decode())])
 
 
 def run(map_path, config_path, output, acknowledge=False, building_id=None):

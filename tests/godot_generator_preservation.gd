@@ -100,7 +100,9 @@ func inspect_world(world: Node3D) -> Dictionary:
 		if not model.find_children("*", "CollisionObject3D", true, false).is_empty():
 			failures.append("Inherited visual asset introduced collision.")
 	if world.city_manifest.has("facade_relief"):
-		result.facade_relief = inspect_facade_relief(world)
+		result.facade_relief = inspect_facade_layers(world, "facade_relief", "placements", ["trim"])
+	if world.city_manifest.has("window_shades"):
+		result.window_shades = inspect_facade_layers(world, "window_shades", "buildings", ["shade", "shade_cool", "metal"])
 	for row: Dictionary in world.map_data.buildings:
 		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
 		if body == null:
@@ -157,29 +159,32 @@ func inspect_world(world: Node3D) -> Dictionary:
 	return result
 
 
-func inspect_facade_relief(world: Node3D) -> Dictionary:
+func inspect_facade_layers(world: Node3D, field: String, placements: String, roles: Array) -> Dictionary:
 	var city: Dictionary = world.city_manifest
-	var path: String = world.CityPackage.asset_path(world.city_manifest_path, city.facade_relief)
+	var path: String = world.CityPackage.asset_path(world.city_manifest_path, city[field])
 	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var mounted := {}
-	for placement: Dictionary in report.placements:
+	for placement: Dictionary in report[placements]:
 		var shell_visible := false
 		for i in range(world.replacements.size()):
 			if city.visual_overrides[i].get("building_id") == placement.building_id:
 				shell_visible = world.replacements[i].is_visible_in_tree()
-		var triangles := 0
+		var surfaces := {}
 		for i in range(world.detail_layers.size()):
 			if city.visual_layers[i].scene != placement.scene:
 				continue
-			var trim := world.detail_layers[i].find_child("trim", true, false) as MeshInstance3D
-			if trim == null or not trim.is_visible_in_tree() or trim.mesh.get_surface_count() != 1:
-				continue
-			var arrays: Array = trim.mesh.surface_get_arrays(0)
-			if trim.get_active_material(0) is ShaderMaterial:
-				triangles += arrays[Mesh.ARRAY_INDEX].size()/3
-		if not shell_visible or triangles != placement.triangles:
-			failures.append("Missing active inherited shell or trim: " + placement.building_id)
-		mounted[placement.building_id] = triangles
+			for role: String in roles:
+				var mesh := world.detail_layers[i].find_child(role, true, false) as MeshInstance3D
+				if mesh == null or not mesh.is_visible_in_tree() or mesh.mesh.get_surface_count() != 1:
+					continue
+				var arrays: Array = mesh.mesh.surface_get_arrays(0)
+				if mesh.get_active_material(0) is ShaderMaterial:
+					surfaces[role] = arrays[Mesh.ARRAY_INDEX].size()/3
+		if not shell_visible or surfaces.is_empty():
+			failures.append("Missing active inherited shell or " + field + ": " + placement.building_id)
+		mounted[placement.building_id] = surfaces.get("trim", 0) if field == "facade_relief" else surfaces
+		if field == "facade_relief" and mounted[placement.building_id] != placement.triangles:
+			failures.append("Inherited trim triangle count changed: " + placement.building_id)
 	return mounted
 
 
@@ -270,6 +275,8 @@ func run() -> void:
 		failures.append("Inherited glazing surface inventory changed.")
 	if snapshots[0].has("facade_relief") and snapshots[0].facade_relief != snapshots[1].get("facade_relief"):
 		failures.append("Inherited facade trim inventory changed.")
+	if snapshots[0].has("window_shades") and snapshots[0].window_shades != snapshots[1].get("window_shades"):
+		failures.append("Inherited window shade inventory changed.")
 	var collision_counts := {}
 	if snapshots[0].has("repaired_normals"):
 		if snapshots[0].repaired_normals != snapshots[1].get("repaired_normals"):
@@ -295,6 +302,8 @@ func run() -> void:
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
 	if snapshots[0].has("facade_relief"):
 		report.facade_relief = snapshots[0].facade_relief
+	if snapshots[0].has("window_shades"):
+		report.window_shades = snapshots[0].window_shades
 	if snapshots[0].has("repaired_normals"):
 		report.repaired_normals = snapshots[0].repaired_normals
 	if snapshots[0].has("paving_uv"):

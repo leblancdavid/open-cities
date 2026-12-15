@@ -7,14 +7,13 @@ import copy
 import hashlib
 from pathlib import Path
 import shutil
-import tempfile
 
 import numpy as np
 from shapely.geometry import LineString, MultiPoint, Polygon, box
 
 from tools.city_frontage import frontage_geometry
 from tools.city_package import asset_path, digest, validate
-from tools.reconstruct import ROOT, export_gltf, read_json, write_json
+from tools.reconstruct import ROOT, export_gltf, gltf_document, read_json, write_json
 from tools.regularized_building import wall_features
 from tools.sign_lettering import FONT_CREDIT, FONT_LICENSE_PATH, text_faces, text_width
 from tools.visual_primitives import box_faces
@@ -253,12 +252,62 @@ def run(manifest_path, output, acknowledge=False):
     return summary
 
 
+SHADE_ROLES = {role: {role} for role in ("shade_cool", "shade", "metal")}
+
+
+def shade_document(geometry):
+    return gltf_document(geometry, batch_prefixes={role+"_": role for role in SHADE_ROLES},
+                         material_roles=SHADE_ROLES)
+
+
+def shade_placement(manifest_path, entry, building, report):
+    from tools.city_elevation import embedded_buffers
+    from tools.city_facade_relief import indexed_geometry
+    from tools.city_surface_materials import eligible
+    from tools.regularized_building import build as shell_build, gltf_document as shell_document
+    from tools.scenery_materials import gltf_data
+
+    building = copy.deepcopy(building)
+    points = np.asarray(building["footprint"], dtype=float)
+    if not np.allclose(points[:, 1], points[0, 1]):
+        raise ValueError("Non-rigid support requires review.")
+    for p in building["footprint"]:
+        p[1] = 0
+    building["properties"]["building:levels"] = str(report["levels"])
+    inherited = gltf_data(asset_path(manifest_path, entry["scene"]))
+    if inherited.get("asset", {}).get("generator") != "Open Corners regularized architectural approximation":
+        raise ValueError("Unrecognized shell owner; preserve it for review.")
+    for mesh in inherited["meshes"]:
+        for primitive in mesh["primitives"]:
+            material = inherited["materials"][primitive["material"]]
+            if material.get("name") == "window" and (
+                    not eligible(material) or "COLOR_0" in primitive["attributes"]):
+                raise ValueError("Authored window textures/materials require manual review.")
+    vertices, faces, materials, generated = shell_build(building, report["config"])
+    reference = shell_document(vertices, faces, materials, report["config"])
+    expected = indexed_geometry(reference, embedded_buffers(reference))
+    actual = indexed_geometry(inherited, embedded_buffers(inherited))
+    if (actual.keys() != expected.keys() or any(
+            actual[k].shape != expected[k].shape or
+            not np.allclose(actual[k], expected[k], atol=.001, rtol=0) for k in actual)):
+        raise ValueError("Existing shell differs from the shared recipe; review required.")
+    geometry, records = detail_geometry(building, report, window_shades_only=True)
+    center = np.asarray([generated["source_center_xz"][0], 0, generated["source_center_xz"][1]])
+    geometry = [(name, (np.asarray(face)-center).tolist(), color, inferred)
+                for name, face, color, inferred in geometry]
+    translation = entry.get("translation", [0, 0, 0])
+    delta = np.asarray(translation)-center
+    for row in records:
+        row["bounds_min"] = (np.asarray(row["bounds_min"])+delta-.002).tolist()
+        row["bounds_max"] = (np.asarray(row["bounds_max"])+delta+.002).tolist()
+        row["footprint"] = (np.asarray(row["footprint"])+delta[[0, 2]]).tolist()
+        row["support"] = dict(basis="verified rigid shared shell", translation=translation)
+    return geometry, records, [center[0], points[0, 1], center[2]]
+
+
 def extend_window_shades(manifest_path, output):
     """Append the existing shade kit on verified, previously undecorated rigid shells."""
-    from tools.city_facade_relief import scene_geometry
-    from tools.city_surface_materials import eligible
-    from tools.regularized_building import build as shell_build, export as shell_export
-    from tools.scenery_materials import audit, gltf_data
+    from tools.scenery_materials import audit
 
     manifest_path, output = Path(manifest_path), Path(output)
     city = validate(manifest_path)
@@ -292,35 +341,8 @@ def extend_window_shades(manifest_path, output):
         if "config" not in report:
             skipped.append(dict(building_id=identity, reason="Not a shared regularized shell."))
             continue
-        building = copy.deepcopy(buildings[identity])
-        points = np.asarray(building["footprint"], dtype=float)
-        if not np.allclose(points[:, 1], points[0, 1]):
-            skipped.append(dict(building_id=identity, reason="Non-rigid support requires review."))
-            continue
-        for p in building["footprint"]:
-            p[1] = 0
-        building["properties"]["building:levels"] = str(report["levels"])
         try:
-            inherited = gltf_data(asset_path(manifest_path, entry["scene"]))
-            if inherited.get("asset", {}).get("generator") != "Open Corners regularized architectural approximation":
-                raise ValueError("Unrecognized shell owner; preserve it for review.")
-            for mesh in inherited["meshes"]:
-                for primitive in mesh["primitives"]:
-                    material = inherited["materials"][primitive["material"]]
-                    if material.get("name") == "window" and (
-                            not eligible(material) or "COLOR_0" in primitive["attributes"]):
-                        raise ValueError("Authored window textures/materials require manual review.")
-            vertices, faces, materials, generated = shell_build(building, report["config"])
-            with tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "shell.gltf"
-                shell_export(vertices, faces, materials, report["config"], path)
-                expected = scene_geometry(path)
-                actual = scene_geometry(asset_path(manifest_path, entry["scene"]))
-                if (actual.keys() != expected.keys() or any(
-                        actual[k].shape != expected[k].shape or
-                        not np.allclose(actual[k], expected[k], atol=.001, rtol=0) for k in actual)):
-                    raise ValueError("Existing shell differs from the shared recipe; review required.")
-            geometry, records = detail_geometry(building, report, window_shades_only=True)
+            geometry, records, _ = shade_placement(manifest_path, entry, buildings[identity], report)
         except ValueError as error:
             skipped.append(dict(building_id=identity, reason=str(error)))
             continue
@@ -332,16 +354,7 @@ def extend_window_shades(manifest_path, output):
             skipped.append(dict(building_id=identity, reason="Cumulative 10,000-triangle shade budget exhausted."))
             continue
         triangles += added
-        center = np.asarray([generated["source_center_xz"][0], 0, generated["source_center_xz"][1]])
-        geometry = [(name, (np.asarray(face)-center).tolist(), color, inferred)
-                    for name, face, color, inferred in geometry]
         translation = entry.get("translation", [0, 0, 0])
-        delta = np.asarray(translation)-center
-        for r in records:
-            r["bounds_min"] = (np.asarray(r["bounds_min"])+delta-.002).tolist()
-            r["bounds_max"] = (np.asarray(r["bounds_max"])+delta+.002).tolist()
-            r["footprint"] = (np.asarray(r["footprint"])+delta[[0, 2]]).tolist()
-            r["support"] = dict(basis="verified rigid shared shell", translation=translation)
         jobs.append(dict(building_id=identity, geometry=geometry, details=records,
                          translation=translation, source_report_sha256=digest(source / relative)))
     if not jobs:
@@ -362,9 +375,7 @@ def extend_window_shades(manifest_path, output):
     for job in jobs:
         name = hashlib.sha256(job["building_id"].encode()).hexdigest()[:20]
         scene = folder+"/"+name+".gltf"
-        export_gltf(job["geometry"], output / scene,
-                    batch_prefixes={role+"_": role for role in ("shade_cool", "shade", "metal")},
-                    material_roles={"shade": {"shade"}, "shade_cool": {"shade_cool"}, "metal": {"metal"}})
+        write_json(output / scene, shade_document(job["geometry"]))
         city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=attribution,
                                                         translation=job["translation"]))
         rows.append({k: v for k, v in job.items() if k != "geometry"} | dict(scene=scene))

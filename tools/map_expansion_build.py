@@ -105,6 +105,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("facade_relief_preservation_required", str(error),
                       "Review the archived trim, its current low-rise shell and support before expansion.")
+        from tools.map_window_shade_preservation import FIELD as WINDOW_SHADES, inventory as shade_inventory
+        if WINDOW_SHADES in city:
+            try:
+                shade_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("window_shade_preservation_required", str(error),
+                      "Review the archived shade batches, current shell, rigid support and material coverage.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:
