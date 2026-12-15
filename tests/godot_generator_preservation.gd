@@ -13,6 +13,8 @@ func _initialize() -> void:
 func freeze(node: Node) -> void:
 	if node.has_method("update_time"):
 		node.update_time(0)
+	if node.has_method("update_lenses"):
+		node.update_lenses(0)
 	node.set_process(false)
 	node.set_physics_process(false)
 	for child in node.get_children():
@@ -113,6 +115,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.lamp_props = inspect_lamps(world)
 	if world.city_manifest.has("furniture_extension"):
 		result.furniture_extension = inspect_bicycle_racks(world)
+	if world.city_manifest.has("intersections"):
+		result.intersections = inspect_intersections(world)
 	for row: Dictionary in world.map_data.buildings:
 		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
 		if body == null:
@@ -282,6 +286,49 @@ func inspect_bicycle_racks(world: Node3D) -> Dictionary:
 	return mounted
 
 
+func inspect_intersections(world: Node3D) -> Dictionary:
+	var city: Dictionary = world.city_manifest
+	var path: String = world.CityPackage.asset_path(world.city_manifest_path, city.intersections)
+	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var mounted := {}
+	for junction: Dictionary in report.junctions:
+		for item: Dictionary in junction.fixtures:
+			var found := false
+			for i in range(world.detail_layers.size()):
+				var entry: Dictionary = city.visual_layers[i]
+				if city.files[entry.scene] != city.files[item.scene]:
+					continue
+				var model: Node3D = world.detail_layers[i]
+				if not model.is_visible_in_tree() or not model.find_children("*", "Light3D", true, false).is_empty():
+					continue
+				var controllers := model.get_children().filter(func(child: Node) -> bool:
+					return child.get_script() != null and child.get_script().resource_path == "res://game/traffic_signal.gd")
+				if item.kind == "signal":
+					if controllers.size() != 1:
+						continue
+					var controller: Node = controllers[0]
+					var phases := []
+					for time: float in [0.0, 14.0, 17.0, 19.0, 33.0, 36.0]:
+						controller.update_lenses(time)
+						var luminous := []
+						for role: String in ["red", "amber", "green"]:
+							var lens := model.find_child("Traffic_"+role, true, false) as MeshInstance3D
+							if lens != null and lens.is_visible_in_tree():
+								var material := lens.get_active_material(0) as StandardMaterial3D
+								if material != null and controller.lenses.get(role) == material and material.emission_enabled:
+									luminous.append(role)
+						phases.append(luminous[0] if luminous.size() == 1 else "")
+					controller.update_lenses(0)
+					mounted[entry.scene] = {"axis": controller.axis, "phases": phases}
+				elif controllers.is_empty():
+					mounted[entry.scene] = {"axis": -1, "phases": []}
+				found = mounted.has(entry.scene)
+				break
+			if not found:
+				failures.append("Missing inherited intersection control or signal controller: " + item.scene)
+	return mounted
+
+
 func inspect_paving(world: Node3D, path: String) -> Dictionary:
 	var report_path: String = world.CityPackage.asset_path(world.city_manifest_path, path)
 	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(report_path))
@@ -367,7 +414,7 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections"]:
 		if snapshots[0].has(field) and snapshots[0][field] != snapshots[1].get(field):
 			failures.append("Inherited " + field + " inventory changed.")
 	var collision_counts := {}
@@ -393,7 +440,7 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections"]:
 		if snapshots[0].has(field):
 			report[field] = snapshots[0][field]
 	if snapshots[0].has("repaired_normals"):

@@ -147,6 +147,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("bicycle_rack_preservation_required", str(error),
                       "Review the original curb slots, mounted feet and complete bicycle envelopes.")
+        from tools.map_intersection_preservation import FIELD as INTERSECTIONS, inventory as intersection_inventory
+        if INTERSECTIONS in city:
+            try:
+                intersection_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("intersection_preservation_required", str(error),
+                      "Review mapped approach evidence, inherited paving, mounted fixtures and visual signal phases.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

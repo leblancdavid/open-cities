@@ -1,8 +1,53 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited bicycle-rack preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited intersection preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited intersections slice (after `8ead8c2`)
+
+Reviewed expansion retains the bounded historical intersection batch.
+It checks the original plan, recorded road approaches and control-node
+associations, archived markings, current paved landings and fixture mounts,
+and active materials. The shared reviewed inventory permits only the
+signal-axis fields proved by the batch and protects the existing crossing
+footprints from added geometry. Godot compares inherited meshes and
+collision, checks actual lens emission through both signal phases, and
+captures the before/after views at the same frozen time. Existing traffic
+facts keep their separate source archive; added junctions receive no
+controls or new traffic rules.
+
+The synthetic fixture retains four crossings and four signals on both axes
+through an initial expansion and a reordered repeat. Both builds add a
+building and extend a mapped road. Regressions reject changed road evidence,
+missing markings, raised mounts, altered axes and new geometry over a
+crossing. Native verification rejects changed phase evidence and missing
+matched-camera artifacts.
+
+Godot passed import, integration, inherited visuals and collision, driving
+and east-seam driving in both directions for both builds. The other expanded
+sides had no eligible mapped seam route. The fixed-clock junction matched
+in both close-up pairs; the initial pair differs in the distant background,
+and the repeat pair is pixel-identical. Both receipts passed freshness checks
+(`work/intersection_preservation_native_20261215_v6/verification.json`
+and `work/intersection_preservation_repeat_native_20261215_v7/verification.json`).
+
+Reno's checked offline preflight (`work/selected_intersections_plan_20261215_v2.json`)
+cleared `intersections`, leaving 17 unsupported contracts. The audit verified
+three junction treatments, eight crossings, eight signals, one stop sign
+and 4,708 fixture triangles. No Reno expansion was built. The existing
+selection needs no reload. The remaining pedestrian and riverfront reports
+both feed inherited street paving; the riverfront report also owns active
+landscaping that was revised by later tree work. The pre-terrain manifest
+already uses the riverfront street export and no longer instances the
+historical pedestrian planter scene. A pedestrian adapter must verify that
+handoff and preserve the inactive planter evidence without reinstalling it.
+The walking connection is fully covered by the active sidewalk, and the
+driveway mesh retains identical indexed positions across the pedestrian,
+riverfront and active street exports. The driveway remains visual-only.
+Riverfront landscaping needs its own later-revision check: the current
+report changes the cluster list, and the active scene is not a byte alias
+of the terrain migration export.
 
 ## Inherited bicycle racks slice (after `8c8eef4`)
 

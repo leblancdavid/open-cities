@@ -30,6 +30,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_frontage_preservation.py", "tools/city_frontage.py", "config/frontage_styles.json",
                     "tools/map_lamp_preservation.py", "tools/lamp_props.py", "config/lamp_props.json",
                     "tools/map_bicycle_rack_preservation.py",
+                    "tools/map_intersection_preservation.py", "tools/street_network.py",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
@@ -70,7 +71,7 @@ def check_glazing_visuals(visuals, expansion):
 DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades": ("surfaces", "window shades"),
                  "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering"),
                  "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
-                 "furniture_extension": ("triangles", "bicycle racks")}
+                 "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections")}
 
 
 def layer_proof(expansion, field):
@@ -80,7 +81,7 @@ def layer_proof(expansion, field):
 def check_detail_layers(visuals, expansion):
     for field, (measure, label) in DETAIL_LAYERS.items():
         proof = layer_proof(expansion, field)
-        identity = "scene" if field in ("typography", "frontage", "lamp_props", "furniture_extension") else "building_id"
+        identity = "scene" if field in ("typography", "frontage", "lamp_props", "furniture_extension", "intersections") else "building_id"
         if proof and visuals.get(field) != {row[identity]: row[measure] for row in proof["bindings"]}:
             raise ValueError("Missing or changed native "+label+" evidence.")
 

@@ -151,9 +151,9 @@ both the letters and unchanged boards, panels, entrances and roof details.
 An active terrain-era copy must be byte-identical and match the archived
 migration descriptor. The path preserves the associated static `wayfinding`
 and `building_details` reports when the whole batches and their source
-associations can be verified. Intersection lettering can be verified here;
-the wider `intersections` placement and road/control contract still requires
-review. No letters or signs are generated in added geography. Native
+associations can be verified. Intersection lettering is also checked here;
+the intersection contract below binds its placement and the signal controllers.
+No letters or signs are generated in added geography. Native
 verification checks each visible clean lettering mesh and requires matched
 close-ups.
 
@@ -192,6 +192,18 @@ new geometry. The envelope must remain covered by exported paving. These
 checks add no racks, bicycles, collision or access claims. The native
 receipt includes matched close-ups and verifies every foot on the imported
 sidewalk.
+
+### Inherited intersections
+
+Reviewed expansion retains a bounded historical junction batch on
+independently verified paving. It checks source approaches and mapped
+evidence where present, the original archived crossing markings and current
+paved landings, fixture mounts and materials, and the exact inherited
+visual signal axes. New geometry must avoid the retained crossing
+footprints. Native verification checks that the imported controller still
+drives its original lenses through both phases and that frozen-clock views
+match. This preserves the existing visual controls and collision without
+adding traffic rules, interpreting new junctions or claiming accessibility.
 
 ## Plan against a parent
 

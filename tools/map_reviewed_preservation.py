@@ -2,7 +2,7 @@
 import re
 
 import numpy as np
-from shapely.geometry import Polygon, box
+from shapely.geometry import Polygon, box, shape
 from shapely.strtree import STRtree
 
 from tools.city_elevation import accessor, load_scene, node_offsets
@@ -76,6 +76,8 @@ def inventory(parent, city, data):
     paving = (contracts or {}).get("rendering_repairs", {}).get("paving_uv", {})
     rack_envelopes = {row["scene"]: Polygon(row["envelope"]) for row in
                       (contracts or {}).get("furniture_extension", {}).get("bindings", [])}
+    signal_axes = {row["scene"]: row["native"]["axis"] for row in
+                   (contracts or {}).get("intersections", {}).get("bindings", []) if row["native"]["axis"] >= 0}
     override_keys = OVERRIDE_KEYS | ({"glazing_materials"} if contracts and "glazing" in contracts else set())
     if len(entries) > limits["maximum_instances"]:
         raise ValueError("Reviewed instance budget exceeded; inherited content cannot be dropped.")
@@ -89,7 +91,10 @@ def inventory(parent, city, data):
         unrecognized = set(entry) - (override_keys if scope == "override" else COMMON_KEYS)
         path_marker = (scope == "layer" and entry.get("kind") == "terrain_sidewalk_support"
                        and entry.get("road_fixture_support") is False and city.get("terrain_sidewalks"))
-        if unrecognized and not (unrecognized == {"road_fixture_support"} and path_marker):
+        signal = scope == "layer" and entry.get("signal_axis") == signal_axes.get(entry["scene"], -1)
+        allowed_extension = ((unrecognized == {"road_fixture_support"} and path_marker) or
+                             (unrecognized == {"signal_axis"} and signal))
+        if unrecognized and not allowed_extension:
             raise ValueError("Unsupported reviewed descriptor/controller contract requires a dedicated migration adapter: "+
                              entry["scene"])
         if scope == "override" and entry["scene"] != paving.get("scene"):
@@ -145,6 +150,9 @@ def check_additions(record, road_faces, buildings, clearance):
     obstacles = [Polygon([(p[0], p[2]) for p in face]) for face in road_faces]
     obstacles += [Polygon([(p[0], p[2]) for p in row["footprint"]]) for row in buildings]
     tree = STRtree(obstacles)
+    for crossing in record.get("finish_contracts", {}).get("intersections", {}).get("crossings", []):
+        if len(tree.query(shape(crossing).buffer(clearance), predicate="intersects")):
+            raise ValueError("New geometry conflicts with an inherited intersection crossing.")
     for entry in record["instances"]:
         if entry["scene"] == paving.get("scene"):
             continue
