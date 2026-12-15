@@ -37,6 +37,26 @@ Only exact archived controls can carry over into a new base capture. Changed
 evidence, conflicting road facts and unknown inherited-area additions still
 require review; no general finish/controller allowlist is enabled.
 
+### Historical building design and review cameras
+
+Explicit `--preserve-reviewed` can carry forward building-only `design_passes`
+and offline `design_views`. Each pass must retain its hashed plan, report,
+attribution and original input map and scene. The archived selection, front
+edge and per-building design record must agree with the inherited override
+binding. Street-replacement plans and contracts that changed collision still
+require separate review. Expansion does not replay an archived design plan or
+generate designs for new buildings.
+
+Offline cameras retain their original positions, labels and order, including
+duplicate labels. They do not become in-game inspection views. Native
+verification captures the first two with identical framing on both packages
+and requires those images in the receipt; the preservation inventory accounts
+for the remaining uncaptured views separately.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_reviewed_expansion_fixture --design-archive --suffix YOUR_NEW_SUFFIX
+```
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

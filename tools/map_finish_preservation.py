@@ -7,6 +7,7 @@ from tools.city_package import asset_path, digest, validate_inspection_views, va
 from tools.city_mapped_paving import GROUND_FINISHES, MAX_TRIANGLES, ground_candidate, material
 from tools.map_generator import atomic_json, signature
 from tools.map_road_paint_preservation import FIELDS as ROAD_PAINT_FIELDS, inventory as road_paint_inventory
+from tools.map_design_preservation import FIELDS as DESIGN_FIELDS, inventory as design_inventory
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
@@ -14,7 +15,7 @@ CAPABILITY = "static_finish_state_expansion_v1"
 GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
             "mapped_open_roofs", "glazing"}
-          | GROUND_FIELDS | ROAD_PAINT_FIELDS)
+           | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
 
@@ -180,6 +181,8 @@ def inventory(parent, city, data):
         validate_inspection_views(city["inspection_views"])
         result["inspection_views"] = dict(count=len(city["inspection_views"]),
                                           sha256=signature(city["inspection_views"]))
+    if DESIGN_FIELDS.intersection(city):
+        result["historical_design"] = design_inventory(parent, city, data)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -331,6 +334,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited presentation reference changed.")
     if old.get("mapped_open_roofs") != city.get("mapped_open_roofs"):
         raise ValueError("Inherited open-roof report reference changed.")
+    if "historical_design" in contracts and design_inventory(candidate, city, after) != contracts["historical_design"]:
+        raise ValueError("Inherited historical design passes or camera inventory changed.")
     if "glazing" in contracts:
         from tools.map_glazing_preservation import inventory as glazing_inventory
         if old.get("glazing") != city.get("glazing") or glazing_inventory(candidate, city, after) != contracts["glazing"]:

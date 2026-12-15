@@ -119,6 +119,7 @@ def main():
                         help="Use a larger synthetic acquisition with room beyond both seam driving windows.")
     parser.add_argument("--glazing", action="store_true", help="Use the historical glazing batch fixture.")
     parser.add_argument("--legacy-roofs", action="store_true", help="Use the inherited enclosed-roof batch fixture.")
+    parser.add_argument("--design-archive", action="store_true", help="Use the historical design passes fixture.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase fixture suffix.")
@@ -130,7 +131,14 @@ def main():
     from tests.test_map_expansion_build import fixture
     owner = unittest.TestCase()
     try:
-        if args.legacy_roofs:
+        if args.design_archive:
+            if args.finished or args.wide_seams or args.glazing or args.legacy_roofs:
+                parser.error("--design-archive uses its own parent and seam bounds.")
+            from tests.test_design_preservation import BOUNDS, fixture as design_fixture
+            from tests.test_map_constrained_expansion import capture
+            case = design_fixture(owner)
+            cache = capture(case, case.parent, BOUNDS)
+        elif args.legacy_roofs:
             if args.finished or args.wide_seams or args.glazing:
                 parser.error("--legacy-roofs uses its own parent and seam bounds.")
             from tests.test_legacy_roof_expansion import BOUNDS, fixture as roof_fixture

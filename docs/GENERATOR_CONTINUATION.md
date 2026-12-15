@@ -1,8 +1,33 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited enclosed roof blockout preservation. This is the engineering handoff,
+Updated **2026-12-15**, with historical architecture design archive preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Historical design archive slice (after `5f1f758`)
+
+Reviewed expansion preserves archived building-only design passes and offline
+review cameras. It binds original input maps and scenes, plan selections,
+report rows, attribution and inherited per-building override records without
+rerunning any design. Camera labels and order are kept verbatim; the first two
+cameras are used for matched native captures and the remainder are accounted
+for as uncaptured. Camera records stay separate from in-game inspection views.
+
+Focused tests passed for actual two-pass design archives, repeated expansion,
+invalid camera/archive/selection refusals, and receipt evidence. Native
+verification at `work/design_archive_native_20261215_v1/verification.json`
+passed import, inherited rendering (17 meshes and two building colliders),
+ordinary and seam drives, and matched design captures. A verified synthetic
+copy was installed at `cities/design_archive_preview_20261215_v1` and remains
+unselected.
+
+The selected-map audit at `work/selected_design_archive_audit_20261215_v1.json`
+validated two archived design passes, 22 building selections and 50 camera
+entries. The network-free plan is at
+`work/selected_design_archive_plan_20261215_v1.json`. Other legacy finish and
+controller contracts still block expansion.
+`cities/reno_street_height_v3/city.json` remains selected and unchanged;
+no reload is needed.
 
 ## Legacy roof blockout slice (after `51708d1`)
 

@@ -69,6 +69,14 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
         except (ValueError, KeyError, TypeError) as error:
             block("traffic_archive_preservation_required", str(error),
                   "Review the exact hashed historical traffic archive and its original associations; do not move controls.")
+    if preserve_reviewed:
+        from tools.map_design_preservation import FIELDS as DESIGN_FIELDS, inventory as design_inventory
+        if DESIGN_FIELDS.intersection(city):
+            try:
+                design_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError) as error:
+                block("historical_design_preservation_required", str(error),
+                      "Review the archived building-only design pass or camera binding before expansion.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

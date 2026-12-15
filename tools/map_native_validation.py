@@ -18,6 +18,7 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
                   "tools/map_legacy_roofs.py",
+                  "tools/map_design_preservation.py",
                   "tools/map_source_baseline.py",
                   "tools/map_glazing_preservation.py", "tools/city_glazing.py",
                   "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",
@@ -69,6 +70,7 @@ def runtime_files(root):
 
 def preservation(parent, candidate):
     from tools.map_finish_preservation import FIELDS, GROUND_FIELDS, ROAD_PAINT_FIELDS
+    from tools.map_design_preservation import FIELDS as DESIGN_FIELDS
 
     old, city = validate(parent), validate(candidate)
     if city.get("terrain_sidewalks"):
@@ -142,7 +144,7 @@ def preservation(parent, candidate):
     for key in ("visual_overrides", "visual_layers"):
         if old.get(key, []) != city.get(key, []):
             raise ValueError("Inherited reviewed descriptors changed: "+key)
-    static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
+    static_fields = GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | {"presentation", "mapped_woodland", "inspection_views",
                                                         "mapped_open_roofs", "glazing"}
     if (any(old.get(key) != city.get(key) for key in static_fields) or
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
@@ -424,6 +426,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             views.extend(woodland_views(read_json(asset_path(candidate, city["mapped_woodland"]))))
         views.extend(dict(name=f"inspection_{index:02}", position=view["position"], target=view["target"],
                           fov=view["fov"]) for index, view in enumerate(city.get("inspection_views", [])))
+        if parent and "design_views" in city:
+            from tools.map_design_preservation import capture_views
+            views.extend(capture_views(city))
         if city.get("street_life"):
             from tools.city_street_life import review_views as storefront_views
             views.extend(storefront_views(read_json(asset_path(candidate, city["street_life"]))))
@@ -538,6 +543,16 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         inspect_package(parent)
         preservation(Path(parent), candidate)
+        if city.get("design_views"):
+            from tools.map_design_preservation import capture_views
+            historical_views = capture_views(city)
+            artifacts = receipt["artifacts"]
+            if ("views.json" not in artifacts or any(
+                    f"{label}/{view['name']}.png" not in artifacts
+                    for view in historical_views for label in ("baseline", "candidate")) or
+                    [view for view in read_json(receipt_path.parent/"views.json")
+                     if view["name"].startswith("legacy_design_")] != historical_views):
+                raise ValueError("Missing or changed matched historical design camera evidence.")
         if (old.get("glazing") or any(expansion.get(key) for key in
                                      ("constrained_preservation", "source_baseline", "traffic_preservation",
                                       "legacy_roof_preservation"))):

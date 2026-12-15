@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "historical_building_design_preservation_v1": {
+      "owner": "tools/map_design_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_passes": 32,
+      "maximum_views": 256,
+      "maximum_selections_per_pass": 128,
+      "maximum_json_bytes": 16777216,
+      "capture_budget": 2,
+      "limits": [
+        "Explicit reviewed expansion preserves archived building-only design plans, reports and attribution, bound to hashed original input files and current inherited building override records.",
+        "Ordered offline design cameras retain duplicate labels without becoming runtime inspection views. The first two receive matched captures; remaining cameras are retained but not captured.",
+        "No plan replay, new design, street replacement, geometry or collision migration, or transfer of approvals."
+      ]
+    },
     "inherited_enclosed_roof_blockouts_v1": {
       "owner": "tools/map_legacy_roofs.py",
       "status": "available_with_review_limits",
