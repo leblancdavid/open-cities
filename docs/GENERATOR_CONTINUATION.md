@@ -1,8 +1,47 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited pedestrian preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited riverfront preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited riverfront slice (after `39e26b2`)
+
+The reviewed expansion path retains archived riverfront approaches,
+meadow geometry and landscaping. It bounds the original and revised
+scene lineage, checks every cluster seed and the installed triangles
+against the recorded envelopes, and checks the earth mounts against
+the active exported terrain. The recorded planting and meadow envelopes
+and approach paving remain reserved. Native verification compares
+inherited render and collision state and requires matched bank views.
+Seating and unidentified revisions remain review-required.
+
+Reno's checked offline preflight (`work/selected_riverfront_plan_20261215_v2.json`)
+cleared `riverfront`, leaving 15
+unsupported contracts. It verified three paved approaches and 64
+clusters across 66,026 installed landscaping triangles. No Reno
+expansion was built or selected.
+
+The synthetic batch retained six clusters (1,288 triangles) and one
+paved approach through initial and reordered expansion. Tests reject
+changed scene lineage, displaced or unsupported mounts, and added
+geometry over the retained bank footprints. The native receipt checker
+rejects missing matched bank captures.
+
+Both builds passed Godot import, integration, inherited mesh and collision
+checks, driving and east-seam drives in both directions. The other expanded
+sides had no eligible mapped drive route. The three frozen-clock views
+match at the retained bank; on the initial run differences are confined
+to the distant background, and the repeat pairs are pixel-identical.
+Both native receipts passed freshness checks
+(`work/riverfront_preservation_native_20261215_v2/verification.json` and
+`work/riverfront_preservation_repeat_native_20261215_v2/verification.json`).
+
+The next street-life audit found 25 displays on seven buildings and 68
+street treatments (dirt, drains, covers and patches). All 36 installed
+street-life layers use their canonical terrain aliases. Sixteen displays
+have the original recessed-pane records; nine carry the later fixed-anchor
+and support records. Both display/window bindings and the street treatments'
+active support and materials still need independent checks.
 
 ## Inherited pedestrian slice (after `a3e9c99`)
 

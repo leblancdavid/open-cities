@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_riverfront_expansion_v1": {
+      "owner": "tools/map_riverfront_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 67108864,
+      "maximum_connections": 16,
+      "maximum_clusters": 96,
+      "maximum_triangles": 100000,
+      "capture_budget": 3,
+      "limits": [
+        "Preserves an archived riverfront planting batch and its original approach paving.",
+        "Accepts the original layer or its verified natural-props, branching, planting and bulk revision chain. Seating and other revisions require review."
+      ]
+    },
     "inherited_pedestrian_expansion_v1": {
       "owner": "tools/map_pedestrian_preservation.py",
       "status": "available_with_review_limits",

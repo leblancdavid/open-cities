@@ -220,6 +220,17 @@ absent at terrain migration stays archived. Native verification compares
 the inherited street meshes, materials and collision and requires matched
 approach views. The adapter creates no paths, traffic access or collision.
 
+### Inherited riverfront landscaping
+
+Reviewed expansion can retain a bounded riverfront batch with its original
+approach paving and meadow. It checks the original archived scene or the
+documented natural-props, branching, planting and bulk revisions. The
+installed clusters must retain their historical identities, fit the reported
+bank envelopes, and still have their original flat support. New roads and
+buildings must avoid the approaches and landscaping. Native verification
+compares inherited meshes, materials and collision and captures matched
+bank views. Seating and other scene revisions require separate review.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

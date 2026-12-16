@@ -161,6 +161,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("pedestrian_preservation_required", str(error),
                       "Review archived entrance selections, installed paving and planter disposition.")
+        from tools.map_riverfront_preservation import FIELD as RIVERFRONT, inventory as riverfront_inventory
+        if RIVERFRONT in city:
+            try:
+                riverfront_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("riverfront_preservation_required", str(error),
+                      "Review archived approaches, bank scenery ownership, cluster geometry and support.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

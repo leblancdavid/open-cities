@@ -32,6 +32,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_bicycle_rack_preservation.py",
                     "tools/map_intersection_preservation.py", "tools/street_network.py",
                     "tools/map_pedestrian_preservation.py", "tools/city_pedestrian.py",
+                    "tools/map_riverfront_preservation.py", "tools/city_riverfront.py",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
@@ -73,7 +74,8 @@ DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades
                  "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering"),
                  "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
                  "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections")}
-CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {"pedestrian": "pedestrian approaches"}
+CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {
+    "pedestrian": "pedestrian approaches", "riverfront": "riverfront landscaping"}
 
 
 def layer_proof(expansion, field):
