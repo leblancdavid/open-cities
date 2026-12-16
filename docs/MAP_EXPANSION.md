@@ -231,6 +231,17 @@ buildings must avoid the approaches and landscaping. Native verification
 compares inherited meshes, materials and collision and captures matched
 bank views. Seating and other scene revisions require separate review.
 
+### Inherited street-life displays and treatments
+
+Reviewed expansion retains archived opaque storefront displays and their
+bounded extension batches, plus visual road wear, covers and grates.
+Displays stay bound to the verified window pane and original host
+transform. Street treatments must retain the recorded footprints, mesh
+roles and flat asphalt support. The original material assignments and
+terrain-conformed copies carry forward. Verification checks imported
+styled meshes and matched storefront and street views. Expansion adds
+no displays, utilities, interiors or collision.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

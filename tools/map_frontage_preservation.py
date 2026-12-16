@@ -21,22 +21,26 @@ SCENE = "frontage/details.gltf"
 ATTRIBUTION = "frontage/ATTRIBUTION.md"
 
 
-def material_assignments(parent, city, layer, document, limits):
-    path = hashed_asset(parent, city, city["scenery_finish"], limits["maximum_json_bytes"])
-    rows = sorted((row for row in read_json(path)["assignments"] if row["scene"] == layer["scene"]),
-                  key=lambda row: row["mesh"])
+def verify_overlay_materials(rows, document, label):
+    rows = sorted(rows, key=lambda row: row["mesh"])
     cfg = material_policy()
     legacy = legacy_roles(cfg)
     materials = {material["name"]: material for material in document["materials"]}
     if [row["mesh"] for row in rows] != sorted(materials):
-        raise ValueError("Frontage needs complete applied material coverage for the overlay.")
+        raise ValueError(label+" needs complete applied material coverage for the overlay.")
     for row in rows:
         name = row["mesh"]
         family, _ = classify_material(name, materials[name], name, cfg, legacy)
         if ((row["scope"], row["surface"], row["material_name"], row["mode"]) != ("layer", 0, name, "detail") or
                 row["selection"]["material"] != family or row["definition_sha256"] != material_signature(row["selection"])):
-            raise ValueError("Frontage material assignment differs from its registered semantic role.")
+            raise ValueError(label+" material assignment differs from its registered semantic role.")
     return rows
+
+
+def material_assignments(parent, city, layer, document, limits):
+    path = hashed_asset(parent, city, city["scenery_finish"], limits["maximum_json_bytes"])
+    rows = [row for row in read_json(path)["assignments"] if row["scene"] == layer["scene"]]
+    return verify_overlay_materials(rows, document, "Frontage")
 
 
 def closeup(building, detail, identity):

@@ -50,7 +50,7 @@ def batch_export(surfaces, path):
     export_gltf(surfaces, path, batch_prefixes={role+"_": "StreetLife_"+role for role in PALETTE})
 
 
-def display_geometry(building, report, obstacles=(), max_displays=4, theme_choices=None):
+def display_geometry(building, report, obstacles=(), max_displays=4, theme_choices=None, *, retained_pane=None):
     """Opaque shallow vignettes in the lower panes, never hidden behind opaque glass."""
     stable_choices = theme_choices is not None
     themes = list(theme_choices) if stable_choices else ["books", "ceramics", "prints"]
@@ -90,6 +90,9 @@ def display_geometry(building, report, obstacles=(), max_displays=4, theme_choic
             # Keep the inherited transom and central mullion fully exposed.
             top = feature["top"]-cfg["frame_width_m"]-.57
             if right-left < 1.4 or top-bottom < .75 or cfg["window_inset_m"] < .075:
+                continue
+            if retained_pane is not None and (side != retained_pane["side"] or not np.allclose(
+                    [left, bottom, right, top], retained_pane["pane_bounds"], rtol=0, atol=1e-7)):
                 continue
             width, mid = right-left, (left+right)/2
             depth = .046 if lowrise else -cfg["window_inset_m"]

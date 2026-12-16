@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_street_life_expansion_v1": {
+      "owner": "tools/map_street_life_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 67108864,
+      "maximum_passes": 8,
+      "maximum_displays": 96,
+      "maximum_details": 68,
+      "capture_budget": 4,
+      "limits": [
+        "Retains archived opaque displays and visual street wear, including bounded display extensions.",
+        "Requires verified host panes, asphalt contact, static terrain aliases and registered materials. Adds no interiors, utilities or collision."
+      ]
+    },
     "inherited_riverfront_expansion_v1": {
       "owner": "tools/map_riverfront_preservation.py",
       "status": "available_with_review_limits",

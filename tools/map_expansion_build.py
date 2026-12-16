@@ -168,6 +168,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("riverfront_preservation_required", str(error),
                       "Review archived approaches, bank scenery ownership, cluster geometry and support.")
+        from tools.map_street_life_preservation import FIELD as STREET_LIFE, inventory as street_life_inventory
+        if STREET_LIFE in city:
+            try:
+                street_life_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("street_life_preservation_required", str(error),
+                      "Review display pane ownership, installed overlays and the original paved street slots.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

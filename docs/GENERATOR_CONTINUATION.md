@@ -1,8 +1,52 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited riverfront preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited street-life preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited street-life slice (after `048f2c2`)
+
+Reviewed expansion retains the original street-life pass and bounded
+display extensions. It checks each display against its archived host and
+the shared window-pane recipe, and checks every wear triangle against its
+reported footprint, mesh role, and the active flat asphalt below it.
+The terrain archive binds the static display aliases and any archived
+conformance applied to street-wear meshes. Protected road placements
+remain reserved. Godot checks visible hosts and styled imported triangles
+and captures matching storefront and road views. The expansion creates
+no storefronts, street treatments, interiors, utilities or collision.
+
+The focused regression passed 41 tests with no skips. It includes an
+original storefront pass and an appended display batch through initial
+and reordered expansion, plus rejection of changed panes, moved hosts,
+raised asphalt and new geometry over inherited street treatments.
+
+The synthetic fixture carries eight displays on two hosts and 23 street
+treatments, totaling 4,278 triangles. The initial native run passed
+import, integration, collision, driving, and east-seam driving in both
+directions. Its matched views retained both storefronts and the street
+cover; the verifier rejected missing styled mesh evidence.
+
+The reordered build passed the same Godot gates. It matched the
+storefront and street-cover views; two pairs were pixel-identical and
+the other differed only along a narrow strip. Both receipts passed
+freshness checks (`work/street_life_preservation_native_20261215_v1/verification.json`
+and `work/street_life_preservation_repeat_native_20261215_v2/verification.json`).
+Only the east boundary had an eligible mapped seam route in either build.
+
+The checked Reno preflight (`work/selected_street_life_plan_20261215_v1.json`)
+cleared `street_life`, leaving 14 unsupported contracts. It verified 25
+displays, 68 street treatments, and 8,224 triangles across 36 active
+layers. No Reno expansion was built or selected.
+
+The next occupancy audit found five unchanged vehicle records. The
+historical car layer is an archived GLB; the active layer is its terrain
+export, with one `ParkedCars` root, 16 mesh children, and no animation.
+The generic preservation scanner currently requires flat nodes, so this
+hierarchy needs explicitly bounded support. It is distinct from the former
+occupancy scenery layer, whose active geometry now belongs to a later
+tree-anatomy revision. The parked cars still need a dedicated model,
+stall, support, and native visibility check before occupancy can clear.
 
 ## Inherited riverfront slice (after `39e26b2`)
 
