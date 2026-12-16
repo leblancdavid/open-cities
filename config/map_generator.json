@@ -1,6 +1,19 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_reviewed_scenery_expansion_v1": {
+      "owner": "tools/map_scenery_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 33554432,
+      "maximum_scene_bytes": 536870912,
+      "maximum_selections": 96,
+      "capture_budget": 5,
+      "limits": [
+        "Retains verified archive-bound mapped scenery selections, indexed ground treatments and their applied materials.",
+        "Checks physical terrain support and paired revisions. Does not add ground treatments, renew historical approval or certify revised tree geometry."
+      ]
+    },
     "inherited_occupancy_expansion_v1": {
       "owner": "tools/map_occupancy_preservation.py",
       "status": "available_with_review_limits",

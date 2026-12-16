@@ -115,6 +115,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.street_life = inspect_street_life(world)
 	if world.city_manifest.has("occupancy"):
 		result.occupancy = inspect_occupancy(world)
+	if world.city_manifest.has("scenery"):
+		result.scenery = inspect_scenery_ground(world)
 	if world.city_manifest.has("lamp_props"):
 		result.lamp_props = inspect_lamps(world)
 	if world.city_manifest.has("furniture_extension"):
@@ -296,6 +298,23 @@ func inspect_occupancy(world: Node3D) -> Dictionary:
 	return installed
 
 
+func inspect_scenery_ground(world: Node3D) -> Dictionary:
+	var installed := {}
+	var roles := ["Scenery_parking", "Scenery_marking", "Scenery_park", "Scenery_grass", "Scenery_woodland", "Scenery_plaza"]
+	for i in range(world.detail_layers.size()):
+		var entry: Dictionary = world.city_manifest.visual_layers[i]
+		if entry.attribution not in ["scenery/ATTRIBUTION.md", "occupancy/ATTRIBUTION.md"]:
+			continue
+		var counts := styled_triangles(world.detail_layers[i])
+		var ground := {}
+		for role: String in roles:
+			if counts.has(role):
+				ground[role] = counts[role]
+		if not ground.is_empty():
+			installed[entry.scene] = ground
+	return installed
+
+
 func inspect_lamps(world: Node3D) -> Dictionary:
 	var city: Dictionary = world.city_manifest
 	var path: String = world.CityPackage.asset_path(world.city_manifest_path, city.lamp_props)
@@ -452,7 +471,7 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections", "street_life", "occupancy"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery"]:
 		if snapshots[0].has(field) and snapshots[0][field] != snapshots[1].get(field):
 			failures.append("Inherited " + field + " inventory changed.")
 	var collision_counts := {}
@@ -478,7 +497,7 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections", "street_life", "occupancy"]:
+	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery"]:
 		if snapshots[0].has(field):
 			report[field] = snapshots[0][field]
 	if snapshots[0].has("repaired_normals"):

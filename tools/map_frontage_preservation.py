@@ -21,7 +21,7 @@ SCENE = "frontage/details.gltf"
 ATTRIBUTION = "frontage/ATTRIBUTION.md"
 
 
-def verify_overlay_materials(rows, document, label):
+def verify_overlay_materials(rows, document, label, revisions=None):
     rows = sorted(rows, key=lambda row: row["mesh"])
     cfg = material_policy()
     legacy = legacy_roles(cfg)
@@ -31,8 +31,10 @@ def verify_overlay_materials(rows, document, label):
     for row in rows:
         name = row["mesh"]
         family, _ = classify_material(name, materials[name], name, cfg, legacy)
+        expected = (revisions or {}).get(name)
+        selection_matches = row["selection"] == expected if expected else row["selection"]["material"] == family
         if ((row["scope"], row["surface"], row["material_name"], row["mode"]) != ("layer", 0, name, "detail") or
-                row["selection"]["material"] != family or row["definition_sha256"] != material_signature(row["selection"])):
+                not selection_matches or row["definition_sha256"] != material_signature(row["selection"])):
             raise ValueError(label+" material assignment differs from its registered semantic role.")
     return rows
 

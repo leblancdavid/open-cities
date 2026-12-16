@@ -56,11 +56,6 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
               "Reviewed visual overrides require a preservation-aware migration adapter.",
               "Assess explicit preserve-reviewed mode; unsupported assets must remain protected.")
     allowed = ALLOWED | (FIELDS | {"building_passages", "traffic_data"} if preserve_reviewed else set())
-    from tools.map_occupancy_preservation import FIELD as OCCUPANCY, REPORT as OCCUPANCY_REPORT, SCENERY_REPORT
-    if preserve_reviewed and city.get(OCCUPANCY) == OCCUPANCY_REPORT and city.get("scenery") == SCENERY_REPORT:
-        # The unmodified occupancy-owned scenery batch is verified together
-        # with its vehicles. Later scenery compositions still need review.
-        allowed.add("scenery")
     unsupported = sorted(set(city) - allowed)
     if unsupported:
         block("unsupported_parent_contracts",
@@ -180,13 +175,21 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("street_life_preservation_required", str(error),
                       "Review display pane ownership, installed overlays and the original paved street slots.")
-        from tools.map_occupancy_preservation import inventory as occupancy_inventory
+        from tools.map_occupancy_preservation import FIELD as OCCUPANCY, inventory as occupancy_inventory
+        occupancy = None
         if OCCUPANCY in city:
             try:
-                occupancy_inventory(parent, city, data)
+                occupancy = occupancy_inventory(parent, city, data)
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("occupancy_preservation_required", str(error),
                       "Review archived vehicle exports, mapped lots, paired stripes and tire support.")
+        from tools.map_scenery_preservation import FIELD as SCENERY, inventory as scenery_inventory
+        if SCENERY in city:
+            try:
+                scenery_inventory(parent, city, data, occupancy)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("scenery_preservation_required", str(error),
+                      "Review the original approved mapped selections, material roles and terrain-supported ground treatments.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

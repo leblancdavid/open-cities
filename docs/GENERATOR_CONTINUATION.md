@@ -1,8 +1,49 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited occupancy preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited reviewed scenery preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited reviewed scenery slice (after `7060c13`)
+
+Reviewed expansion retains the mapped selections approved in the original
+scenery review, using its exact plan and source snapshot. It verifies the
+rendered ground roles, registered finishes, and their current terrain
+support. Later occupancy-owned scenery revisions must still match the
+archived indexed ground geometry. The approved areas remain reserved, and
+the report records any inherited uncovered area from terrain tessellation.
+Native verification compares the styled ground meshes and requires matched
+views. This preserves the installed ground without regenerating it or
+granting fresh approval. Revised trees and their controllers remain separate.
+
+The Reno inventory verified 25 mapped selections and 4,956 installed
+ground and stripe triangles. About 0.48 m² of a selected park area was
+already uncovered by the archived terrain tessellation; the installed
+mesh is identical there, and the reviewed reservation remains intact.
+The checked offline preflight (`work/selected_scenery_plan_20261215_v1.json`)
+cleared `scenery`, leaving 12 unsupported contracts. No Reno expansion
+was built or selected.
+
+The focused regression passed 46 tests with no skips. The synthetic
+batch carries approved parking, grass and woodland through initial and
+reordered expansion while leaving an unapproved mapped area alone.
+Tests reject a changed archived selection, raised ground support and
+added geometry over a retained parcel.
+
+Both native builds retained the three selected areas and their 46 ground
+and stripe triangles through import, integration, collision checks, driving,
+and east-seam drives in both directions. Other expanded sides had no
+eligible mapped seam route. The retained ground matched in all frozen
+views; initial differences were in the distant background, and the repeat
+pairs were pixel-identical. Both receipts passed freshness checks
+(`work/scenery_preservation_native_20261215_v1/verification.json` and
+`work/scenery_preservation_repeat_native_20261215_v1/verification.json`).
+
+The next vegetation audit found 16 street wells, two former pedestrian
+planters and one city-finish planter. All 19 installed transforms and wind
+profiles match the pre-terrain archive. The installed scenes have later
+leaf-spray revisions, so their geometry, mount support and native shader
+ownership still need independent checks.
 
 ## Inherited occupancy slice (after `3fd6680`)
 

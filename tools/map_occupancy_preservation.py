@@ -1,5 +1,4 @@
 """Preserve terrain-migrated parked-car batches and their occupancy evidence."""
-import base64
 from collections import Counter
 from pathlib import Path, PurePosixPath
 import re
@@ -10,13 +9,14 @@ import shapely
 from shapely.geometry import LineString, Polygon, box, shape
 from shapely.ops import transform
 
-from tools.city_elevation import accessor, conform_scene, load_scene, migrated_scene_name
+from tools.city_elevation import conform_scene, load_scene, migrated_scene_name
 from tools.city_facade_relief import indexed_geometry
 from tools.city_occupancy import PAINTS
 from tools.city_scenery import projection
-from tools.map_expansion import features, source_evidence
+from tools.map_expansion import source_evidence
 from tools.map_rendering_preservation import hashed_asset
 from tools.map_riverfront_preservation import REVISION_STEPS, historical_successor
+from tools.map_scenery_preservation import approved_scene_sources, ground_meshes
 from tools.map_terrain_migration_archive import archived_context
 from tools.placement_surfaces import TriangleSurface
 from tools.reconstruct import ROOT, read_json
@@ -41,25 +41,6 @@ TREE_REVISIONS = REVISION_STEPS + (
     ("natural_tree_anatomy", "NATURAL_TAPERED_TREE_ANATOMY", 11),
     ("natural_street_height", "NATURAL_STREET_HEIGHT_CAP", 12),
 )
-
-
-def approved_scene_sources(evidence, pinned, scenery):
-    """Bind the historical selections to the exact review and source snapshot."""
-    plan = read_json(pinned("scenery/plan.json"))
-    approval = read_json(pinned("scenery/approval.json"))
-    layout = read_json(pinned("scenery/source_layout.geojson"))
-    manifest = read_json(pinned("scenery/source_manifest.json"))
-    original = read_json(pinned("scenery/report.json"))
-    candidates = {row["id"]: row for row in plan["candidates"]}
-    if (plan["kind"] != "SCENERY_REVIEW" or plan["schema_version"] != 1 or approval["schema_version"] != 1 or
-            plan["source_layout_sha256"] != evidence["scenery/source_layout.geojson"] or
-            plan["source_manifest_sha256"] != evidence["scenery/source_manifest.json"] or
-            approval["plan_sha256"] != evidence["scenery/plan.json"] or
-            original["plan_sha256"] != approval["plan_sha256"] or
-            original["selections"] != scenery["selections"] or
-            original["selections"] != [dict(candidates[row["id"]], kind=row["kind"]) for row in approval["selections"]]):
-        raise ValueError("Occupancy lost its archived approved scenery footprints or source evidence.")
-    return features(layout), manifest["origin_lon_lat"]
 
 
 def migrated_layer(city, baseline, baseline_path, pinned, original, active, exact):
@@ -194,29 +175,9 @@ def paint_rgb(swatch):
 
 
 def parking_geometry(path):
-    # The revised scenery scene also contains large, independently owned
-    # tree meshes. Decode only the parking surface and stripes here.
-    doc = read_json(path)
-    rows = []
-    buffers = [None]*len(doc["buffers"])
-    for role in ("Scenery_parking", "Scenery_marking"):
-        node, = [item for item in doc["nodes"] if item.get("name") == role]
-        primitive, = doc["meshes"][node["mesh"]]["primitives"]
-        if primitive.get("mode", 4) != 4 or set(node)-{"name", "mesh", "translation", "extras"}:
-            raise ValueError("Unsupported occupied parking mesh.")
-        ids = [primitive["attributes"]["POSITION"], primitive["indices"]]
-        for identity in ids:
-            spec = doc["accessors"][identity]
-            buffer = doc["bufferViews"][spec["bufferView"]]["buffer"]
-            if buffers[buffer] is None:
-                reference = doc["buffers"][buffer]
-                uri = reference["uri"]
-                if not uri.startswith("data:application/octet-stream;base64,") or reference["byteLength"] > 8388608:
-                    raise ValueError("Occupied parking geometry requires bounded embedded buffers.")
-                buffers[buffer] = base64.b64decode(uri.partition(",")[2], validate=True)
-        points, indices = (accessor(doc, buffers, identity) for identity in ids)
-        rows.append(points[indices.ravel()]+node.get("translation", [0, 0, 0]))
-    return rows
+    roles = ("Scenery_parking", "Scenery_marking")
+    geometry, _ = ground_meshes(path, roles)
+    return [geometry[key] for key in roles]
 
 
 def verify_vehicles(rows, batches, parking, markings, sites, sources, project):
@@ -330,6 +291,7 @@ def inventory(parent, city, data):
         views.append(dict(name=f"occupancy_{i:02d}", position=[x+5, y+2.7, z+5],
                           target=[x, y+.65, z], fov=55))
     return dict(capability=CAPABILITY, report=city[FIELD], evidence=evidence, scene=scene,
+                scenery_scene=scenery, scenery_baseline=canonical,
                 bindings=[dict(scene=scene, surfaces=surfaces, materials=materials)],
                 bounds_min=points.min(axis=0).tolist(), bounds_max=points.max(axis=0).tolist(),
                 vertex_count=vertices, vehicles=vehicles, triangles=sum(surfaces.values()), capture_views=views,

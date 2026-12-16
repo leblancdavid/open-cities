@@ -173,6 +173,9 @@ def check_additions(record, road_faces, buildings, clearance):
     for vehicle in occupancy.get("vehicles", []):
         if len(tree.query(shape(vehicle["stall"]).buffer(clearance), predicate="intersects")):
             raise ValueError("New geometry conflicts with an inherited occupied parking stall.")
+    for selection in record.get("finish_contracts", {}).get("scenery", {}).get("selections", []):
+        if len(tree.query(shape(selection["area"]).buffer(clearance), predicate="intersects")):
+            raise ValueError("New geometry conflicts with an inherited reviewed scenery selection.")
     for entry in record["instances"]:
         if entry["scene"] in (paving.get("scene"), occupancy.get("scene")):
             continue

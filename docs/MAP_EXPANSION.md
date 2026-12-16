@@ -260,8 +260,18 @@ The option leaves existing reviewed assets untouched.
 
 The original occupancy-owned scenery export can accompany a supported
 package. Revised occupancy reports must still agree with their installed
-scenery owner and tree records; revised scenery itself remains subject to
-its separate expansion and native resource limits.
+scenery owner and tree records.
+
+### Inherited reviewed scenery ground
+
+Reviewed expansion retains mapped parking, park, grass, woodland, and
+plaza selections tied to their original review and source snapshot. It
+preserves the terrain-migrated ground triangles, installed stripes and
+registered material choices, and checks their terrain support. Archived
+terrain tessellation gaps are recorded rather than filled. The original
+area reservations carry forward, while native verification checks styled
+ground meshes and matched views. Revised tree geometry, foliage
+controllers, and large native resources remain separate contracts.
 
 ## Plan against a parent
 
