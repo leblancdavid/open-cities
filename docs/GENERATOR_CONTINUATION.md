@@ -1,8 +1,53 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited street-life preservation. This is the engineering handoff,
+Updated **2026-12-15**, with inherited occupancy preservation. This is the engineering handoff,
 not a claim that unattended worldwide reconstruction is complete. Update this
 file as capabilities and blockers change.
+
+## Inherited occupancy slice (after `3fd6680`)
+
+Reviewed expansion retains visual-only parked cars in their mapped,
+approved parking lots. The contract verifies the shared static car
+hierarchy against its archived export and terrain migration, both emitted
+stripes per stall, complete vehicle envelopes and four contact witnesses
+per car. It retains the registered materials and reserves the individual
+stalls. Native verification checks the visible material surfaces, absence
+of vehicle collision, and matched parking views.
+
+Occupancy tree records are tied to their current scenery owner and its
+recorded revisions. The original occupancy-owned scenery batch is only
+accepted when its terrain export still matches. Later scenery has a
+separate preservation contract; large native resources remain a separate
+limit. The current Reno parent has three archived assets above the native
+individual file cap, including a 389 MB installed scenery glTF. These need
+tested resource support before a complete native Reno expansion is possible.
+
+The focused regression passed 68 tests, including initial and reordered
+expansion, rejection of missing stripes and lost tire contact, and rejection
+of unrelated resources that try to use the parked-car root marker. The
+synthetic native package uses three cars from the shared Godot exporter.
+
+Both native builds retained those three cars (5,814 triangles) through
+import, integration, styled vehicle and collision checks, driving, and
+east-seam drives in both directions. The other expanded sides had no
+eligible mapped seam route. The frozen parking views matched at the
+vehicles and stripes. Initial image differences were in the distant
+background; the repeat pairs were pixel-identical. Both receipts passed
+freshness checks (`work/occupancy_preservation_native_20261215_v3/verification.json`
+and `work/occupancy_preservation_repeat_native_20261215_v3/verification.json`).
+
+Reno's checked offline preflight (`work/selected_occupancy_plan_20261215_v2.json`)
+cleared `occupancy`, leaving 13 unsupported contracts. It verified five
+parked vehicles, 20 tire-contact witnesses and 9,796 installed vehicle
+triangles, and matched 22 tree records to the scenery owner. No Reno
+expansion was built or selected.
+
+The scenery follow-up audit matched all six non-tree mesh roles
+(parking, stripes, park, grass, woodland and plaza) byte-for-byte at the
+indexed-position level across the terrain-migrated and installed scenes.
+The 25 reviewed selections all retain mapped source IDs. The next contract
+can verify those selections and their rendered ground treatments without
+assuming the changed tree meshes are also unchanged.
 
 ## Inherited street-life slice (after `048f2c2`)
 

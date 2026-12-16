@@ -74,6 +74,7 @@ def inventory(parent, city, data):
     from tools.map_finish_preservation import inventory as finish_inventory
     contracts = finish_inventory(parent, city, data)
     paving = (contracts or {}).get("rendering_repairs", {}).get("paving_uv", {})
+    occupancy = (contracts or {}).get("occupancy", {})
     rack_envelopes = {row["scene"]: Polygon(row["envelope"]) for row in
                       (contracts or {}).get("furniture_extension", {}).get("bindings", [])}
     signal_axes = {row["scene"]: row["native"]["axis"] for row in
@@ -108,7 +109,11 @@ def inventory(parent, city, data):
                 raise ValueError("Reviewed override targets unsupported/missing source meshes, not its associated building.")
         scene = entry["scene"]
         if scene not in assets:
-            assets[scene] = visual_bounds(asset_path(parent, scene), limits)
+            if scope == "layer" and scene == occupancy.get("scene"):
+                assets[scene] = (np.asarray(occupancy["bounds_min"]), np.asarray(occupancy["bounds_max"]),
+                                 occupancy["vertex_count"], len(occupancy["bindings"][0]["surfaces"]))
+            else:
+                assets[scene] = visual_bounds(asset_path(parent, scene), limits)
         low, high, count, meshes = assets[scene]
         vertices += count
         if vertices > limits["maximum_vertices"]:
@@ -164,8 +169,12 @@ def check_additions(record, road_faces, buildings, clearance):
     for area in record.get("finish_contracts", {}).get("street_life", {}).get("details", []):
         if len(tree.query(shape(area).buffer(clearance), predicate="intersects")):
             raise ValueError("New geometry conflicts with an inherited street-life treatment.")
+    occupancy = record.get("finish_contracts", {}).get("occupancy", {})
+    for vehicle in occupancy.get("vehicles", []):
+        if len(tree.query(shape(vehicle["stall"]).buffer(clearance), predicate="intersects")):
+            raise ValueError("New geometry conflicts with an inherited occupied parking stall.")
     for entry in record["instances"]:
-        if entry["scene"] == paving.get("scene"):
+        if entry["scene"] in (paving.get("scene"), occupancy.get("scene")):
             continue
         reserved = Polygon(entry["footprint"]).buffer(clearance)
         if len(tree.query(reserved, predicate="intersects")):

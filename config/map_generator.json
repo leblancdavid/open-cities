@@ -1,6 +1,20 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_occupancy_expansion_v1": {
+      "owner": "tools/map_occupancy_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 33554432,
+      "maximum_scene_bytes": 33554432,
+      "maximum_scenery_bytes": 536870912,
+      "maximum_vehicles": 32,
+      "capture_budget": 4,
+      "limits": [
+        "Preserves archived visual-only parked cars in paired striped stalls on their terrain-migrated parking surface.",
+        "Accepts the shared car export hierarchy and verified materials; binds the occupancy report to its original or revised scenery owner."
+      ]
+    },
     "inherited_street_life_expansion_v1": {
       "owner": "tools/map_street_life_preservation.py",
       "status": "available_with_review_limits",

@@ -129,7 +129,7 @@ def varied_trees(items, inherited, allowed):
     return surfaces, trees
 
 
-def build(city_path, output, godot, max_cars=18):
+def build(city_path, output, godot, max_cars=18, *, portable_materials=False):
     city_path, output, godot = Path(city_path), Path(output), Path(godot)
     city = validate(city_path)
     source = city_path.resolve().parent
@@ -166,11 +166,13 @@ def build(city_path, output, godot, max_cars=18):
     folder = output / "occupancy"
     folder.mkdir()
     write_json(folder / "vehicles.json", dict(vehicles=vehicles))
-    result = subprocess.run([str(godot.resolve()), "--headless", "--quit-after", "120", "--path", str(ROOT),
-                             "--script", "res://tools/export_parked_cars.gd", "--",
-                             "--plan="+str((folder / "vehicles.json").resolve()),
-                             "--output="+str((folder / "cars.glb").resolve())],
-                            capture_output=True, text=True, timeout=120)
+    args = [str(godot.resolve()), "--headless", "--quit-after", "120", "--path", str(ROOT),
+            "--script", "res://tools/export_parked_cars.gd", "--",
+            "--plan="+str((folder / "vehicles.json").resolve()), "--output="+str((folder / "cars.glb").resolve())]
+    if portable_materials:
+        args.append("--portable-materials")
+    result = subprocess.run(args,
+                             capture_output=True, text=True, timeout=120)
     if result.returncode or not (folder / "cars.glb").is_file() or "PARKED_CARS_EXPORTED" not in result.stdout:
         raise ValueError("Parked-car export failed:\n"+result.stdout+result.stderr)
     canonicalize_glb(folder / "cars.glb")
@@ -214,8 +216,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--godot", required=True, type=Path)
     parser.add_argument("--max-cars", type=int, default=18)
+    parser.add_argument("--portable-materials", action="store_true",
+                        help="Export base car materials for the shared scenery-material coverage pass.")
     args = parser.parse_args()
-    report = build(args.city, args.output, args.godot, args.max_cars)
+    report = build(args.city, args.output, args.godot, args.max_cars, portable_materials=args.portable_materials)
     print(f"Occupancy preview: {len(report['vehicles'])} parked cars, {len(report['trees'])} varied trees.")
 
 

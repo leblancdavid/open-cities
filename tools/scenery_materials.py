@@ -72,6 +72,9 @@ def classify_material(name, material, node, cfg, legacy):
         return cfg["roles"][name], "shared_kit_role"
     if name.startswith("Car_") and name[4:] in cfg["vehicle_roles"]:
         return cfg["vehicle_roles"][name[4:]], "shared_vehicle_role"
+    duplicate = re.fullmatch(r"Car_(paint|roof)\d+", name)
+    if duplicate and re.fullmatch(r"ParkedCars_\d+", node):
+        return cfg["vehicle_roles"][duplicate[1]], "shared_vehicle_role"
     if name in legacy and len(legacy[name]) == 1:
         return next(iter(legacy[name])), "exact_legacy_kit_contract"
     if re.fullmatch(r".+_inferred_wall_\d+", name):

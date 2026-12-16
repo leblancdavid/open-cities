@@ -410,33 +410,29 @@ def expand(parent, bbox, job, allow_download=False, preserve_reviewed=False):
 
 def transfer_profile(manifest):
     """Validate the complete portable resource inventory without copying it."""
+    from tools.map_native_resources import archived_occupancy_asset, gltf_document, resource_document, restricted
+
     manifest = Path(manifest)
     city = validate(manifest)
     allowed = {".json", ".geojson", ".gltf", ".md", ".txt", ".png", ".svg"}
     for relative in city["files"]:
         path = asset_path(manifest, relative)
-        if path.suffix.lower() not in allowed:
+        if path.suffix.lower() not in allowed and not archived_occupancy_asset(city, relative):
             raise ValueError("Unsupported import resource type: " + relative)
+        if path.suffix.lower() == ".glb":
+            gltf, binary = gltf_document(path)
+            buffers = gltf.get("buffers", [])
+            if (gltf.get("asset", {}).get("version") != "2.0" or restricted(resource_document(city, relative, gltf)) or
+                    gltf.get("images") or len(buffers) != 1 or "uri" in buffers[0] or binary is None or
+                    type(buffers[0].get("byteLength")) is not int or
+                    not 0 <= len(binary)-buffers[0]["byteLength"] <= 3):
+                raise ValueError("Unsupported embedded occupancy archive.")
         if path.suffix == ".gltf":
             gltf = read_json(path)
             if gltf.get("asset", {}).get("version") != "2.0":
                 raise ValueError("Import requires glTF 2.0.")
-            # This first importer accepts generated embedded scenes only.
-            def restricted(value):
-                if isinstance(value, dict):
-                    extras = value.get("extras", {})
-                    known_extras = (isinstance(extras, dict) and
-                                    set(extras) <= {"inferred", "surface_roles"} and
-                                    ("inferred" not in extras or type(extras["inferred"]) is bool) and
-                                    ("surface_roles" not in extras or
-                                     isinstance(extras["surface_roles"], list) and all(
-                                         isinstance(role, str) for role in extras["surface_roles"])))
-                    return (not known_extras or
-                            any(key in value for key in ("extensions", "extensionsUsed",
-                                                         "extensionsRequired")) or
-                            any(restricted(item) for item in value.values()))
-                return isinstance(value, list) and any(restricted(item) for item in value)
-            if restricted(gltf) or any(
+            # The importer accepts only generated embedded scenes.
+            if restricted(resource_document(city, relative, gltf)) or any(
                     entry.get("uri") and not entry["uri"].startswith("data:")
                     for entry in gltf.get("buffers", []) + gltf.get("images", [])):
                 raise ValueError("Import requires embedded glTF with only known extras/extensions policy.")

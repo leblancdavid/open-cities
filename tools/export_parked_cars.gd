@@ -4,6 +4,7 @@ extends SceneTree
 const CarVisual = preload("res://game/car_visual.gd")
 var plan_path := ""
 var output_path := ""
+var portable_materials := false
 
 
 func _initialize() -> void:
@@ -12,6 +13,8 @@ func _initialize() -> void:
 			plan_path = arg.trim_prefix("--plan=")
 		if arg.begins_with("--output="):
 			output_path = arg.trim_prefix("--output=")
+		if arg == "--portable-materials":
+			portable_materials = true
 	call_deferred("run")
 
 
@@ -33,6 +36,14 @@ func run() -> void:
 			var material := instance.get_active_material(0) as StandardMaterial3D
 			var key := material.resource_name + ":" + material.albedo_color.to_html() + ":" + str(material.roughness)
 			if not groups.has(key):
+				if portable_materials:
+					# Keep the geometry and palette while letting the shared
+					# scenery material coverage own the portable finish.
+					material = material.duplicate() as StandardMaterial3D
+					material.albedo_texture = null
+					material.normal_enabled = false
+					material.normal_texture = null
+					material.uv1_scale = Vector3.ONE
 				groups[key] = {"material": material, "vertices": PackedVector3Array(),
 					"normals": PackedVector3Array()}
 			var group: Dictionary = groups[key]
@@ -75,6 +86,8 @@ func run() -> void:
 		instance.owner = model
 		batch += 1
 	var document := GLTFDocument.new()
+	if portable_materials:
+		document.root_node_mode = GLTFDocument.ROOT_NODE_MODE_KEEP_ROOT
 	var state := GLTFState.new()
 	var error := document.append_from_scene(model, state)
 	if error == OK:

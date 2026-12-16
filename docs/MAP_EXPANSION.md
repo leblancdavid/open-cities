@@ -242,6 +242,27 @@ terrain-conformed copies carry forward. Verification checks imported
 styled meshes and matched storefront and street views. Expansion adds
 no displays, utilities, interiors or collision.
 
+### Inherited parked vehicles
+
+Reviewed expansion can retain the archived occupancy car batch. It binds
+the active static `ParkedCars` hierarchy to its historical GLB and terrain
+support, verifies the original mapped lot and both installed stall stripes,
+and checks each car's paint, full footprint and four tire-contact witnesses.
+Stalls reserve space individually; a single vehicle batch can span several
+lots. Native verification checks the imported styled surfaces and matched
+parking views. The historical exporter log and embedded GLB stay packaged
+as inactive evidence. Cars remain visual-only.
+
+New occupancy previews can use the offline exporter's
+`--portable-materials` option to retain the shared car shape and palette
+and apply the approved detail materials through scenery coverage.
+The option leaves existing reviewed assets untouched.
+
+The original occupancy-owned scenery export can accompany a supported
+package. Revised occupancy reports must still agree with their installed
+scenery owner and tree records; revised scenery itself remains subject to
+its separate expansion and native resource limits.
+
 ## Plan against a parent
 
 Use the actual parent revision and a strictly larger WGS84 selection:

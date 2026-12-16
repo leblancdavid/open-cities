@@ -34,6 +34,7 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_pedestrian_preservation.py", "tools/city_pedestrian.py",
                     "tools/map_riverfront_preservation.py", "tools/city_riverfront.py",
                     "tools/map_street_life_preservation.py", "tools/city_street_life.py",
+                    "tools/map_occupancy_preservation.py", "tools/city_occupancy.py", "tools/export_parked_cars.gd",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
@@ -75,7 +76,7 @@ DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades
                  "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering"),
                  "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
                  "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections"),
-                 "street_life": ("surfaces", "street-life layers")}
+                 "street_life": ("surfaces", "street-life layers"), "occupancy": ("surfaces", "parked vehicles")}
 CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {
     "pedestrian": "pedestrian approaches", "riverfront": "riverfront landscaping"}
 
@@ -88,7 +89,7 @@ def check_detail_layers(visuals, expansion):
     for field, (measure, label) in DETAIL_LAYERS.items():
         proof = layer_proof(expansion, field)
         identity = ("scene" if field in ("typography", "frontage", "lamp_props", "furniture_extension",
-                                         "intersections", "street_life") else "building_id")
+                                         "intersections", "street_life", "occupancy") else "building_id")
         if proof and visuals.get(field) != {row[identity]: row[measure] for row in proof["bindings"]}:
             raise ValueError("Missing or changed native "+label+" evidence.")
 
@@ -557,7 +558,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 views += camera_plan(data, extra)[2:]
         atomic_json(output / "views.json", views)
         for label, package in ([("baseline", "parent")] if parent else []) + [("candidate", "candidate")]:
-            run(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility",
+            run(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility", "--windowed",
                         "--resolution", "1000x750", "--script",
                         "res://tests/godot_city_elevation_capture.gd", "--", "res://cities/"+package+"/city.json",
                         str(output / "views.json"), str(output / label)])

@@ -1,4 +1,5 @@
 """Bounded data-only resource profile for native snapshots, not game installation."""
+import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import shutil
@@ -13,6 +14,33 @@ MAX_JSON_BYTES = 16 * 1024**2
 MAX_PACKAGE_BYTES = 2 * 1024**3
 ALLOWED = {".json", ".geojson", ".gltf", ".glb", ".bin", ".png", ".jpg", ".jpeg",
            ".md", ".txt", ".svg"}
+
+
+def archived_occupancy_asset(city, relative):
+    """Only historical exporter evidence; these paths cannot be runtime assets."""
+    return (relative in {"occupancy/cars.glb", "occupancy/export.log"} and
+            bool(city.get("terrain_migration") and city.get("occupancy")) and
+            city.get("scene") != relative and
+            all(row.get("scene") != relative for field in ("visual_overrides", "visual_layers")
+                for row in city.get(field, [])))
+
+
+def resource_document(city, relative, doc):
+    """Ignore the known Godot wrapper marker during validation, never on disk."""
+    archived = "occupancy/cars.glb"
+    identity = hashlib.sha256((archived+"[0, 0, 0]").encode()).hexdigest()[:20]
+    active = (relative == f"terrain/{identity}.gltf" and city.get("terrain_migration") and city.get("occupancy") and
+              {"scene": relative, "attribution": "occupancy/ATTRIBUTION.md"} in city.get("visual_layers", []))
+    if ((active or relative == archived and archived_occupancy_asset(city, relative)) and
+            isinstance(doc, dict) and "Godot" in doc.get("asset", {}).get("generator", "") and
+            doc.get("extensionsUsed") == ["GODOT_single_root"]):
+        nodes = doc.get("nodes", [])
+        if (doc.get("scenes") == [{"nodes": [0]}] and len(nodes) > 1 and
+                nodes[0] == dict(name="ParkedCars", children=list(range(1, len(nodes)))) and
+                all(node.get("name") == f"ParkedCars_{i:02d}" and "mesh" in node
+                    for i, node in enumerate(nodes[1:]))):
+            return {key: value for key, value in doc.items() if key != "extensionsUsed"}
+    return doc
 
 
 def gltf_document(path):
@@ -68,14 +96,14 @@ def inspect_package(manifest):
             sum(sizes) + manifest.stat().st_size > MAX_PACKAGE_BYTES):
         raise ValueError("Native resource/package exceeds its byte budget.")
     for relative, path in paths.items():
-        if path.suffix.lower() not in ALLOWED:
+        if path.suffix.lower() not in ALLOWED and not archived_occupancy_asset(data, relative):
             raise ValueError("Unsupported native resource type: "+relative)
         if path.suffix.lower() not in (".gltf", ".glb"):
             continue
         document, binary = gltf_document(path)
         if not isinstance(document, dict) or document.get("asset", {}).get("version") != "2.0":
             raise ValueError("Native snapshot requires glTF 2.0.")
-        if restricted(document):
+        if restricted(resource_document(data, relative, document)):
             raise ValueError("Native glTF requires known extras and no extensions.")
         buffers = document.get("buffers", [])
         for index, entry in enumerate(buffers + document.get("images", [])):
