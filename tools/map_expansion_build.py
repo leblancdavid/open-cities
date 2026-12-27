@@ -435,8 +435,9 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     manifest = read_json(root / "manifest.json")
     from tools import map_constrained_preservation as constrained
     constrained_record = constrained.inventory(parent, city, data) if constrained.active(data) else None
+    footbridges = {}
     if constrained_record:
-        constrained.check_sources(constrained_record, preflight.features(source))
+        footbridges = constrained.check_sources(constrained_record, preflight.features(source))
         report["constrained_preservation"] = constrained_record
     from tools.building_passages import is_connector
     from tools.city_building_passages import inherited_passage_entries
@@ -474,7 +475,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
         tunnel = tags.get("tunnel")
         inherited_passage = tunnel == "building_passage" and feature["id"] in passage_roads
         retained_constraint = constrained_record and feature["id"] in constrained_record["source_evidence"]
-        if not retained_constraint and (tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
+        if not retained_constraint and feature["id"] not in footbridges and (
+                tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
                 tags.get("highway") and (tags.get("bridge") not in (None, "no") or
                                         (tunnel not in (None, "no") and not inherited_passage)
                                         or str(tags.get("layer", "0")) != "0")):
@@ -494,7 +496,7 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
             raise ValueError("Expansion must not regenerate inherited enclosed roof blockouts.")
         generated["skipped"] = [row for row in generated["skipped"] if row["id"] not in legacy_ids]
     if constrained_record:
-        constrained.check_replay(constrained_record, data, generated,
+        constrained.check_replay(constrained_record, data, generated, original_grid=bridge_grid,
                                  traffic_road_ids=report.get("traffic_preservation", {}).get("historical_road_ids", ()))
     if retained_roofs:
         generated_omissions = {row["id"] for row in generated.get("skipped", [])
@@ -591,7 +593,7 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
         raise ValueError("New paving conflicts with inherited building collision.")
     tails = road_tails(data["roads"], generated["roads"], field, tolerance)
     if constrained_record:
-        constrained.check_additions(data, ground, roads, new_buildings, tails, support=previous)
+        constrained.check_additions(data, ground, roads, new_buildings, tails, support=previous, unmodeled=footbridges)
     if reviewed:
         from tools.map_reviewed_preservation import check_additions
         check_additions(reviewed, roads, new_buildings, limits["minimum_building_clearance_m"])

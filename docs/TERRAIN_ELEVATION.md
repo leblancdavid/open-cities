@@ -63,6 +63,16 @@ render mesh without claiming higher source accuracy. Source smoothing runs
 across a tile mosaic with a full kernel halo, not
 independently per tile. Quantization precision is not survey accuracy.
 
+With `--terrain-state`, the elevation adapter also encloses the parent's
+recorded acquisition bounds. These can extend beyond the source query and
+every mapped feature, particularly after migration from a flat map. The
+adapter applies the inherited buffer once, then includes the full previous
+sample grid even for older files without geographic bounds. This leaves the
+requested map query unchanged. The existing tile and grid budgets apply to
+the resulting extent. Missing or changed parent tiles and misaligned or
+incomplete arrays stop capture. Raw and filtered samples are copied by
+aligned grid index, and the original support is archived for layout replay.
+
 `tools.map_layout` automatically reads the acquisition manifest's `elevation`
 path. Ground and road surfaces share piecewise-planar interpolation and triangle
 collision. Roads are clipped against terrain triangles, so surfaces and support

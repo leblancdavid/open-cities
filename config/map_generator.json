@@ -366,10 +366,13 @@
       "owner": "tools/map_constrained_preservation.py",
       "status": "available_with_review_limits",
       "automatic_selection": false,
+      "maximum_unmodeled_footbridges": 64,
       "limits": [
-        "Explicit preserve-reviewed mode, generator-owned water-aware constrained DEM parents only.",
+        "Explicit preserve-reviewed mode, water-aware constrained DEM parents with verified source ownership only.",
         "All inherited water, bridge and approach support must be wholly inside the protected parent envelope.",
         "Exact source evidence, profiles, collision, rails, water metadata and overlapping support are retained.",
+        "Unmodeled footbridges retain their exact source lines for review. They remain excluded from roads, buildings, routing and drive counts.",
+        "At-grade approach samples on refined terrain must reproduce both original and refined grid interpolation within one vertical-origin ULP. No stored coordinate changes.",
         "Terrain support may be inline or a hashed package sidecar resolved by the shared terrain-state loader; conflicting representations or reference frames require review.",
         "No new water, bridges, boundary-constrained extensions, inferred access or legacy finish/controller migration.",
         "Bridge-bearing packages require complete bidirectional native evidence for every retained bridge; the bounded gate supports at most 16 straight bridges, 5-80 m long and at least 4 m wide.",
@@ -852,6 +855,7 @@
       "limits": [
         "Requires explicit download authorization for missing acquisition stages.",
         "Freezes the complete parent package and inherits its origin and terrain state.",
+        "Terrain capture includes the previous acquisition extent and all aligned samples and provider tiles, even where they extend beyond the enlarged map query.",
         "Produces a source cache and comparison report, not a playable expanded package."
       ]
     },

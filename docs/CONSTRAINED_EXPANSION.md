@@ -5,7 +5,8 @@ the generic offline expansion assembler and resumable coordinator. It is not a
 water/bridge reconstruction or a legacy finished-map migration.
 
 Use the existing expansion build with explicit `--preserve-reviewed`. A parent
-must already be generator-owned, water-aware and DEM-conformed with the shared
+must have generator ownership or a [verified static baseline](SOURCE_BACKED_BASELINES.md),
+water-aware geometry and DEM conformance with the shared
 `protected_support_patches_v1` contract. Every water/bridge support envelope,
 including conservative approach margins, must lie wholly inside the inherited
 ground envelope. New water, bridges, tunnels, altered constrained sources or
@@ -38,6 +39,35 @@ road continuations and otherwise eligible features use the normal additive
 pipeline. New paving is excluded from the old source-query area; new ground,
 paving, road-tail envelopes and buildings must avoid the full constrained
 support region. No new connection or legal access is inferred.
+
+### Unmodeled footbridges
+
+Some source archives include pedestrian bridges that were never modeled
+as roads. The adapter inventories up to 64 inherited `highway=footway`,
+`bridge=yes` sources separately as `unmodeled_footbridges`. Each needs a
+simple line or multiline wholly inside the protected ground with a 0.25 m
+margin, layer zero or one, and no conflicting building, area, tunnel or water
+tags. The inherited road policy must exclude footways. Each source keeps
+its geometry and non-metadata tags, including through reordered expansion.
+
+The line and a 0.25 m margin are reserved against new work. Expansion and
+native verification both check the exclusions and reject new or changed
+bridge evidence or conversion to a modeled road or building. The original
+omissions stay marked for geometry, clearance and access review. They
+contribute no vehicles, decks, inferred widths or bridge-drive credit.
+
+### Refined approach profiles
+
+Refining the support grid can change the final floating-point subtraction
+at an at-grade point on an approach road. For a verified refinement with
+the original grid, a differing sample must reproduce both calculations
+exactly at the same horizontal position and 0.025 m road offset. The
+two lifts may differ by at most one representable step at the vertical
+origin. Both grids must share the same origin. Elevated samples, bridge
+decks, other road fields, rail and collision geometry still require exact
+replay. The candidate keeps every original road point verbatim.
+
+### Terrain coverage
 
 Constrained terrain has real water holes. Parent land plus water must cover the
 declared rectangle without overlap. Boolean face inventories use a 1e-8 m

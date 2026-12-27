@@ -1,14 +1,15 @@
 """Preserve wholly inherited water/bridge islands during land-only expansion."""
 import copy
 import math
-from shapely.geometry import LineString, Polygon
-from shapely.ops import unary_union
+from shapely.geometry import LineString, Polygon, shape
+from shapely.ops import transform, unary_union
 
 from tools.city_package import asset_path, digest
+from tools.city_scenery import projection
 from tools.map_expansion import features, source_evidence, source_overlap, source_paths
 from tools.map_generator import signature
 from tools.reconstruct import ROOT, read_json
-from tools.terrain_conform import CONFORMANCE_METHOD, CONSTRAINED_CAPABILITY, water_support_areas
+from tools.terrain_conform import CONFORMANCE_METHOD, CONSTRAINED_CAPABILITY, lift, water_support_areas
 from tools.terrain_elevation import SupportGrid, load_city_state
 
 CAPABILITY = "inherited_constrained_expansion_v1"
@@ -29,6 +30,41 @@ def active(data):
 def protected(data, support=None):
     grid = SupportGrid(data["terrain"]["support_grid"] if support is None else support)
     return unary_union(list(water_support_areas(data, grid.spacing)))
+
+
+def footbridges(source, data, envelope, maximum):
+    """Keep archived pedestrian bridge lines as evidence only. Never infer a deck or access."""
+    ids = sorted(key for key, row in source.items() if row["properties"].get("highway") == "footway"
+                 and row["properties"].get("bridge") not in (None, "no"))
+    if not ids:
+        return None
+    if len(ids) > maximum:
+        raise ValueError(f"Review all {len(ids)} inherited footbridges; source inventory limit is {maximum}.")
+    project = projection(data["georeference"]["origin_lon_lat"])
+    evidence = {}
+    for key in ids:
+        tags = source[key]["properties"]
+        line = shape(source[key]["geometry"])
+        if ("footway" in data["config"]["drivable_highways"] or tags["bridge"] != "yes" or
+                str(tags.get("layer", "0")) not in ("0", "1") or
+                any(tags.get(k) not in (None, "no") for k in ("building", "building:part", "tunnel", "area")) or
+                tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
+                line.geom_type not in ("LineString", "MultiLineString") or not line.is_simple or
+                not envelope.covers(transform(project, line))):
+            raise ValueError("Unsupported inherited footbridge; review tags, extent and deck geometry: "+key)
+        evidence[key] = source_evidence(source[key])
+    return dict(source_evidence=evidence, retained=len(ids), geometry_generated=False, review_required=True,
+                required_action="Review pedestrian bridge geometry, clearance and access before modeling.")
+
+
+def check_unmodeled(record, data):
+    evidence = record.get("unmodeled_footbridges", {}).get("source_evidence", {})
+    if not evidence:
+        return
+    for group in ("roads", "buildings", "building_passages"):
+        for row in data.get(group, []):
+            if row["source_feature_id"] in evidence:
+                raise ValueError("Unmodeled footbridge became a road or structure: "+row["source_feature_id"])
 
 
 def inventory(parent, city, data):
@@ -66,7 +102,11 @@ def inventory(parent, city, data):
                 fields_sha256=signature({key: data.get(key) for key in FIELDS}),
                 retained_roads_sha256=signature(sorted(roads, key=lambda row: row["id"])),
                 protected_area_sha256=signature(area.wkb_hex), geometry_generated=False,
-                support_policy="exact_inherited_overlap", review_required=True)
+                 support_policy="exact_inherited_overlap", review_required=True)
+    omitted = footbridges(source, data, envelope.buffer(-.25), cfg["maximum_unmodeled_footbridges"])
+    if omitted:
+        record["unmodeled_footbridges"] = omitted
+        check_unmodeled(record, data)
     if terrain.get("support"):
         record["archived_support"] = dict(path=terrain["support"],
                                           sha256=digest(asset_path(parent, terrain["support"])),
@@ -83,19 +123,37 @@ def inventory(parent, city, data):
 
 
 def check_sources(record, source):
-    for identity, evidence in record["source_evidence"].items():
+    omitted = record.get("unmodeled_footbridges", {}).get("source_evidence", {})
+    retained = record["source_evidence"] | omitted
+    for identity, evidence in retained.items():
         if identity not in source or source_evidence(source[identity]) != evidence:
             raise ValueError("Inherited water/bridge/approach source changed: "+identity)
-    retained = set(record["source_evidence"])
-    for identity, feature in source.items():
+    for identity, feature in sorted(source.items()):
         tags = feature["properties"]
         constrained = (tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or
                        tags.get("highway") and tags.get("bridge") not in (None, "no"))
         if constrained and identity not in retained:
             raise ValueError("New water/bridge sources require a reconstruction adapter: "+identity)
+    return {key: source[key] for key in omitted}
 
 
-def check_replay(record, before, generated, *, traffic_road_ids=()):
+def refined_approach(old, new, original, active):
+    """Prove both evaluations of an at-grade sample, including subtraction of the vertical datum."""
+    if (old.get("is_bridge") or dict(old, centerline=new["centerline"]) != new or
+            len(old["centerline"]) != len(new["centerline"])):
+        return False
+    for a, b in zip(old["centerline"], new["centerline"]):
+        if a == b:
+            continue
+        base = [a[0], .025, a[2]]
+        if (a != lift(base, original) or b != lift(base, active) or
+                abs(a[1]-b[1]) > math.ulp(original.data["vertical_origin_m"])):
+            return False
+    return True
+
+
+def check_replay(record, before, generated, *, traffic_road_ids=(), original_grid=None):
+    check_unmodeled(record, generated)
     replayed = copy.deepcopy(generated.get("water"))
     inherited = copy.deepcopy(before.get("water"))
     for water in (replayed, inherited):
@@ -114,14 +172,26 @@ def check_replay(record, before, generated, *, traffic_road_ids=()):
             for row in rows:
                 if row["id"] in traffic_road_ids:
                     row.pop("traffic", None)
-    if old != new:
-        raise ValueError("Inherited bridge/approach road profile could not be replayed exactly.")
+    if old == new:
+        return
+    if original_grid is not None and len(old) == len(new):
+        active = SupportGrid(generated["terrain"]["support_grid"])
+        if (original_grid.spacing > active.spacing and all(
+                original_grid.data[k] == active.data[k] for k in ("vertical_origin_m", "origin_lon_lat")) and
+                all(a == b or refined_approach(a, b, original_grid, active) for a, b in zip(old, new))):
+            return
+    raise ValueError("Inherited bridge/approach road profile could not be replayed exactly.")
 
 
-def check_additions(before, ground, roads, buildings, tails=(), *, support=None):
+def check_additions(before, ground, roads, buildings, tails=(), *, support=None, unmodeled=None):
     from tools.map_expansion_build import union_faces
 
     area = protected(before, support)
+    if unmodeled:
+        # Reserve the mapped lines against additions without inferring a deck width.
+        project = projection(before["georeference"]["origin_lon_lat"])
+        lines = unary_union([transform(project, shape(row["geometry"])) for row in unmodeled.values()])
+        area = area.union(lines.buffer(.25))
     if (union_faces(ground).intersection(area).area > 1e-6 or
             union_faces(roads).intersection(area).area > 1e-6 or
             any(Polygon([(p[0], p[2]) for p in row["footprint"]]).buffer(.25).intersects(area)
@@ -135,7 +205,8 @@ def check_preserved(parent, candidate, old, city, before, after, record):
     expected = inventory(parent, old, before)
     if record != expected:
         raise ValueError("Inherited constrained-support preservation inventory is missing or changed.")
-    check_sources(expected, features(read_json(asset_path(candidate, source_paths(city)[0]))))
+    unmodeled = check_sources(expected, features(read_json(asset_path(candidate, source_paths(city)[0]))))
+    check_unmodeled(expected, after)
     _, before_support = load_city_state(parent)
     _, after_support = load_city_state(candidate)
     if (any(before.get(key) != after.get(key) for key in FIELDS) or
@@ -146,7 +217,7 @@ def check_preserved(parent, candidate, old, city, before, after, record):
                     after["ground_collision_faces"][len(before["ground_collision_faces"]):],
                     after["road_collision_faces"][len(before["road_collision_faces"]):],
                     after["buildings"][len(before["buildings"]):],
-                    after["roads"][len(before["roads"]):], support=before_support)
+                    after["roads"][len(before["roads"]):], support=before_support, unmodeled=unmodeled)
     if expected.get("coverage_precision"):
         from tools.map_terrain_coverage import check_new_ground, conservative_reservation
         from tools.map_expansion_build import ground_box

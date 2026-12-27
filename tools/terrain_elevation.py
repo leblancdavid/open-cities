@@ -79,13 +79,31 @@ def acquire_for_area(data, bbox, origin, output, vertical_origin_m=None, previou
     points = [p for feature in data["features"] for p in coordinates(feature["geometry"])]
     bounds = [min([bbox[0]]+[p[0] for p in points]), min([bbox[1]]+[p[1] for p in points]),
               max([bbox[2]]+[p[0] for p in points]), max([bbox[3]]+[p[1] for p in points])]
-    cfg = settings()
+    cfg = dict(settings())
     old, support = load_city_state(previous_city) if previous_city else (None, None)
     if old:
         if origin != old["origin_lon_lat"]:
             raise ValueError("Expansion must reuse the previous terrain origin")
         if vertical_origin_m is not None and vertical_origin_m != old["vertical_origin_m"]:
             raise ValueError("Expansion must reuse the previous terrain vertical origin")
+        # A migrated map may have acquired elevation around the whole ground
+        # rectangle, beyond both the query and source geometry. Keep the
+        # original unbuffered extent; acquire applies the inherited buffer once.
+        previous = SupportGrid(old)
+        rows, columns = previous.heights.shape
+        if "bounds_lon_lat" in old["provenance"]:
+            prior = old["provenance"]["bounds_lon_lat"]
+            if (not isinstance(prior, list) or len(prior) != 4 or
+                    not all(type(v) in (int, float) and math.isfinite(v) for v in prior) or
+                    not (-180 < prior[0] < prior[2] < 180 and -80 < prior[1] < prior[3] < 80) or
+                    not (prior[0] <= origin[0] <= prior[2] and prior[1] <= origin[1] <= prior[3])):
+                raise ValueError("Invalid inherited terrain acquisition bounds")
+            bounds = [min(bounds[0], prior[0]), min(bounds[1], prior[1]),
+                      max(bounds[2], prior[2]), max(bounds[3], prior[3])]
+        # Earlier grids may predate geographic coverage metadata. Keep
+        # those samples on subsequent captures as well.
+        cfg["inherited_grid_m"] = (previous.x0, previous.z0, previous.x0+(columns-1)*previous.spacing,
+                                   previous.z0+(rows-1)*previous.spacing)
         for key in ("zoom", "smoothing_sigma_m", "buffer_m"):
             cfg[key] = old["processing"][key]
         cfg["spacing_m"] = old["spacing_m"]
@@ -95,19 +113,22 @@ def acquire_for_area(data, bbox, origin, output, vertical_origin_m=None, previou
     result = acquire(bounds, origin, output, cfg)
     if old:
         old_hashes = {t["path"]: t["sha256"] for t in old["provenance"]["source_tiles"]}
-        if any(t["path"] in old_hashes and old_hashes[t["path"]] != t["sha256"]
-               for t in result["provenance"]["source_tiles"]):
-            raise ValueError("Provider tiles changed since previous terrain build; explicit source migration required")
-        previous = SupportGrid(old)
-        for iz, row in enumerate(result["heights_m"]):
-            for ix in range(len(row)):
-                x, z = result["x0"]+ix*result["spacing_m"], result["z0"]+iz*result["spacing_m"]
-                ox = round((x-old["x0"])/old["spacing_m"])
-                oz = round((z-old["z0"])/old["spacing_m"])
-                if 0 <= ox < previous.heights.shape[1] and 0 <= oz < previous.heights.shape[0]:
-                    row[ix] = old["heights_m"][oz][ox]
-                    if old.get("raw_heights_m"):
-                        result["raw_heights_m"][iz][ix] = old["raw_heights_m"][oz][ox]
+        new_hashes = {t["path"]: t["sha256"] for t in result["provenance"]["source_tiles"]}
+        if not old_hashes.items() <= new_hashes.items():
+            raise ValueError("Provider tiles changed or missing since previous terrain build; explicit source migration required")
+        dx = (previous.x0-result["x0"])/previous.spacing
+        dz = (previous.z0-result["z0"])/previous.spacing
+        x, z = round(dx), round(dz)
+        if (result["spacing_m"] != previous.spacing or abs(dx-x) > 1e-9 or abs(dz-z) > 1e-9 or
+                min(x, z) < 0 or z+rows > len(result["heights_m"]) or x+columns > len(result["heights_m"][0])):
+            raise ValueError("Expansion must enclose the entire aligned previous terrain grid")
+        for key in ("heights_m", "raw_heights_m"):
+            if key not in old:
+                continue
+            if len(old[key]) != rows or any(len(row) != columns for row in old[key]):
+                raise ValueError("Incomplete previous terrain sample array: "+key)
+            for index, row in enumerate(old[key]):
+                result[key][z+index][x:x+columns] = row
         result["inheritance"] = dict(policy="immutable_overlapping_source_and_support",
                                      previous_support_sha256=hashlib.sha256(
                                          json.dumps(support, sort_keys=True).encode()).hexdigest())
@@ -161,8 +182,13 @@ def acquire(bounds, origin, output, cfg=None, fetch=download_tile):
     buffer = cfg["buffer_m"]
     x0 = math.floor(((west-lon0)*xscale-buffer)/spacing)*spacing
     z0 = math.floor(((lat0-north)*zscale-buffer)/spacing)*spacing
-    nx = math.ceil(((east-lon0)*xscale+buffer-x0)/spacing)+1
-    nz = math.ceil(((lat0-south)*zscale+buffer-z0)/spacing)+1
+    x1, z1 = (east-lon0)*xscale+buffer, (lat0-south)*zscale+buffer
+    if "inherited_grid_m" in cfg:
+        left, top, right, bottom = cfg["inherited_grid_m"]
+        x0, z0 = min(x0, left), min(z0, top)
+        x1, z1 = max(x1, right), max(z1, bottom)
+    nx = math.ceil((x1-x0)/spacing)+1
+    nz = math.ceil((z1-z0)/spacing)+1
     if nx*nz > cfg["maximum_grid_samples"]:
         raise ValueError("Terrain sample budget exceeded; choose a smaller area")
     meters_pixel = 2*math.pi*RADIUS*math.cos(math.radians(lat0))/(256*2**zoom)

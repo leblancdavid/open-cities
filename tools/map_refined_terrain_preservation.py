@@ -167,6 +167,6 @@ def inventory(parent, city, data, normals):
 
 
 def bridge_tessellation_grid(parent, city, proof):
-    """Use only the archived grid planes for collision replay; heights come from active support."""
+    """Original collision planes and historical approach samples; new lifts use active support."""
     _, support = load_terrain_state(parent, city, read_json(asset_path(parent, proof["original_map"])))
     return SupportGrid(support)

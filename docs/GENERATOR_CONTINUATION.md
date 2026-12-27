@@ -1,8 +1,43 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with repeat expansion of reviewed trees, water and buildings.
+Updated **2026-12-27**, with terrain capture and inherited bridge evidence.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Terrain and constrained sources (after `3c3937e`)
+
+The [terrain adapter](TERRAIN_ELEVATION.md) retains the prior acquisition
+extent, tiles, raw and filtered samples, and archived support during
+asymmetric growth. The [constrained adapter](CONSTRAINED_EXPANSION.md)
+reserves unchanged, unmodeled footbridge lines for review. It also checks
+both historic and refined at-grade interpolation when a subtraction at the
+vertical origin differs by one floating-point step.
+
+**Tests.** 175 tests in 17 affected modules passed without skips. A two-step
+coordinator exercise used synthetic OSM and Terrarium inputs, enlarged the
+grid from 16,891 to 19,720 and then 22,330 support samples and kept the
+outermost rows intact. It reused both completed stages on resume, with one
+attempt per stage. A second pair retained two unmodeled footbridges alongside
+two modeled bridges. Godot 4.6.3 passed ten checks per expansion, with two
+road, four seam and four bridge drives each. All 36 then 56 files installed
+byte for byte. The two matched views per build showed the added land and road
+extensions. See `work/constraints_batch_20261227_v1/` and
+`work/height_footbridge_{first,repeat}_20261227_v1*`.
+
+**Selected input.** Offline replay of 242 archived features and one cached
+tile recovered all 36,292 overlapping support samples, 65 roads, 572 bridge
+collision faces and 173 water triangles. All 17 protected road profiles
+passed and six pedestrian bridges remained unmodeled. The 61 at-grade
+differences on 15 roads were at most 2.28 × 10⁻¹³ m. The two affected
+protected approaches reproduced both calculations exactly. The native
+check of the selected package passed, the four standard frozen views matched,
+and the installed files and receipts were rechecked against the shared code.
+See `work/height_source_probe_20261227_v5/` and `work/constraints_selected_20261227_v1/`.
+
+The replay used only the existing source area. Four skipped building passages
+and one grounded connector still need a preservation check. The expanded
+acquisition, total package size and two bridge support gaps below remain
+unresolved. The selected map and its collision are unchanged.
 
 ## Reviewed publications and package capacity (after `1692c35`)
 
