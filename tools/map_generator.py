@@ -53,12 +53,16 @@ def signature(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
-def atomic_json(path, value):
+def atomic_json(path, value, *, compact=False):
     path = Path(path)
+    # New, space-sensitive package data may omit indentation. Fingerprints,
+    # journals and previously published files keep their original encoding.
+    contents = ((json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)+"\n").encode("utf-8")
+                if compact else canonical(value))
     # A same-directory replacement cannot leave a half-written journal.
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
-        stream.write(canonical(value))
+        stream.write(contents)
     try:
         os.replace(temporary, path)
     finally:
@@ -430,7 +434,7 @@ def transfer_profile(manifest):
                     not 0 <= len(binary)-buffers[0]["byteLength"] <= 3):
                 raise ValueError("Unsupported embedded occupancy archive.")
         if path.suffix.lower() == ".gltf":
-            gltf, _ = gltf_document(path)
+            gltf, _ = gltf_document(path, manifest=manifest, city=city, relative=relative)
             if gltf.get("asset", {}).get("version") != "2.0":
                 raise ValueError("Import requires glTF 2.0.")
             # The importer accepts only generated embedded scenes.

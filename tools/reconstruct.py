@@ -25,6 +25,13 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
+def matches_written_json(value, expected):
+    """Verify the original write_json bytes, including key order and platform line endings."""
+    text = json.dumps(value, indent=2, allow_nan=False)+"\n"
+    return any(hashlib.sha256(text.replace("\n", ending).encode()).hexdigest() == expected
+               for ending in ("\n", "\r\n"))
+
+
 def local_file(folder, name):
     path = (folder / name).resolve()
     if not path.is_relative_to(folder.resolve()) or not path.is_file():

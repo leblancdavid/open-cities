@@ -178,14 +178,46 @@ path aliases, package scripts, Godot scenes/resources, extensions or unknown glT
 extras are accepted. Only the existing `inferred`/`surface_roles` extras are
 supported. Unsupported packages are rejected, not stripped or converted.
 
+### Matched water and approved building checks
+
+For a reviewed expansion with inherited water presentation, the native
+probe checks the visible surface, river shader, shoreline texture and bounds.
+It advances and resets the flow clock, disables the controller to check
+restoration of the original materials and sky, then re-enables it with the
+clock frozen. The recorded backdrop determines whether Godot must retain
+the original sky or bind the inherited basin shader. A receipt must match
+the shoreline hash, triangle count, backdrop and clock result, and include
+both sides of the shore and horizon views.
+
+For each [packaged replacement](MAP_EXPANSION.md#previously-approved-building-replacements),
+the probe checks the visible shell and its translation, counts imported
+triangles and original collider shapes, and verifies that all replaced
+meshes remain hidden. The receipt must preserve those counts by building ID
+and both images from each recorded inspection camera. A total across the
+batch cannot establish the correct bindings.
+
+### Combined expansion bases
+
+`indexed_expansion_base_v1` covers `expansions/<key>/combined.gltf` files
+over 16 MiB and up to 32 MiB, including archived bases. Portable transfer
+and isolated native inspection check the assembly namespace, report,
+source cache binding and scene ownership. They index the archived parent,
+additions and result and repeat the merge on metadata and fingerprints of
+the original encoded buffers. A different order, payload or merge fails.
+These files must use the flat offline exporter layout with at most 4,096
+nodes, meshes and materials each and 16,384 accessors. The 16 MiB metadata
+and existing buffer limits still apply. Visual descriptors cannot use
+these combined files as replacement or scenery assets.
+
 ### Large embedded scenes
 
 The ordinary file limit is 128 MiB. Manifests, GLB JSON chunks and ordinary
 glTF documents are limited to 16 MiB. For larger flat triangle scenes from
 the offline exporter, `tools.embedded_geometry` memory-maps the original
 file, fingerprints its embedded buffers and parses up to 16 MiB of metadata.
-It accepts at most 64 buffers of up to 40 MiB decoded each, 128 nodes and
-2,048 accessors. Geometry checks decode individual buffers after confirming
+It accepts at most 64 buffers of up to 40 MiB decoded each. Apart from
+[combined expansion bases](#combined-expansion-bases), the limits are
+128 nodes and 2,048 accessors. Geometry checks decode individual buffers after confirming
 their fingerprints.
 
 Above 128 MiB, `large_embedded_scene_import_v1` accepts only flat `.gltf`

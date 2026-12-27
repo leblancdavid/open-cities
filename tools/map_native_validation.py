@@ -46,12 +46,14 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                    "tools/map_refined_terrain_preservation.py", "tools/terrain_surface.py",
                    "tools/map_layout.py",
                   "tools/map_source_baseline.py",
-                  "tools/map_glazing_preservation.py", "tools/city_glazing.py",
+                   "tools/map_glazing_preservation.py", "tools/city_glazing.py",
+                   "tools/map_landscape_preservation.py", "tools/city_atmosphere.py",
+                   "tools/map_approved_overrides.py", "tools/building_candidate.py",
                   "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",
                   "tools/map_constrained_preservation.py", "tools/terrain_conform.py",
                   "tools/map_terrain_coverage.py",
                   "tools/map_roof_additions.py", "tools/city_open_roofs.py", "config/open_roofs.json",
-                  "tools/map_expansion.py", "tools/map_expansion_build.py",
+                   "tools/map_expansion.py", "tools/map_expansion_build.py", "tools/city_coverage.py",
                   "tools/visual_primitives.py", "tools/reconstruct.py", "tools/building_templates.py",
                   "tools/city_scenery.py",
                   "tools/terrain_elevation.py", "tools/map_generator.py", "tools/city_package.py",
@@ -83,9 +85,10 @@ DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades
                  "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections"),
                  "street_life": ("surfaces", "street-life layers"), "occupancy": ("surfaces", "parked vehicles"),
                  "scenery": ("surfaces", "reviewed scenery ground"), "vegetation": ("native", "planter vegetation"),
-                 "natural_planting": ("native", "park trees and bank clusters")}
+                 "natural_planting": ("native", "park trees and bank clusters"),
+                 "approved_overrides": ("native", "approved building overrides")}
 CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {
-    "pedestrian": "pedestrian approaches", "riverfront": "riverfront landscaping"}
+    "pedestrian": "pedestrian approaches", "riverfront": "riverfront landscaping", "landscape": "landscape"}
 
 
 def layer_proof(expansion, field):
@@ -93,10 +96,13 @@ def layer_proof(expansion, field):
 
 
 def check_detail_layers(visuals, expansion):
+    landscape = layer_proof(expansion, "landscape")
+    if landscape and signature(visuals.get("landscape")) != signature(landscape["native"]):
+        raise ValueError("Missing or changed native landscape evidence.")
     for field, (measure, label) in DETAIL_LAYERS.items():
         proof = layer_proof(expansion, field)
-        identity = "building_id" if field in ("facade_relief", "window_shades", "urban_surfaces") else "scene"
-        if proof and visuals.get(field) != {row[identity]: row[measure] for row in proof["bindings"]}:
+        identity = "building_id" if field in ("facade_relief", "window_shades", "urban_surfaces", "approved_overrides") else "scene"
+        if proof and signature(visuals.get(field)) != signature({row[identity]: row[measure] for row in proof["bindings"]}):
             raise ValueError("Missing or changed native "+label+" evidence.")
 
 

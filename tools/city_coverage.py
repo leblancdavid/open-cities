@@ -188,7 +188,7 @@ def svg(report):
     return "\n".join(parts)
 
 
-def publish(city_path, folder="coverage", cell_size=50):
+def publish(city_path, folder="coverage", cell_size=50, *, compact=False):
     """Attach data-only tracking to a NEW candidate before its final validation/selection."""
     city_path = Path(city_path)
     city = validate(city_path)
@@ -201,7 +201,11 @@ def publish(city_path, folder="coverage", cell_size=50):
     if directory.exists():
         raise ValueError("Coverage destination already exists; use a new candidate/report folder.")
     directory.mkdir(parents=True)
-    write_json(directory / "report.json", report)
+    if compact:
+        from tools.map_generator import atomic_json
+        atomic_json(directory / "report.json", report, compact=True)
+    else:
+        write_json(directory / "report.json", report)
     (directory / "map.svg").write_text(svg(report), encoding="utf-8")
     for path in directory.iterdir():
         city["files"][folder+"/"+path.name] = digest(path)

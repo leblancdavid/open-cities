@@ -30,7 +30,7 @@ def repeat_source(case):
     case.raw["elements"].reverse()
 
 
-def fixture(owner, *, flat_finish=None):
+def fixture(owner, *, flat_finish=None, flat_overrides=None):
     raw = copy.deepcopy(source_fixture.RAW)
     raw["elements"].append(dict(type="way", id=103, tags=dict(highway="residential", width="7"),
         geometry=[dict(lon=0, lat=y) for y in (-.00055, 0, .00055)]))
@@ -65,7 +65,8 @@ def fixture(owner, *, flat_finish=None):
     write_json(source/"manifest.json", manifest)
     layout_run(layout, source/"manifest.json", case.folder/"flat_layout", config)
     flat = case.folder/"flat"
-    package_city(case.folder/"flat_layout", flat, "intersection_fixture", "Synthetic intersection fixture")
+    overrides = flat_overrides(case.folder/"flat_layout") if flat_overrides else ()
+    package_city(case.folder/"flat_layout", flat, "intersection_fixture", "Synthetic intersection fixture", overrides)
     parent = flat/"city.json"
     city = validate(parent)
     data = read_json(asset_path(parent, city["map"]))

@@ -1,8 +1,92 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with large reviewed glTF histories and native import checks.
+Updated **2026-12-27**, with repeat expansion of reviewed trees, water and buildings.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Reviewed publications and package capacity (after `1692c35`)
+
+Explicit `--preserve-reviewed` expansion now checks three more kinds of
+inherited evidence. The [street-height history](ITERATION_EXPANSION_STATE.md#street-height-publications)
+must reproduce the anatomy manifest and the complete layer migration. The
+first expansion archives the original manifest bytes; later expansions
+check the intervening assemblies. The [water presentation](MAP_EXPANSION.md#inherited-water-presentation)
+must reproduce the shoreline and rendered triangles. The [building
+approval](MAP_EXPANSION.md#previously-approved-building-replacements) must
+match the installed shell, original map, camera, terrain and collision.
+Earlier review decisions never authorize a new candidate.
+
+**Verification.** All 1,009 Python tests in 131 modules passed with zero
+skips. The test IDs matched discovery and the framework, verifier, runtime,
+tests and selected package stayed unchanged. See
+`work/large_regression_20261227_height_v3/verified.json`.
+
+All four synthetic parents went through initial and reordered repeat
+expansion. The table shows Godot 4.6.3 checks per expansion, then the
+first and repeat results. Each verified install matched every file.
+
+| Parent | Checks | Inherited meshes | Installed files | Camera pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Dense combined scene | 9 | 717 / 726 | 43 / 63 | 4 / 4 |
+| Water with the original sky | 10 | 12 / 14 | 40 / 60 | 4 / 4 |
+| Two approved buildings | 8 | 29 / 37 | 61 / 81 | 7 / 7 |
+| Capped trees and landscape | 8 | 53 / 61 | 191 / 212 | 25 / 25 |
+
+The 36 cameras shared by a first result and the next baseline reproduced
+the same PNGs. Matched views showed new ground, road extensions and distant
+horizon changes. On the second tree expansion 22 of 25 images were identical.
+Both directions passed on every selected drive, including both modeled
+bridges on each water expansion. Neither dense build nor the first building
+or tree build had an eligible north route. The repeat building and tree
+builds lacked south and west routes. Installation rejected 24 stale or
+altered receipts. Local results and comparison sheets are under
+`work/height_{dense,water,approved,natural}_{first,repeat}_20261227_v3*`.
+
+**Capacity.** Compact serialization preserves every coordinate and canonical
+signature. [Combined bases](MAP_NATIVE_VALIDATION.md#combined-expansion-bases)
+over 16 MiB need the exact archived merge. Both dense test scenes crossed
+that threshold (17,480,184 and 18,356,775 bytes). With 16 bounded text
+archives in the synthetic parent and mocked providers, the coordinator
+exported a 79-file package of exactly 2,147,483,648 bytes. Adding one
+byte stopped publication and export. Both trials retained the checked
+source cache and parent. See `work/height_exact_20261227_v3/`.
+
+The selected package uses 2,104,127,324 bytes. The current-area estimate
+adds 33,414,681 bytes, including the original manifest archive, inline and
+archived support, material reports, coverage and preservation evidence.
+This leaves **9,941,643 bytes** for all remaining costs, including the
+expanded source cache, elevation, new geometry and reporting changes.
+Manifest growth is estimated. Only the complete staged package can
+establish whether the larger area fits. See `work/height_capacity_20261227_v3/cost.json`.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains selected
+and needs no reload. The parent inventory passed for 176 reviewed instances
+including six capped street trees. It reproduced the 749-asset anatomy
+predecessor, the pre-traffic building approval map and the original shoreline.
+Godot 4.6.3 passed the ten standard checks, and the verified installation
+matched all 765 files. All four standard and 13 supplemental frozen views
+matched the previous isolated import byte for byte. The native readback
+confirmed 173 water triangles, the historical sky, reversible water bindings
+and flow clock, and 18,278 replacement triangles, 12 hidden original meshes
+and five retained collision shapes. See `work/large_selected_20261227_height_v3/`
+and `work/height_extra_selected_20261227_v3/`.
+
+The offline plan has no parent assembly blockers. The broader preflight
+still requires explicit reviewed preservation. The coordinator froze all
+765 files and paused at `awaiting_download` before making any requests.
+No matching expanded acquisition is cached. The archived sources also
+expose pedestrian bridge omissions, four skipped building passages, one
+grounded connector and a discrepancy in approach interpolation after
+terrain refinement. Review these before attempting expanded assembly.
+
+The separate **expansion** bridge test found a pre-existing support gap at
+each of two approaches. Four bridges passed both directions. On each remaining
+bridge one of 369 test rays missed the deck. One struck ground 1.525 m below
+the roadway and the other missed all collision. The misses also reproduce
+against the projected road collision triangles. Those two bridges remain
+blocked for expansion verification. Keep the whole-car support check and
+review any junction repair separately. The six skipped roads, incomplete
+multipolygon, approximately 0.48 m² park gap and one crown restriction remain.
 
 ## Large reviewed scenes (after `b50a07f`)
 
@@ -114,8 +198,8 @@ Each also reproduced its corresponding mesh readback for all 177 scenes.
 Keep the local cache intact and use the same importer for both sides of
 future comparisons. See `work/large_engine_pair_20261227_v3/results.json`.
 
-**Application.** `city_iterate plan` and `check-expansion` confirmed the
-selected parent and current framework. The reviewed job stopped at the
+**Application at this revision.** `city_iterate plan` and `check-expansion` confirmed the
+selected parent and framework. The reviewed job stopped at the
 historical iteration check before source capture. No network request,
 candidate or selection change occurred. `cities/reno_street_height_v3/city.json`
 remains selected; no game reload is needed. The six skipped roads,
@@ -123,7 +207,7 @@ incomplete multipolygon, 0.48 m² park gap and one constrained tree crown
 remain. See `work/large_plan_20261227_v3.json` and
 `work/large_selected_attempt_20261227_v3.json`.
 
-**Next preservation work.** The assembly preflight now reports the three
+**Earlier diagnostics.** The assembly preflight reported the three
 [historical compatibility issues](#historical-compatibility-issues)
 individually. For the street-height build, an offline diagnostic reproduced
 the predecessor manifest hash from the selected package alone. Six scene
@@ -131,12 +215,10 @@ references reverse through the height report. Reinstating the anatomy
 report paths, preceding coverage and iteration references and original
 Windows JSON formatting leaves 749 predecessor assets and 15 additions.
 The result passed `city_iterate.reviewed_tree_layer_migration`. See
-`work/large_iteration_history_20261227_v3.json`. A shared adapter still
-needs to verify the exact lineage across repeated expansion. Retain the
-original manifest bytes before a serializer changes field order. Keep
-the historical framework inventory and require fresh review.
+`work/large_iteration_history_20261227_v3.json`. The street-height
+adapter described above now checks this lineage through repeated expansions.
 
-**Capacity.** The selected parent uses 2,104,127,324 bytes including its
+**Earlier capacity estimate.** The selected parent uses 2,104,127,324 bytes including its
 manifest. Its remaining allowance is 43,356,324 bytes. An in-memory estimate
 for the current area alone is 51,694,880 bytes with indented JSON. This
 includes the current map, base scene, available preservation records,
@@ -145,11 +227,9 @@ their current sizes. It exceeds the allowance by 8,338,556 bytes before
 new geography, the acquisition cache, remaining evidence or manifest growth.
 Compact JSON reduced this partial estimate to 31,262,798 bytes, leaving
 12,093,526 bytes. It does not establish that a complete candidate fits.
-No serializer or package limit changed. The combined base scene also needs
-a separate plan above 16 MiB: the current base already has 1,061 nodes and
-3,196 accessors, beyond the indexed format's 128 nodes and 2,048 accessors.
-Measure the entire candidate, including its original archive, before
-publishing. See `work/large_capacity_detail_20261227_v3.json`.
+The current base has 1,061 nodes and 3,196 accessors, beyond the ordinary
+indexed format's 128 nodes and 2,048 accessors. See
+`work/large_capacity_detail_20261227_v3.json` for the original measurements.
 
 ## Inherited natural planting (after `a9ba4e0`)
 
@@ -242,20 +322,20 @@ multipolygon and approximately 0.48 m² of uncovered park tessellation remain.
 
 The original plan (`work/selected_natural_plan_20261227_v3.json`)
 recognized all 11 `natural_*` fields and stopped at the former file and
-vertex limits. Three independent compatibility issues remain.
-Each needs its own evidence checks and synthetic repeat-expansion tests:
+vertex limits. The following three issues were subsequently addressed
+by the reviewed publication adapters above:
 
-* `map_iteration_preservation` rejects the historical street-height
+* `map_iteration_preservation` originally rejected the historical street-height
   build. Its source hash matches the height report and its map hash
   still matches the active map. Retain the framework inventory and
   require fresh review of any expansion.
-* `map_finish_preservation` rejects the `landscape` profile. The
+* `map_finish_preservation` originally rejected the `landscape` profile. The
   archived and active water footprints both reproduce the exact 256 × 256
   shoreline image and bounds. Preserve the water shader, animation clock
   and historical backdrop setting locally. This profile predates the
   explicit `backdrop` field.
 * One building override has `front_edge_world` and `collision_policy`
-  fields outside the reviewed descriptor allowlist. Its original approval
+  fields outside the original reviewed descriptor allowlist. Its original approval
   refers to a map from before traffic enrichment. In a diagnostic copy
   of the archived flat map, omitting only `traffic_controls` and the
   65 roads' `traffic` fields reproduced that hash using the original

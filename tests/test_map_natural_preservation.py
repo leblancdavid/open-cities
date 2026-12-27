@@ -1,5 +1,6 @@
 import copy
 from contextlib import contextmanager
+import shutil
 import unittest
 from unittest.mock import patch
 
@@ -11,23 +12,33 @@ from tests.test_map_intersection_preservation import BOUNDS, REPEAT_BOUNDS, capt
 from tests.test_map_occupancy_preservation import synthetic_car_export
 from tests.test_map_riverfront_preservation import flat_finish as bank_finish
 from tests.test_map_scenery_preservation import mapped_area
-from tools import city_finish, city_occupancy, city_scenery, city_vegetation, ground_finish
+from tools import city_atmosphere, city_finish, city_iterate, city_occupancy, city_scenery, city_vegetation, ground_finish
 from tools import map_expansion_build as assembly, map_native_resources as resources
 from tools import map_native_validation as native, map_natural_preservation as natural
 from tools import map_reviewed_preservation as reviewed, natural_bulk, natural_planting, natural_props
-from tools.city_package import asset_path, digest, validate
+from tools.city_package import asset_path, digest, select, validate
 from tools.reconstruct import ROOT, read_json, write_json
 
 
-def natural_fixture(owner, godot=None):
+def natural_fixture(owner, godot=None, *, iterations=False):
     """Build a real revision history on a small, terrain-migrated source."""
     def flat_finish(parent, output):
         root = output.parent
+        if iterations:
+            # Exercise a pre-migration landscape from before the explicit
+            # backdrop selector. The source report identifies the styling.
+            city_atmosphere.build(parent, root/"river", backdrop="basin")
+            parent = root/"river/city.json"
+            city = validate(parent)
+            path = asset_path(parent, city["presentation"])
+            presentation = read_json(path)
+            del presentation["landscape"]["backdrop"]
+            write_json(path, presentation)
+            city["files"][city["presentation"]] = digest(path)
+            write_json(parent, city)
         bank_finish(parent, root/"bank", spacing=3.)
         profile = read_json(ROOT/"config/vegetation_profile.json")
-        # Leave room for both mapped trees, the bank and paving under the
-        # independent 500k cumulative reviewed-position limit.
-        profile["coverage"]["maximum_new_trees"] = 1
+        profile["coverage"]["maximum_new_trees"] = 2 if iterations else 1
         write_json(root/"wells.json", profile)
         city_vegetation.run(root/"bank/city.json", root/"street_trees", root/"wells.json")
         source = root/"street_trees/city.json"
@@ -61,8 +72,19 @@ def natural_fixture(owner, godot=None):
             *[(i, natural_bulk.build, {name: True}) for i, name in enumerate(
                 ("canopy", "scale_trees", "structure_trees", "tip_foliage", "resize_crowns",
                  "anatomy_trees", "street_height"), 6)]]:
-        out = case.folder/f"revision_{revision}"
-        build(case.parent, out, **options)
+        root = case.folder
+        out = (root/"cities" if iterations and revision >= 10 else root)/f"revision_{revision}"
+        if iterations and revision >= 11:
+            # Only this temporary project has a synthetic selection and framework.
+            if revision == 11:
+                (root/"config").mkdir()
+                shutil.copyfile(ROOT/"config/mapillary.json", root/"config/mapillary.json")
+            else:
+                shutil.copyfile(ROOT/"config/natural_planting.json", root/"config/natural_planting.json")
+            select(case.parent, root)
+            city_iterate.build(out, root=root, tree_anatomy=revision == 11, street_height=revision == 12)
+        else:
+            build(case.parent, out, **options)
         case.parent = out/"city.json"
     return case
 

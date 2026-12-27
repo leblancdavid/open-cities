@@ -113,8 +113,18 @@ Reviewed expansion can also preserve bounded analytic glazing using the frozen
 report, presentation profile and actual named glTF surfaces. Explicit selectors
 outside the historical batch are inventoried separately; excluded and unannotated
 facades stay as authored. Native checks confirm shader ownership and inherited
-render preservation. This does not enable glazing on added buildings or admit
-landscape and unrelated controller profiles.
+render preservation. Added buildings remain unglazed.
+
+`inherited_landscape_expansion_v1` checks a previously installed river
+presentation separately. It requires unchanged constrained water, an original
+atmosphere report and profile, and a 256 × 256 grayscale shoreline lookup that
+reproduces the mapped boundary and world bounds. An old profile without an
+explicit backdrop is accepted only with matching evidence in the pre-migration
+archive and the original sky recipe. Water-only profiles retain the existing
+sky. The pipeline makes no regional backdrop choice during expansion.
+Godot checks the active water and sky materials, reversible controller state
+and flow clock. The receipt includes matched shoreline and horizon views.
+
 For expansion, acquire with `--terrain-state <previous city.json>` and continue
 with terrain-aware pipeline `--state` choices. Planning rejects missing terrain,
 changed references or omitted inherited support instead of flattening the map.

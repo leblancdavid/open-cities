@@ -1,17 +1,23 @@
 """Historical selected-publication metadata through explicit reviewed expansion."""
+from collections import Counter
 import copy
 import hashlib
 from pathlib import Path
 import re
+import shutil
 
 from tools.city_package import asset_path, digest
 from tools.map_generator import atomic_json, signature
-from tools.reconstruct import ROOT, read_json
+from tools.reconstruct import ROOT, matches_written_json, read_json
 from tools.terrain_elevation import state_record
 
 CAPABILITY = "iteration_state_expansion_v1"
 KIND = "CITY_ITERATION_STATE"
 STATUS = "unassessed_review_required"
+HEIGHT = "natural_street_height"
+ANATOMY = "natural_tree_anatomy"
+TREE_REPORTS = {"occupancy": "occupancy.json", "scenery": "scenery.json",
+                "natural_planting": "planting.json", "scenery_finish": "coverage.json"}
 
 
 def policy():
@@ -27,6 +33,8 @@ def document(path, city, relative):
     target = asset_path(path, relative)
     if target.stat().st_size > policy()["maximum_json_bytes"]:
         raise ValueError("Iteration history JSON exceeds its byte budget.")
+    if digest(target) != city["files"][relative]:
+        raise ValueError("Iteration history report bytes changed: "+relative)
     value = read_json(target)
     if not isinstance(value, dict) or value.get("schema_version") != 1:
         raise ValueError("Unsupported parent finish/runtime iteration contract; explicit migration required.")
@@ -45,15 +53,15 @@ def framework(report):
     return files
 
 
-def scoped_mode(report):
+def scoped_mode(report, modes=("publish_expansion_sidewalks", "building_passages", "street_height")):
     enabled = report.get("enabled")
     if isinstance(enabled, dict) and report.get("selection_changed_during_build") is False:
-        for mode in ("publish_expansion_sidewalks", "building_passages"):
+        for mode in modes:
             if enabled.get(mode) is True and all(
                     value is False or (key == "lane_markings" and value is None)
                     for key, value in enabled.items() if key != mode):
                 return mode
-    raise ValueError("Unsupported parent finish/runtime iteration mode; expected a scoped sidewalk or passage build.")
+    raise ValueError("Unsupported parent finish/runtime iteration mode; review the original scoped build.")
 
 
 def passage_history(path, city, relative, report):
@@ -80,7 +88,171 @@ def passage_history(path, city, relative, report):
     uri_path(report.get("source_selection"), Path(path).resolve().parent)
 
 
-def history(path, city, relative, seen=()):
+def tree_build(path, city, folder):
+    """Resolve the scoped iteration and coverage via the producer's exact input hash."""
+    from tools.sidewalk_publication_iteration import uri_path
+
+    source = document(path, city, city[folder]).get("source_manifest_sha256")
+    if not isinstance(source, str) or not re.fullmatch("[a-f0-9]{64}", source):
+        raise ValueError("Missing historical tree build source hash.")
+    relative = f"iteration/{source[:16]}/report.json"
+    coverage = f"coverage/tree_{source[:16]}/report.json"
+    report = document(path, city, relative)
+    mode = folder.removeprefix("natural_")
+    scoped_mode(report, (mode,))
+    if (report.get("kind") != "CITY_ITERATION_BUILD" or
+            not framework(report) or report.get("source_city_sha256") != source or
+            report.get("source_map_sha256") != city["files"][city["map"]] or
+            report.get("candidate_created", True) is not True or report.get("network_used") is not False or
+            report.get("verification") != "pending" or report.get("visual_review") != "pending" or
+            type(report.get("build_review_required")) is not bool or
+            uri_path(report.get("source_selection"), Path(path).resolve().parent).name != "city.json"):
+        raise ValueError("Historical tree iteration lost its original source, map or review status.")
+    return relative, coverage, report
+
+
+def height_coverage(path, city, previous, current, report):
+    """The vertical cap changed report owners, leaving all tracked footprints in place."""
+    before = document(path, city, previous)
+    aliases = {ANATOMY+"/"+name: HEIGHT+"/"+name for name in ("occupancy.json", "planting.json")}
+    sources = before.get("report_sources")
+    if (before.get("kind") != "CITY_SPATIAL_DETAIL_COVERAGE" or
+            before.get("source_map_sha256") != report["source_map_sha256"] or
+            before.get("counts") != report.get("coverage") or before.get("collision_changed") is not False or
+            before.get("network_used") is not False or not isinstance(sources, dict) or
+            not aliases.keys() <= sources.keys() or not sources.items() <= city["files"].items()):
+        raise ValueError("Street-height coverage lost its anatomy source records.")
+    for old, new in aliases.items():
+        del sources[old]
+        sources[new] = city["files"][new]
+    for row in before["features"]:
+        if row.get("source_report") in aliases:
+            row["source_report"] = aliases[row["source_report"]]
+    old_svg, new_svg = [name.removesuffix("report.json")+"map.svg" for name in (previous, current)]
+    if (document(path, city, current) != before or old_svg not in city["files"] or
+            city["files"][old_svg] != city["files"].get(new_svg)):
+        raise ValueError("Street-height iteration changed spatial coverage beyond the two report aliases.")
+    return new_svg
+
+
+def height_history(path, city, relative, seen):
+    """Prove a height-only publication using the package itself, never a live selection."""
+    from tools import map_natural_preservation as natural
+    from tools.city_iterate import reviewed_tree_layer_migration
+    from tools.map_rendering_preservation import hashed_asset
+    from tools.map_riverfront_preservation import historical_successor
+    from tools.map_vegetation_preservation import revisions
+
+    # Expansion sorts JSON keys and rebases active paths. Only the first
+    # expansion needs to retain the exact unsorted build manifest.
+    if seen:
+        archive = seen[-1].removesuffix("report.json")+"source_city.json"
+        build = document(path, city, archive)
+        build_hash = city["files"][archive]
+        if (not isinstance(build.get("files"), dict) or not build["files"].items() <= city["files"].items() or
+                build.get("id") != city["id"] or build.get("visual_overrides") != city.get("visual_overrides") or
+                build["visual_layers"] != city["visual_layers"][:len(build["visual_layers"])] or
+                any(build.get(k) != city.get(k) for k in natural.FIELDS | natural.OWNERS)):
+            raise ValueError("Street-height archive lost inherited assets, descriptors or natural owners.")
+    else:
+        if Path(path).stat().st_size > policy()["maximum_json_bytes"]:
+            raise ValueError("Street-height manifest exceeds the iteration byte budget.")
+        build, build_hash = read_json(path), digest(path)
+        if build != city:
+            raise ValueError("Street-height iteration requires its exact bounded build manifest.")
+    if (not (natural.FIELDS | natural.OWNERS) <= build.keys() or
+            any(build.get(k) != HEIGHT+"/"+name for k, name in TREE_REPORTS.items())):
+        raise ValueError("Street-height iteration requires the complete natural revision and finish owners.")
+    old_run, old_coverage, previous = tree_build(path, build, ANATOMY)
+    run, coverage, report = tree_build(path, build, HEIGHT)
+    left, right = previous["framework_files"], report["framework_files"]
+    changed = sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
+    historical = {"coverage", "policy", "review_queue", "imagery_query_plan", "imagery_query_review"}
+    if (run != relative or build.get("iteration") != run or build.get("detail_coverage") != coverage or
+            not isinstance(previous.get("review_queue"), list) or
+            any(previous.get(k) != report.get(k) for k in historical) or
+            report.get("initial_framework_inventory") is not False or report.get("changed_framework_files") != changed):
+        raise ValueError("Street-height iteration changed the historical review, framework delta or publication paths.")
+    svg = height_coverage(path, build, old_coverage, coverage, report)
+
+    limit = policy()["maximum_json_bytes"]
+    chain = revisions(build, lambda name: hashed_asset(path, build, name, limit))
+    height = chain["reports"][12]
+    affected = height["profile"]["affected_ids"]
+    earlier = chain["anatomy"]
+    trees = natural.keyed(earlier["trees"])
+    mapping = height["scenes"]
+    sources = {key: earlier["scenes"][trees[key]["source_scene"]] for key in affected}
+    if (not sources or not isinstance(mapping, dict) or set(mapping) != set(sources.values()) or
+            len(mapping) != len(affected) or len(set(mapping.values())) != len(affected) or
+            any(historical_successor(scene, HEIGHT, height, "NATURAL_STREET_HEIGHT_CAP", 12)
+                not in build["files"] for scene in sources.values())):
+        raise ValueError("Street-height iteration must account for every affected street scene exactly once.")
+    inverse = {new: old for old, new in mapping.items()}
+    layers = Counter(row["scene"] for row in build["visual_layers"])
+    if any(layers[new] != 1 or layers[old] for new, old in inverse.items()):
+        raise ValueError("Missing, duplicated or superseded street-height layer.")
+
+    # Reverse only the known publication delta. Keep insertion order,
+    # every other asset hash and every original scene descriptor field.
+    additions = {run, coverage, svg, build[HEIGHT], HEIGHT+"/inherited_finish.json", *inverse,
+                 *(build[key] for key in TREE_REPORTS)}
+    if not additions <= build["files"].keys():
+        raise ValueError("Incomplete street-height publication evidence.")
+    prior = copy.deepcopy(build)
+    del prior[HEIGHT]
+    prior.update(iteration=old_run, detail_coverage=old_coverage)
+    for key, name in TREE_REPORTS.items():
+        prior[key] = ANATOMY+"/"+name
+    for layer in prior["visual_layers"]:
+        layer["scene"] = inverse.get(layer["scene"], layer["scene"])
+    for name in additions:
+        del prior["files"][name]
+    source = report["source_city_sha256"]
+    if not matches_written_json(prior, source) or not reviewed_tree_layer_migration(path, build, prior, report):
+        raise ValueError("Street-height iteration cannot reproduce its exact anatomy manifest and layer migration.")
+    return dict(build_manifest_sha256=build_hash, anatomy_manifest_sha256=source,
+                anatomy_iteration=old_run, height_report_sha256=build["files"][build[HEIGHT]],
+                scene_bindings={key: dict(previous=scene, scene=mapping[scene], sha256=build["files"][mapping[scene]])
+                                for key, scene in sorted(sources.items())},
+                applied=0, retained=len(sources), unsupported=0, deferred=0,
+                historical_verification_reused=False, review_required=True)
+
+
+def height_link(path, city, relative, report, proof, data):
+    """Bind each state to the assembly that captured the preceding iteration."""
+    from tools.map_expansion_build import expansion_key
+    from tools.map_native_resources import MAX_RESOURCE_BYTES
+    from tools.map_rendering_preservation import hashed_asset
+
+    prefix = relative.removesuffix("/iteration_state/report.json")
+    if not re.fullmatch("expansions/[a-f0-9]{16}", prefix) or relative != prefix+"/iteration_state/report.json":
+        raise ValueError("Invalid street-height expansion state path.")
+    expansion = document(path, city, prefix+"/report.json")
+    inherited = report["inherited_iteration"]
+    prior = document(path, city, inherited["report"])
+    parent = expansion["parent_manifest_sha256"]
+    key = expansion_key(parent, expansion["source_cache_sha256"], expansion["framework_sha256"])
+    if (expansion.get("kind") != "MAP_GENERATOR_BLOCKOUT_EXPANSION" or
+            expansion.get("source_cache_sha256") != city["files"].get(prefix+"/sources/expansion_cache.json") or
+            expansion.get("visual_review") != "pending" or expansion.get("native_validation") != "not_run" or
+            prefix != "expansions/"+key or (data is not None and
+            (city.get("expansion") != prefix+"/report.json" or city["map"] != prefix+"/map.json")) or
+            expansion["reviewed_preservation"]["finish_contracts"]["iteration"] != inherited or
+            expansion.get("inherited_map_sha256") != prior["source_map_sha256"] or
+            (prior["kind"] == "CITY_ITERATION_BUILD" and parent != proof["build_manifest_sha256"])):
+        raise ValueError("Street-height iteration lost its expansion parent, map or assembly evidence.")
+    # A later expansion can recheck earlier states without reading any
+    # installed predecessor. Process one archived map at a time.
+    frame = dict(map=prefix+"/map.json", files=city["files"])
+    if data is None:
+        data = read_json(hashed_asset(path, city, frame["map"], MAX_RESOURCE_BYTES))
+    elevation = read_json(hashed_asset(path, city, data["terrain"]["source"], MAX_RESOURCE_BYTES))
+    if report != state_report(parent, prior, frame, data, elevation, inherited):
+        raise ValueError("Street-height continuation changed the map, terrain, feature IDs or review state.")
+
+
+def history(path, city, relative, seen=(), *, data=None):
     if relative in seen or len(seen) >= policy()["maximum_chain_depth"]:
         raise ValueError("Iteration history is cyclic or exceeds its depth budget.")
     report = document(path, city, relative)
@@ -88,27 +260,32 @@ def history(path, city, relative, seen=()):
         raise ValueError("Unsupported parent finish/runtime iteration contract; explicit migration required.")
     files = framework(report)
     if report.get("kind") == "CITY_ITERATION_BUILD":
-        if scoped_mode(report) == "building_passages":
+        mode = scoped_mode(report)
+        if mode == "building_passages":
             passage_history(path, city, relative, report)
-        return files
+        return files, height_history(path, city, relative, seen) if mode == "street_height" else None
     if (report.get("kind") != KIND or report.get("capability") != CAPABILITY or
             report.get("enabled") != {} or report.get("verification") != "pending" or
             report.get("visual_review") != "pending" or report.get("review_required") is not True or
             report.get("new_area_status") != STATUS or report.get("historical_approvals_only") is not True):
         raise ValueError("Unsupported parent finish/runtime iteration state or inherited approval claim.")
     inherited = report.get("inherited_iteration", {})
-    prior = inherited.get("report")
+    prior = inherited.get("report") if isinstance(inherited, dict) else None
     if (not isinstance(prior, str) or city["files"].get(prior) != inherited.get("report_sha256") or
-            inherited.get("framework_files_sha256") != signature(files) or
-            history(path, city, prior, (*seen, relative)) != files):
+            inherited.get("framework_files_sha256") != signature(files)):
         raise ValueError("Iteration continuation changed historical framework inventory or report binding.")
-    return files
+    old_files, height = history(path, city, prior, (*seen, relative))
+    if old_files != files or inherited.get("street_height") != height:
+        raise ValueError("Iteration continuation changed the historical framework or street-height evidence.")
+    if height:
+        height_link(path, city, relative, report, height, data)
+    return files, height
 
 
 def inventory(path, city, data):
     relative = city["iteration"]
     report = document(path, city, relative)
-    files = history(path, city, relative)
+    files, height = history(path, city, relative, data=data)
     passage_build = report["kind"] == "CITY_ITERATION_BUILD" and scoped_mode(report) == "building_passages"
     if not passage_build and report.get("source_map_sha256") != city["files"][city["map"]]:
         raise ValueError("Iteration report map frame is stale; migrate it explicitly.")
@@ -117,7 +294,7 @@ def inventory(path, city, data):
         if (city["map"] != city["building_passages"].removesuffix("report.json")+"map.json" or
                 not inherited_passage_entries(path, city, data)):
             raise ValueError("Historical passage iteration does not describe the active retrofit.")
-    elif report["kind"] == "CITY_ITERATION_BUILD":
+    elif report["kind"] == "CITY_ITERATION_BUILD" and not height:
         from tools.sidewalk_publication_iteration import metadata
         if not city.get("terrain_sidewalks"):
             raise ValueError("Historical publication iteration lost its sidewalk report.")
@@ -127,24 +304,24 @@ def inventory(path, city, data):
             raise ValueError("Iteration build must match its original scoped publication, not a generic old report.")
         baseline = document(path, city, publication["source_city"])
         metadata(path, city, baseline, publication)
-    else:
+    elif report["kind"] == KIND and not height:
         elevation = read_json(asset_path(path, data["terrain"]["source"]))
         if (report.get("map") != city["map"] or
                 report.get("terrain_state") != state_record(elevation, data["terrain"]["support_grid"])):
             raise ValueError("Historical iteration terrain/map frame changed.")
     return dict(capability=CAPABILITY, report=relative, report_sha256=city["files"][relative],
                 framework_files_sha256=signature(files),
+                **({"street_height": height} if height else {}),
                 inherited_building_ids=sorted(row["id"] for row in data["buildings"]),
                 inherited_road_ids=sorted(row["id"] for row in data["roads"]))
 
 
-def expected(parent, original, city, data, elevation, record):
-    old = document(parent, original, record["report"])
+def state_report(parent_hash, old, city, data, elevation, record):
     added_buildings = sorted({row["id"] for row in data["buildings"]}-set(record["inherited_building_ids"]))
     added_roads = sorted({row["id"] for row in data["roads"]}-set(record["inherited_road_ids"]))
     return dict(schema_version=1, kind=KIND, capability=CAPABILITY,
         framework_files=copy.deepcopy(old["framework_files"]), framework_sha256=old["framework_sha256"],
-        source_city_sha256=digest(parent), source_map_sha256=city["files"][city["map"]], map=city["map"],
+        source_city_sha256=parent_hash, source_map_sha256=city["files"][city["map"]], map=city["map"],
         terrain_state=state_record(elevation, data["terrain"]["support_grid"]),
         inherited_iteration=record, added_building_ids=added_buildings, added_road_ids=added_roads,
         enabled={}, verification="pending", visual_review="pending", review_required=True,
@@ -156,7 +333,14 @@ def continue_state(root, parent, original, city, data, prefix, record):
     folder = root / prefix / "iteration_state"
     folder.mkdir()
     elevation = read_json(root / data["terrain"]["source"])
-    report = expected(parent, original, city, data, elevation, record)
+    old = document(parent, original, record["report"])
+    report = state_report(digest(parent), old, city, data, elevation, record)
+    if "street_height" in record and old["kind"] == "CITY_ITERATION_BUILD":
+        archive = prefix+"/iteration_state/source_city.json"
+        shutil.copyfile(parent, root/archive)
+        city["files"][archive] = digest(root/archive)
+        if city["files"][archive] != record["street_height"]["build_manifest_sha256"]:
+            raise ValueError("Street-height manifest changed while archiving the original build.")
     relative = prefix+"/iteration_state/report.json"
     atomic_json(folder / "report.json", report)
     if (folder / "report.json").stat().st_size > policy()["maximum_json_bytes"]:
@@ -170,7 +354,8 @@ def check_preserved(parent, candidate, old, city, before, after, record):
         raise ValueError("Inherited iteration inventory changed.")
     elevation = read_json(asset_path(candidate, after["terrain"]["source"]))
     report = document(candidate, city, city["iteration"])
-    if report != expected(parent, old, city, after, elevation, record):
+    prior = document(parent, old, record["report"])
+    if report != state_report(digest(parent), prior, city, after, elevation, record):
         raise ValueError("Iteration expansion changed historical inventory, lineage or new-area review state.")
     if inventory(candidate, city, after)["framework_files_sha256"] != record["framework_files_sha256"]:
         raise ValueError("Inherited framework content inventory changed during expansion.")

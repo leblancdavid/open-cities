@@ -26,6 +26,8 @@ from tools.map_street_life_preservation import FIELD as STREET_LIFE, inventory a
 from tools.map_occupancy_preservation import FIELD as OCCUPANCY, inventory as occupancy_inventory
 from tools.map_scenery_preservation import FIELD as SCENERY, inventory as scenery_inventory
 from tools.map_vegetation_preservation import FIELD as VEGETATION, inventory as vegetation_inventory
+from tools.map_landscape_preservation import inventory as landscape_inventory
+from tools import map_approved_overrides as approvals
 from tools import map_natural_preservation as natural
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
@@ -182,28 +184,34 @@ def roof_inventory(parent, city, data, limits):
                 new_roof_geometry=False)
 
 
-def presentation_profile(parent, city, limits):
-    """Check profile fields independently of the rendering and material owners."""
+def presentation_profile(parent, city, data, limits):
+    """Validate all controller fields before accepting a presentation."""
     profile = document(parent, city, city["presentation"], limits)
     validate_presentation(profile)
     allowed = {"schema_version", "description", "policy", "lighting", "materials", "paving_axis",
-               "furniture", "architectural_glazing"}
+               "furniture", "architectural_glazing", "landscape"}
     lighting_keys = {"sun_energy", "sun_color", "ambient_energy", "ambient_color", "shadow_distance_m"}
     if set(profile)-allowed:
         raise ValueError("Unsupported presentation fields require review: "+", ".join(sorted(set(profile)-allowed)))
-    if (set(profile.get("lighting", {}))-lighting_keys or
+    landscape = landscape_inventory(parent, city, data, profile) if "landscape" in profile else None
+    water_only = (landscape and set(profile) == {"schema_version", "landscape"} and
+                  landscape["native"]["backdrop"] == "none")
+    if not water_only and (set(profile.get("lighting", {}))-lighting_keys or
             not {"sun_energy", "ambient_energy", "shadow_distance_m"} <= profile.get("lighting", {}).keys()):
         raise ValueError("Only bounded static lighting is supported.")
-    return profile
+    return profile, landscape
 
 
 def inventory(parent, city, data):
-    if not any(city.get(field) for field in FIELDS):
+    approved = approvals.inventory(parent, city, data)
+    if not approved and not any(city.get(field) for field in FIELDS):
         return None
     limits = policy()
     if city.get("glazing") and not city.get("presentation"):
         raise ValueError("Inherited glazing requires its frozen presentation profile.")
     result = dict(capability=CAPABILITY)
+    if approved:
+        result[approvals.FIELD] = approved
     ground = ground_inventory(parent, city, data, limits)
     if ground:
         result["mapped_ground"] = ground
@@ -265,7 +273,9 @@ def inventory(parent, city, data):
         result["terrain_sidewalks"] = sidewalk_inventory(parent, city, data)
     if city.get("presentation"):
         relative = city["presentation"]
-        profile = presentation_profile(parent, city, limits)
+        profile, landscape = presentation_profile(parent, city, data, limits)
+        if landscape:
+            result["landscape"] = landscape
         if city.get("glazing") or "architectural_glazing" in profile:
             from tools.map_glazing_preservation import inventory as glazing_inventory
             result["glazing"] = glazing_inventory(parent, city, data)
@@ -401,6 +411,12 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited finish-state inventory changed.")
     if old.get("presentation") != city.get("presentation"):
         raise ValueError("Inherited presentation reference changed.")
+    if approvals.inventory(candidate, city, after) != contracts.get(approvals.FIELD):
+        raise ValueError("Inherited approved building override evidence changed.")
+    if "landscape" in contracts:
+        _, current = presentation_profile(candidate, city, after, policy())
+        if current != contracts["landscape"]:
+            raise ValueError("Inherited water presentation, geometry or landscape evidence changed.")
     if old.get("mapped_open_roofs") != city.get("mapped_open_roofs"):
         raise ValueError("Inherited open-roof report reference changed.")
     if "historical_design" in contracts and design_inventory(candidate, city, after) != contracts["historical_design"]:

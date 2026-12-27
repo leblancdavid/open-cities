@@ -3,6 +3,7 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import re
 import shutil
 import struct
 import tempfile
@@ -46,7 +47,52 @@ def resource_document(city, relative, doc):
     return doc
 
 
-def gltf_document(path):
+def combined_document(manifest, city, relative):
+    """Check a large expansion base by replaying the merge on indexed buffer fingerprints."""
+    from tools.map_expansion_build import CAPABILITY, expansion_key, merge_scene
+    from tools.map_generator import signature
+
+    limits = read_json(ROOT/"config/map_generator.json")["capabilities"]["indexed_expansion_base_v1"]
+    if limits["status"] != "available_with_review_limits" or limits["automatic_selection"] is not False:
+        raise ValueError("Indexed expansion bases require the bounded assembly capability.")
+    prefix = relative.removesuffix("/combined.gltf")
+
+    def pinned(name, maximum):
+        if name not in city["files"]:
+            raise ValueError("Missing indexed expansion base evidence: "+name)
+        path = asset_path(manifest, name)
+        if path.stat().st_size > maximum or digest(path) != city["files"][name]:
+            raise ValueError("Changed or over-budget indexed expansion base evidence: "+name)
+        return path
+
+    def index(name):
+        path = pinned(name, min(MAX_RESOURCE_BYTES, limits["maximum_scene_bytes"]))
+        return EmbeddedGeometry(path, MAX_JSON_BYTES, mesh_limit=limits["maximum_meshes"],
+                                accessor_limit=limits["maximum_accessors"]).doc
+
+    report = read_json(pinned(prefix+"/report.json", MAX_JSON_BYTES))
+    hashes = ("parent_manifest_sha256", "source_cache_sha256", "framework_sha256")
+    if not isinstance(report, dict) or any(not re.fullmatch("[0-9a-f]{64}", str(report.get(k))) for k in hashes):
+        raise ValueError("Missing indexed expansion base lineage.")
+    key = expansion_key(*(report[k] for k in hashes))
+    previous, added = report.get("parent_scene"), report.get("added_scene")
+    if (not isinstance(previous, str) or not previous.endswith(".gltf") or
+            report.get("kind") != "MAP_GENERATOR_BLOCKOUT_EXPANSION" or report.get("capability") != CAPABILITY or
+            prefix != "expansions/"+key or report.get("combined_scene") != relative or
+            added != prefix+"/additions.gltf" or previous in (relative, added) or
+            report["source_cache_sha256"] != city["files"].get(prefix+"/sources/expansion_cache.json") or
+            (relative == city["scene"] and city.get("expansion") != prefix+"/report.json") or
+            any(row["scene"] == relative for field in ("visual_overrides", "visual_layers")
+                for row in city.get(field, []))):
+        raise ValueError("Invalid indexed expansion base ownership or assembly evidence.")
+    current = index(relative)
+    expected = merge_scene(index(previous), index(added), "expansion_"+key+"_")
+    if signature(current) != signature(expected):
+        raise ValueError("Indexed expansion base differs from the exact archived scene merge.")
+    return current
+
+
+def gltf_document(path, *, manifest=None, city=None, relative=None):
     """Read only glTF 2.0 JSON and the optional bounded GLB BIN chunk."""
     if path.suffix.lower() != ".glb":
         if path.stat().st_size > MAX_JSON_BYTES:
@@ -54,6 +100,8 @@ def gltf_document(path):
             # bounded. Only the indexed metadata enters the dependency scan.
             if path.stat().st_size > MAX_RESOURCE_BYTES:
                 raise ValueError("Native glTF exceeds its resource byte budget.")
+            if manifest is not None and re.fullmatch(r"expansions/[0-9a-f]{16}/combined\.gltf", relative):
+                return combined_document(manifest, city, relative), None
             return EmbeddedGeometry(path, MAX_JSON_BYTES).doc, None
         return read_json(path), None
     raw = path.read_bytes()
@@ -176,7 +224,7 @@ def inspect_snapshot(manifest):
             raise ValueError("Unsupported native resource type: "+relative)
         if path.suffix.lower() not in (".gltf", ".glb"):
             continue
-        document, binary = gltf_document(path)
+        document, binary = gltf_document(path, manifest=manifest, city=data, relative=relative)
         if not isinstance(document, dict) or document.get("asset", {}).get("version") != "2.0":
             raise ValueError("Native snapshot requires glTF 2.0.")
         if restricted(resource_document(data, relative, document)):

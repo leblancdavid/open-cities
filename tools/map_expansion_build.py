@@ -17,7 +17,7 @@ from tools.city_package import asset_path, digest, validate
 from tools.map_expansion_acquisition import validate_cache
 from tools.map_generator import atomic_json, signature, toolchain, transfer_profile
 from tools.map_layout import build_layout
-from tools.reconstruct import ROOT, export_gltf, read_json
+from tools.reconstruct import ROOT, gltf_document, read_json
 from tools.river_layout import polygons, triangles, upward
 from tools.terrain_elevation import SupportGrid, load_city_state, settings
 
@@ -220,12 +220,19 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
         if city.get("presentation"):
             from tools.map_finish_preservation import presentation_profile, policy as finish_policy
             try:
-                presentation_profile(parent, city, finish_policy())
+                presentation_profile(parent, city, data, finish_policy())
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("presentation_preservation_required", str(error),
                       "Verify the inherited presentation and controller settings before expansion.")
+        from tools import map_approved_overrides as approvals
+        try:
+            approvals.inventory(parent, city, data)
+        except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+            block("override_preservation_required", str(error),
+                  "Review the archived approval, original footprint, collision and migrated replacement.",
+                  fields=sorted(approvals.EXTRA), scenes=sorted(row["scene"] for row in approvals.candidates(city)))
         for entry in sorted(city["visual_overrides"], key=lambda row: row["scene"]):
-            unknown = sorted(set(entry)-override_keys(city.get("glazing")))
+            unknown = sorted(set(entry)-override_keys(city.get("glazing"))-approvals.EXTRA)
             if unknown:
                 block("override_preservation_required", "Unsupported reviewed descriptor fields: "+", ".join(unknown),
                       "Verify the original override, terrain, visual and collision bindings.",
@@ -629,6 +636,30 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
         added_ground_faces=len(ground), added_road_faces=len(roads), added_triangles=triangle_count)
 
 
+def expansion_key(parent_hash, cache_hash, framework_hash):
+    return signature(dict(parent=parent_hash, cache=cache_hash, framework=framework_hash))[:16]
+
+
+def check_capacity(root, inherited):
+    """Count complete staged bytes, including manifests, retained history and source caches."""
+    from tools.map_native_resources import MAX_PACKAGE_BYTES
+
+    maximum = min(policy()["maximum_package_bytes"], MAX_PACKAGE_BYTES)
+    kept = added = 0
+    for path in root.rglob("*"):
+        if path.is_file():
+            if path.relative_to(root).as_posix() in inherited:
+                kept += path.stat().st_size
+            else:
+                added += path.stat().st_size
+    if kept+added > maximum:
+        raise ValueError(f"Expanded package exceeds its file-byte budget by {kept+added-maximum:,} "
+                         f"{'byte' if kept+added == maximum+1 else 'bytes'} "
+                         f"({kept} inherited + {added} new, limit {maximum}). "
+                         "Choose a smaller expansion or review the package format; retain all archived assets.")
+    return kept, added
+
+
 def build(parent, cache, output, replan=False, preserve_reviewed=False):
     parent, cache, output = map(lambda path: Path(path).resolve(), (parent, cache, output))
     if (output.exists() or output.is_relative_to(parent.parent) or parent.parent.is_relative_to(output) or
@@ -636,7 +667,7 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         raise ValueError("Choose a new output separate from the parent and source cache.")
     parent_hash, cache_hash = digest(parent), digest(cache)
     city, old_data, metadata, report, data, surfaces, counts = prepare(parent, cache, replan, preserve_reviewed)
-    key = signature(dict(parent=parent_hash, cache=cache_hash, framework=signature(toolchain())))[:16]
+    key = expansion_key(parent_hash, cache_hash, signature(toolchain()))
     prefix = "expansions/" + key
     if any(path.startswith(prefix + "/") for path in city["files"]):
         raise ValueError("Expansion output namespace already belongs to inherited content.")
@@ -654,21 +685,20 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(cache if relative == "expansion_cache.json" else asset_path(cache, relative), target)
         data["terrain"]["source"] = prefix + "/sources/elevation/elevation.json"
-        atomic_json(folder / "map.json", data)
+        atomic_json(folder / "map.json", data, compact=True)
         scene = prefix + "/combined.gltf"
-        export_gltf(surfaces, folder / "additions.gltf",
-                    batch_prefixes={"elevation_ground_": "elevation_ground", "road_": "mapped_roads",
-                                    "foundation_": "Foundation_concrete"})
-        from tools.city_elevation import load_scene
+        gltf = gltf_document(surfaces, batch_prefixes={
+            "elevation_ground_": "elevation_ground", "road_": "mapped_roads", "foundation_": "Foundation_concrete"})
+        from tools.city_elevation import embedded_buffers, load_scene
         from tools.terrain_shading import smooth_scene
-        gltf, buffers = load_scene(folder / "additions.gltf")
         rendering = settings()["rendering"]
         if rendering.get("smooth_ground_normals"):
-            smooth_scene(gltf, buffers, SupportGrid(data["terrain"]["support_grid"]), rendering["normal_sample_radius_m"])
-            atomic_json(folder / "additions.gltf", gltf)
+            smooth_scene(gltf, embedded_buffers(gltf), SupportGrid(data["terrain"]["support_grid"]),
+                         rendering["normal_sample_radius_m"])
+        atomic_json(folder / "additions.gltf", gltf, compact=True)
         parent_gltf, _ = load_scene(asset_path(parent, city["scene"]))
         combined = merge_scene(parent_gltf, gltf, "expansion_"+key+"_")
-        atomic_json(folder / "combined.gltf", combined)
+        atomic_json(folder / "combined.gltf", combined, compact=True)
         attribution = (asset_path(parent, city["attribution"]).read_text(encoding="utf-8") + "\n\n" +
                        (cache.parent / "ATTRIBUTION.md").read_text(encoding="utf-8") +
                        "\nAdded geometry is an inferred at-grade blockout, not photographic reconstruction.\n")
@@ -702,7 +732,7 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         if report.get("added_open_structures"):
             record["added_open_structures"] = report["added_open_structures"]
             record["counts"]["added_base_triangles"] = counts["added_triangles"]
-        atomic_json(folder / "report.json", record)
+        atomic_json(folder / "report.json", record, compact=True)
         result = copy.deepcopy(city)
         result["redistribution_approved"] = False  # Parent approval cannot approve newly added geography.
         result.update(map=prefix+"/map.json", scene=scene, attribution=prefix+"/ATTRIBUTION.md",
@@ -724,7 +754,7 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             added_count = record["new_area_roofs"]["added_layers"]
             record["counts"].update(added_roofs=added_count, added_roof_triangles=added_count*12,
                                      added_triangles=record["counts"]["added_base_triangles"]+added_count*12)
-            atomic_json(folder/"report.json", record)
+            atomic_json(folder/"report.json", record, compact=True)
             result = read_json(temporary/"city.json")
             result["files"][result["expansion"]] = digest(folder/"report.json")
             atomic_json(temporary/"city.json", result)
@@ -739,15 +769,18 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             validate_report(materials, result)
         if materials["review_required"]:
             raise ValueError("Scenery material coverage requires review; no automatic unknown-role finish.")
-        atomic_json(folder / "scenery_materials.json", materials)
+        atomic_json(folder / "scenery_materials.json", materials, compact=True)
         result["scenery_finish"] = prefix+"/scenery_materials.json"
         result["files"][result["scenery_finish"]] = digest(folder / "scenery_materials.json")
         atomic_json(temporary / "city.json", result)
         from tools.city_coverage import publish
-        publish(temporary / "city.json", prefix+"/coverage")
+        publish(temporary / "city.json", prefix+"/coverage", compact=True)
+        check_capacity(temporary, city["files"])
         # Assembly adds files and a combined base scene. Recheck the full
         # portable inventory before publishing a reviewed expansion.
-        final = (transfer_profile if preserve_reviewed else validate)(temporary / "city.json")
+        from tools.map_native_resources import MAX_JSON_BYTES
+        portable = preserve_reviewed or (folder / "combined.gltf").stat().st_size > MAX_JSON_BYTES
+        final = (transfer_profile if portable else validate)(temporary / "city.json")
         if city.get("traffic_data"):
             from tools.map_traffic_preservation import inventory as traffic_inventory
             traffic_inventory(temporary/"city.json", final, data)
@@ -759,8 +792,7 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         if (digest(parent) != parent_hash or digest(cache) != cache_hash or validate(parent) != city):
             raise ValueError("Parent/cache changed during assembly.")
         validate_cache(cache)
-        if sum(path.stat().st_size for path in temporary.rglob("*") if path.is_file()) > policy()["maximum_package_bytes"]:
-            raise ValueError("Expanded package exceeds its file-byte budget.")
+        check_capacity(temporary, city["files"])
         if output.exists():
             raise ValueError("Expansion destination appeared during assembly.")
         temporary.rename(output)

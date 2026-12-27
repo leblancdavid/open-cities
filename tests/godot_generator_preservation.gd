@@ -4,10 +4,12 @@ extends SceneTree
 var failures: Array[String] = []
 var texture_cache := {}
 const GLAZING_SHADER = preload("res://game/shaders/architectural_glazing.gdshader")
+const RIVER_SHADER = preload("res://game/shaders/river_surface.gdshader")
+const BASIN_SHADER = preload("res://game/shaders/basin_sky.gdshader")
 const Wind = preload("res://game/foliage_wind.gd")
 const DETAIL_FIELDS := ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage",
 	"lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery", "vegetation",
-	"natural_planting"]
+	"natural_planting", "landscape", "approved_overrides"]
 
 
 func _initialize() -> void:
@@ -72,6 +74,74 @@ func meshes(model: Node3D, prefix: String, result: Dictionary) -> void:
 		result[key] = [mesh.global_transform, mesh.visible, mesh.get_aabb(), surfaces]
 
 
+func inspect_landscape(world: Node3D) -> Dictionary:
+	var controller: Node = world.landscape_controller
+	if controller == null or controller.get_child_count() != 0 or controller.edits.size() != 1:
+		failures.append("Expected one visual-only landscape water binding.")
+		return {}
+	var spec: Dictionary = world.presentation_data.landscape
+	var backdrop: String = spec.get("backdrop", "basin")
+	var edit: Dictionary = controller.edits[0]
+	var mesh: MeshInstance3D = edit.mesh
+	var water: ShaderMaterial = controller.water_material
+	var bounds: Array = spec.water_bounds
+	var uri: String = world.CityPackage.asset_path(world.city_manifest_path, spec.shoreline)
+	var texture: Texture2D = water.get_shader_parameter("shoreline")
+	if (mesh.name != &"mapped_water" or not mesh.is_visible_in_tree() or edit.surface != 0
+			or mesh.get_active_material(0) != water or water.shader != RIVER_SHADER
+			or texture == null or texture != load(uri) or texture.get_size() != Vector2(256, 256)
+			or water.get_shader_parameter("water_bounds") != Vector4(bounds[0], bounds[1], bounds[2], bounds[3])
+			or water.get_shader_parameter("flow_time") != 0.0):
+		failures.append("Mapped water lost its shader, shoreline texture, bounds or frozen clock.")
+	var environment: Environment = controller.environment
+	if controller.use_backdrop != (backdrop == "basin") or environment != world.presentation_environment:
+		failures.append("Landscape controller does not own the recorded backdrop.")
+	if backdrop == "basin":
+		if (environment.background_mode != Environment.BG_SKY or environment.sky != controller.styled_sky
+				or not environment.sky.sky_material is ShaderMaterial or environment.sky.sky_material.shader != BASIN_SHADER):
+			failures.append("Inherited landscape sky shader changed.")
+	elif environment.sky != controller.original_sky or environment.background_mode != controller.original_background:
+		failures.append("Water-only presentation changed its original sky.")
+	controller.update_time(1.25)
+	if water.get_shader_parameter("flow_time") != 1.25:
+		failures.append("Landscape controller lost its flow clock.")
+	controller.update_time(0.0)
+	controller.set_enabled(false)
+	if (mesh.get_surface_override_material(0) != edit.original or environment.sky != controller.original_sky
+			or environment.background_mode != controller.original_background or controller.is_processing()):
+		failures.append("Disabling the landscape did not restore the original water and sky.")
+	controller.set_enabled(true)
+	controller.set_process(false)
+	if mesh.get_active_material(0) != water or water.get_shader_parameter("flow_time") != 0.0:
+		failures.append("Restoring the landscape changed its frozen water material.")
+	return {"backdrop": backdrop, "shoreline_sha256": FileAccess.get_sha256(uri),
+		"triangles": int(mesh.mesh.surface_get_array_index_len(0)/3), "flow_clock_verified": true}
+
+
+func inspect_approved_override(world: Node3D, index: int, result: Dictionary) -> void:
+	var entry: Dictionary = world.city_manifest.visual_overrides[index]
+	var model: Node3D = world.replacements[index]
+	var key: String = entry.building_id
+	var meshes_in_model := model.find_children("*", "MeshInstance3D", true, false)
+	if (not model.is_visible_in_tree() or model.position != world.vec(entry.translation)
+			or meshes_in_model.size() != 1 or not meshes_in_model[0].is_visible_in_tree()
+			or not result.buildings.has(key)):
+		failures.append("Lost approved visual or its original collision body: "+key)
+		return
+	for label: String in entry.original_visual_names:
+		var original := world.imported.find_child(label, true, false) as MeshInstance3D
+		if original == null or original.is_visible_in_tree():
+			failures.append("Missing or exposed original building surface: "+label)
+	var mesh: Mesh = meshes_in_model[0].mesh
+	var triangles := 0
+	for surface in range(mesh.get_surface_count()):
+		triangles += int(mesh.surface_get_array_index_len(surface)/3)
+	if not result.has("approved_overrides"):
+		result.approved_overrides = {}
+	result.approved_overrides[key] = {"triangles": triangles, "hidden_meshes": entry.original_visual_names.size(),
+		"collision_shapes": result.buildings[key][3].size()}
+
+
 func inspect_world(world: Node3D) -> Dictionary:
 	texture_cache.clear()
 	var result := {"render": {}, "buildings": {}, "reviewed_instances": 0}
@@ -80,6 +150,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 	result.lighting = [sun.light_energy, sun.light_color, sun.shadow_enabled,
 		environment.environment.ambient_light_energy, environment.environment.ambient_light_color]
 	result.shadow_distance = sun.directional_shadow_max_distance
+	if world.presentation_data.has("landscape"):
+		result.landscape = inspect_landscape(world)
 	meshes(world.imported, "base", result.render)
 	for index in range(world.replacements.size()):
 		meshes(world.replacements[index], "override/"+str(index), result.render)
@@ -144,6 +216,9 @@ func inspect_world(world: Node3D) -> Dictionary:
 					continue
 				shapes.append([child.transform, child.disabled, child.shape.points])
 		result.buildings[row.id] = [body.transform, body.collision_layer, body.collision_mask, shapes]
+	for index in range(world.replacements.size()):
+		if world.city_manifest.visual_overrides[index].has("front_edge_world"):
+			inspect_approved_override(world, index, result)
 	var repairs: Dictionary = world.city_manifest.get("rendering_repairs", {})
 	var repair: String = repairs.get("terrain_surface", repairs.get("terrain_normals", ""))
 	if repairs.has("paving_uv"):

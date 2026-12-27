@@ -177,6 +177,9 @@ def inventory(parent, city, data):
                       (contracts or {}).get("furniture_extension", {}).get("bindings", [])}
     signal_axes = {row["scene"]: row["native"]["axis"] for row in
                    (contracts or {}).get("intersections", {}).get("bindings", []) if row["native"]["axis"] >= 0}
+    from tools import map_approved_overrides as approvals
+    approved = {row["scene"]: row["descriptor_sha256"] for row in
+                (contracts or {}).get(approvals.FIELD, {}).get("bindings", [])}
     allowed_override = override_keys(contracts and "glazing" in contracts)
     center, size = data["ground"]["center"], data["ground"]["size"]
     ground = box(center[0]-size[0]/2, center[2]-size[2]/2, center[0]+size[0]/2, center[2]+size[2]/2)
@@ -191,6 +194,8 @@ def inventory(parent, city, data):
         signal = scope == "layer" and entry.get("signal_axis") == signal_axes.get(entry["scene"], -1)
         tree = vegetation.get(entry["scene"]) if scope == "layer" else None
         allowed_extension = ((unrecognized == {"road_fixture_support"} and path_marker) or
+                             (scope == "override" and unrecognized == approvals.EXTRA and
+                              approved.get(entry["scene"]) == signature(entry)) or
                              (unrecognized == {"signal_axis"} and signal) or
                              (tree and entry == tree["descriptor"]))
         if unrecognized and not allowed_extension:

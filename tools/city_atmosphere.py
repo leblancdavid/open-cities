@@ -31,6 +31,15 @@ def shoreline_image(data, size=256):
     return image, [x0, z0, x1-x0, z1-z0]
 
 
+def presentation_report(source_hash, backdrop):
+    return dict(kind="INFERRED_LANDSCAPE_PRESENTATION", source_city_sha256=source_hash,
+                collision_changed=False, source_map_changed=False, network_used=False,
+                shoreline_basis="Distance to existing mapped water boundary, not bathymetry.",
+                backdrop=("Artist-inferred Great Basin ridges: higher west, lower east; not surveyed."
+                          if backdrop == "basin" else "Existing city sky retained; no regional ridge assumptions."),
+                water="Visual-only flow and ripples; no displacement, transparency or screen-space effects.")
+
+
 def build(city_path, output, backdrop="basin"):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
@@ -57,12 +66,7 @@ def build(city_path, output, backdrop="basin"):
     profile["landscape"] = dict(schema_version=1, shoreline="atmosphere/shoreline.png",
                                water_bounds=bounds, backdrop=backdrop)
     write_json(folder / "presentation.json", profile)
-    report = dict(kind="INFERRED_LANDSCAPE_PRESENTATION", source_city_sha256=digest(city_path),
-                  collision_changed=False, source_map_changed=False, network_used=False,
-                  shoreline_basis="Distance to existing mapped water boundary, not bathymetry.",
-                  backdrop=("Artist-inferred Great Basin ridges: higher west, lower east; not surveyed."
-                            if backdrop == "basin" else "Existing city sky retained; no regional ridge assumptions."),
-                  water="Visual-only flow and ripples; no displacement, transparency or screen-space effects.")
+    report = presentation_report(digest(city_path), backdrop)
     write_json(folder / "report.json", report)
     (folder / "ATTRIBUTION.md").write_text(
         "# Landscape presentation\n\nOriginal procedural river shading"+

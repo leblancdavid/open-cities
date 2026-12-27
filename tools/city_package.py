@@ -235,6 +235,19 @@ def validate(manifest):
     return data
 
 
+def approved_descriptor(entry, folder):
+    """The packaged, flat-map visual fields of a reviewed building approval."""
+    return dict(
+        building_id=entry["building_id"], scene=folder + "/building.gltf",
+        attribution=folder + "/ATTRIBUTION.md",
+        original_visual_names=entry["original_visual_names"],
+        translation=entry["replacement_translation"],
+        front_edge_world=entry["front_edge_world"],
+        inspection_camera=entry["inspection_camera"],
+        collision_policy="Original map collision, unchanged.",
+        inferred=entry.get("approximation_inferred", []))
+
+
 def build(source, output, city_id, name, overrides=()):
     """Package a map_layout export and approved visual overrides; refuse overwrite."""
     source, output = Path(source), Path(output)
@@ -281,15 +294,7 @@ def build(source, output, city_id, name, overrides=()):
             if (manifest.parent / filename).is_file():
                 copies[f"{folder}/{filename}"] = manifest.parent / filename
         copies[f"{folder}/approval.json"] = manifest
-        visual.append(dict(
-            building_id=entry["building_id"], scene=folder + "/building.gltf",
-            attribution=folder + "/ATTRIBUTION.md",
-            original_visual_names=entry["original_visual_names"],
-            translation=entry["replacement_translation"],
-            front_edge_world=entry["front_edge_world"],
-            inspection_camera=entry["inspection_camera"],
-            collision_policy="Original map collision, unchanged.",
-            inferred=entry.get("approximation_inferred", [])))
+        visual.append(approved_descriptor(entry, folder))
     # Current generators emit embedded-buffer glTF. Fail before copy if dependencies
     # would otherwise be silently omitted; supplied packages may have hashed binaries.
     for relative, path in copies.items():

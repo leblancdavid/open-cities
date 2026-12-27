@@ -89,15 +89,15 @@ def index_payloads(raw, budget):
     return doc, spans
 
 
-def check_layout(doc):
+def check_layout(doc, *, mesh_limit=128, accessor_limit=2048):
     if (set(doc) != {"asset", "scene", "scenes", "nodes", "meshes", "materials",
                      "buffers", "bufferViews", "accessors"} or
             doc["asset"] != dict(version="2.0", generator="Open Corners offline pipeline") or
             type(doc["scene"]) is not int or doc["scene"] != 0 or
-            not 1 <= len(doc["nodes"]) == len(doc["meshes"]) <= 128 or
+            not 1 <= len(doc["nodes"]) == len(doc["meshes"]) <= mesh_limit or
             doc["scenes"] != [dict(nodes=list(range(len(doc["nodes"]))))] or
-            not 1 <= len(doc["materials"]) <= 128 or
-            not 1 <= len(doc["accessors"]) == len(doc["bufferViews"]) <= 2048):
+            not 1 <= len(doc["materials"]) <= mesh_limit or
+            not 1 <= len(doc["accessors"]) == len(doc["bufferViews"]) <= accessor_limit):
         raise ValueError("Unsupported packed scene; expected flat offline triangle geometry.")
     for i, (spec, view) in enumerate(zip(doc["accessors"], doc["bufferViews"])):
         width = WIDTHS.get((spec["componentType"], spec["type"]))
@@ -132,14 +132,14 @@ def check_layout(doc):
 class EmbeddedGeometry:
     """Read-only metadata with payload fingerprints and lazy individual buffers."""
 
-    def __init__(self, path, metadata_budget=MAX_METADATA_BYTES):
+    def __init__(self, path, metadata_budget=MAX_METADATA_BYTES, *, mesh_limit=128, accessor_limit=2048):
         self.path = Path(path)
         with self.path.open("rb") as source:
             if not 0 < source.seek(0, 2) <= MAX_PACKED_BYTES:
                 raise ValueError("Packed geometry exceeds its byte budget.")
             with mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as raw:
                 self.doc, self.spans = index_payloads(raw, min(metadata_budget, MAX_METADATA_BYTES))
-        check_layout(self.doc)
+        check_layout(self.doc, mesh_limit=mesh_limit, accessor_limit=accessor_limit)
 
     def batch_triangles(self):
         """Stricter import profile for large, append-only exporter histories."""

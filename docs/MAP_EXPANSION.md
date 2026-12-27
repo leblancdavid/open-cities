@@ -57,6 +57,29 @@ for the remaining uncaptured views separately.
 .\.venv\Scripts\python.exe -m tests.export_reviewed_expansion_fixture --design-archive --suffix YOUR_NEW_SUFFIX
 ```
 
+### Previously approved building replacements
+
+`approved_building_override_expansion_v1` handles privately packaged,
+terrain-migrated `buildings/<index>/building.gltf` replacements. Each active
+replacement must have exactly one archived approval and preview. The validator
+checks the original map and base scene, review restrictions, attribution,
+building identity, original wall and roof names, footprint, collision, front
+edge, transform and inspection camera. It measures the installed shell's
+topology, bounds, base and decorative envelope. The shared terrain migration
+must explain the active heights of the shell, front edge and camera.
+
+An approval can predate traffic enrichment. In that case the traffic archive
+must account for every original road. Removing only the recorded traffic
+fields in memory must reproduce the approved map hash. The enriched map and
+all original files stay intact. Missing approvals, ambiguous bindings and
+unexplained map edits stop the batch. The limits are 32 replacements, 50,000
+triangles per shell and 16 MiB per evidence file.
+
+Each approved building gets a matched inspection view and native visibility
+and collision checks. The existing approval covers only that inherited
+replacement. Expansion grants no permission to reconstruct new buildings,
+use imagery, distribute the package or select the candidate.
+
 ### Historical terrain migration
 
 An eligible `--preserve-reviewed` parent can carry its flat-to-DEM migration
@@ -74,6 +97,23 @@ verification must pass for the current parent and candidate.
 ```powershell
 .\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --migration-archive --suffix YOUR_NEW_SUFFIX
 ```
+
+### Inherited water presentation
+
+`inherited_landscape_expansion_v1` preserves the active water shader on
+unchanged constrained water. It checks the original atmosphere report,
+profile and credits and reproduces the 256 × 256 shoreline pixels and
+world bounds from mapped water. The visible `mapped_water` surface must
+match the original migrated triangles or the shared DEM tessellation
+at float32 precision. Replay is bounded to 4,096 input triangles, 32,768
+grid cells and 32,768 rendered triangles.
+
+An explicit `backdrop: "none"` retains the existing sky. An older profile
+without a backdrop selector requires the identical pre-migration landscape
+and water records and the original basin recipe. Expansion never chooses a
+regional sky or extends mapped water. The constrained terrain and bridge
+checks still apply. Native checks cover both controllers and the matched
+shore and horizon views.
 
 ### Legacy terrain rendering repairs
 
@@ -340,6 +380,10 @@ To reproduce a network-free expansion with a park, woodland, riverbank,
 wind-controlled planter and two parked cars, use a fresh suffix. The
 fixture runs the real revision producers once to create its parent. The
 second expansion reverses the synthetic source order and adds a building.
+Add `--iterations` to publish the last two revisions through an isolated
+selected-map workflow. This also exercises the [street-height history
+checks](ITERATION_EXPANSION_STATE.md#street-height-publications) and the
+historical water and sky profile.
 
 ```powershell
 .\.venv\Scripts\python.exe -m tests.export_natural_expansion_fixture --godot $Godot --suffix sample
@@ -763,6 +807,33 @@ grade and a 2 GiB candidate budget. Exceeding a budget never drops inherited
 features. The 10 µm clipping tolerance handles numerical boundary slivers, not
 placement/clearance relaxation.
 
+### Package capacity and combined scenes
+
+New map, additions, combined scene, assembly report, final material audit
+and coverage JSON use compact serialization without rounding. Canonical
+signatures, source cache files, historical assets and earlier reports keep
+their existing encodings. Assembly counts the entire staged directory,
+including the new manifest, source cache, continuation records, materials
+and coverage. If it exceeds the limit, the error reports the inherited and
+new byte counts and the excess. Choose a smaller area or review the storage
+format before retrying. Never remove evidence to fit the budget.
+
+For combined scenes over 16 MiB, the [indexed base check](MAP_NATIVE_VALIDATION.md#combined-expansion-bases)
+replays the exact merge, including every buffer fingerprint. It also checks
+the archived combined scenes on later expansions. No other asset gains a
+higher mesh limit.
+
+To exercise dense bases, approved buildings or explicit water-only profiles
+with synthetic data, use a fresh suffix. Each command creates a parent and
+two expansions under `work/<profile>_expansion_sample`. Verify the first
+against `parent` and the repeat against `first` as in the planting example.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_preservation_fixture dense --suffix sample
+.\.venv\Scripts\python.exe -m tests.export_preservation_fixture approved --suffix sample
+.\.venv\Scripts\python.exe -m tests.export_preservation_fixture water --suffix sample
+```
+
 ### Stale plans and quality boundaries
 
 By default, stale generator/source/parent plans block assembly. After a generator
@@ -864,8 +935,9 @@ and joins the same explicit `--preserve-reviewed` loop. It accepts:
   are not substitutes for missing geometry. Explicit material selections and
   definition/texture signatures must agree with the inherited asset.
 * Static presentation lighting and world-coordinate opaque material selectors on
-  existing replacement meshes. Landscape/water/backdrops, architectural glazing,
-  road-UV adaptation, new controllers and unknown runtime fields remain blocked.
+  existing replacement meshes. [Water and sky](#inherited-water-presentation),
+  architectural glazing and road UVs require their own preservation checks.
+  New controllers and unknown runtime fields remain blocked.
   Furniture profile data can be retained as metadata; placement is never rerun.
 * At most 4,096 choice rows and 16 MiB per state/report/profile JSON. Budget
   exhaustion blocks the operation rather than dropping old decisions.

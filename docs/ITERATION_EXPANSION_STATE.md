@@ -2,13 +2,15 @@
 
 `iteration_state_expansion_v1` extends the existing offline
 `assemble-expansion --preserve-reviewed` path for a **bounded typed input**:
-scoped sidewalk-publication iteration records, passage retrofit iteration
-records with their exact archived source manifest, or historical state produced
-by this adapter. General old iteration modes and fixture roots remain unsupported.
+scoped sidewalk publications, passage retrofits with an archived source manifest,
+street-height publications with a verifiable anatomy predecessor, or historical
+state produced by this adapter. Other build modes and fixture roots remain
+unsupported.
 
-The parent must otherwise satisfy the existing generator-owned, unconstrained,
-at-grade DEM expansion contract. Acquisition still needs its inherited terrain
-state. No selected package is regenerated or edited in place.
+The parent must independently pass the generator-owned or source-backed DEM
+expansion checks. Inherited water and bridges require the constrained terrain
+adapter. Acquisition needs the parent's terrain state. The build writes a
+separate candidate.
 
 ## What is retained
 
@@ -32,6 +34,29 @@ receipts cannot be reused for the changed package.
 `city_iterate plan` can compare the retained framework inventory with current
 shared content. `city_iterate verify/promote` rejects historical state as a
 fresh iteration candidate; a new explicit build is required.
+
+## Street-height publications
+
+The supported pair is a `tree_anatomy` build followed by a `street_height`
+build. Both must preserve the source map and record pending verification and
+visual review. The validator checks their framework inventories and the exact
+file delta. Each capped tree must have a single active successor and a unique
+predecessor scene. The independent planting and vegetation checks still verify
+the geometry, height cap, materials, support and wind settings.
+
+The validator reverses only the recorded scene substitutions, report references
+and height-only file additions in memory. The resulting anatomy manifest must
+reproduce its recorded SHA-256 with the original JSON field order and either LF
+or CRLF line endings. The selected-map layer migration check must also pass.
+Coverage can change the planting and occupancy report paths and their hashes;
+the spatial records and coverage SVG must otherwise match.
+
+The first expansion stores the original build manifest verbatim beside its
+iteration state as `source_city.json`. Later expansions reuse that single copy.
+Every continuation checks the archived files, descriptors, framework inventory,
+parent and expansion namespace, terrain state and added feature IDs. The
+validator needs neither the old selected directory nor a rerun of the tree
+generators. The recorded retained count covers the capped scenes only.
 
 ## Repeated expansion and later publication
 
@@ -59,8 +84,18 @@ lighting/collision, integration and every planned seam-side drive.
 This builds an invented scoped publication, expands it and retains historical
 metadata in a separate project under ignored `work/`. Only that invented
 project has a source selection. No real `city.local.json` is created or changed,
-and no candidate is automatically reviewed/promoted. The absent real selection
-still blocks real-map application.
+and no candidate is automatically reviewed/promoted.
+
+For a pair of synthetic expansions with two capped street trees and an
+inherited landscape, use:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_natural_expansion_fixture `
+  --iterations --suffix height_review --godot $Godot
+```
+
+Under `work/natural_expansion_height_review`, verify `first` against `parent`
+and `repeat` against `first`. Both require fresh receipts.
 
 The first actual native fixture, `work/iteration_state_fixture_state_v1/`,
 passed with a current receipt under `work/native/verification.json`.
