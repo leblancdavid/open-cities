@@ -29,11 +29,17 @@ package verification does not require its old offline generator to be unchanged.
 1. Python package validation; expansion parent identity, inherited asset hashes,
    map/collision prefixes, glTF array prefixes, spawn and coordinate-frame checks.
 2. A private project snapshot under the output folder, with copied runtime,
-   materials, verifier scripts and manifest-listed package resources. Neither the
-   selected project nor immutable job checkpoints receive engine import sidecars.
+   materials, verifier scripts and manifest-listed package resources. The
+   [surface texture generator](SURFACE_MATERIALS.md) authors a `.png.import`
+   file for each packed map under `assets/materials/surfaces/`. These runtime
+   settings are hashed, copied and checked after import. Default editor
+   settings change mipmaps, alpha processing and normal maps. No import
+   settings come from city packages. The selected project and immutable
+   job checkpoints receive no engine-generated files.
 3. Cold import with the custom UI theme temporarily disabled in the sandbox
-   until its fonts are imported; then exact project configuration is restored and
-   a second import must pass. Engine errors are not suppressed.
+   until its fonts are imported. Restore the exact project configuration,
+   import any [large batches](#large-embedded-scenes) individually, and run
+   a final import of the complete project. Engine errors fail verification.
 4. Native integration: package initialization, visual toggles and collision
    consistency using the existing generic integration smoke.
 5. Deterministically choose one clear straight 40 m mapped-road span. Sample
@@ -167,23 +173,83 @@ The native snapshot has its own bounded data-only profile, separate from the
 stricter generator export/install profile. It accepts glTF 2.0 and GLB 2.0,
 embedded buffers/images, and explicitly hashed package-local `.bin`, PNG and JPEG
 dependencies. Bytes and resource associations are copied unchanged; unlisted
-files and import sidecars are never copied. No URL fetching, traversal, encoded
+files and package import sidecars are never copied. No URL fetching, traversal, encoded
 path aliases, package scripts, Godot scenes/resources, extensions or unknown glTF
 extras are accepted. Only the existing `inferred`/`surface_roles` extras are
 supported. Unsupported packages are rejected, not stripped or converted.
 
 ### Large embedded scenes
 
-Each resource is limited to 128 MiB. Manifests, GLB JSON chunks and ordinary
+The ordinary file limit is 128 MiB. Manifests, GLB JSON chunks and ordinary
 glTF documents are limited to 16 MiB. For larger flat triangle scenes from
 the offline exporter, `tools.embedded_geometry` memory-maps the original
 file, fingerprints its embedded buffers and parses up to 16 MiB of metadata.
-It accepts at most 64 buffers of up to 40 MiB decoded each. The index checks
-the payload format, declared lengths, accessor bounds and mesh layout.
-Geometry checks decode requested buffers after confirming their fingerprints.
-The snapshot and transfer copy the original bytes, including unused history.
-Inspection of a larger offline archive grants no exception to the native
-resource or package limits.
+It accepts at most 64 buffers of up to 40 MiB decoded each, 128 nodes and
+2,048 accessors. Geometry checks decode individual buffers after confirming
+their fingerprints.
+
+Above 128 MiB, `large_embedded_scene_import_v1` accepts only flat `.gltf`
+visual batches and archived revisions from the offline exporter. The maximum
+file size is 384 MiB. Base scenes, GLB, transforms, external dependencies,
+import hints, shared or overlapping arrays and unaccounted payload tails are
+outside this profile. Each mesh must have its own named two-sided material
+and a single position/normal/index triple with sequential triangle indices.
+The reader checks every buffer, including superseded arrays, for finite
+values, exact extrema, unit normals and valid indices. A superseded original
+mesh can contain indexed quads.
+
+Per package, the large scenes together have these limits:
+
+| Measure | Maximum |
+|---|---:|
+| Files, including inactive archives | 4 |
+| Decoded buffers, including superseded geometry | 640 MiB |
+| Imported triangles per scene | 1,200,000 |
+| Imported triangles across all large files | 3,000,000 |
+| Active triangles across all large scene placements, counting repeats | 1,200,000 |
+
+The native snapshot and portable transfer share these checks and the
+8,192-asset, 2 GiB package limit, including the manifest's bytes. Both copy
+the original files with all their history. The final generator validation
+record must fit too. Reviewed expansion applies its own cumulative geometry
+limits to the complete visual inventory.
+
+During isolated verification, the bootstrap project contains only ordinary
+files. Each subsequent `large_import_NN` process sees one additional large
+file, in sorted snapshot path order. Copies of the same asset in the parent
+and candidate require separate imports. The `large_scenes` gate loads every
+imported scene, including inactive history. Godot checks the visible mesh
+children, identity transforms and two-sided materials and reports the source
+hash and triangle count per mesh in `large_scenes.json`. Receipt checks
+recompute the expected inventory, file hashes and counts from both packages
+and require the ordered import gates, logs, matching readback, camera plan
+and captures for both sides of an expansion. The limits bound input size
+and simultaneous new imports. The editor's memory use still depends on the
+imported content and host.
+
+Use the same Godot build to import both sides of a visual comparison.
+The local project may still load scenes imported by an older editor.
+Godot 4.5 and 4.6 can produce different vertex order and automatic levels
+of detail from identical glTF bytes. A matching renderer version alone
+does not establish a matching import. Compare the two fresh snapshots
+first and preserve the local cache for diagnosis if it differs.
+
+To exercise this with the shared street-furniture kit, a historical batch
+and two placements of the active scene, use a fresh suffix. The fixture
+subdivides the same surfaces and appends revisions in different triangle
+orders. Both generated files exceed 128 MiB. The second expansion reverses
+source enumeration. Allow several GiB of free disk space for the copies.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_large_scene_fixture --suffix sample
+$Map = "work\large_expansion_sample"
+.\.venv\Scripts\python.exe -m tools.map_generator verify --godot $Godot `
+  --parent "$Map\parent\city.json" --package "$Map\first\city.json" --output "$Map\check_first"
+.\.venv\Scripts\python.exe -m tools.map_generator verify --godot $Godot `
+  --parent "$Map\first\city.json" --package "$Map\repeat\city.json" --output "$Map\check_repeat"
+```
+
+### GLB dependencies
 
 GLB headers, chunk layout and embedded BIN lengths are checked before import.
 Godot still validates mesh and image semantics. This profile assumes trusted
@@ -257,10 +323,9 @@ $Receipt = Join-Path work\my_handoff $Handoff.current_receipt
 
 Install checks the receipt before copying and again on staged bytes before
 atomic publication. Missing, failed, stale or internal-stage-only receipts cannot
-authorize a changed final export. The existing strict export/install resource
-profile is unchanged; GLB native support is not permission to install GLB.
-Required-verification arguments without the explicit flag are rejected rather
-than suggesting approval while taking an unverified path.
+authorize a changed final export. The strict export/install resource profile
+still excludes general GLB, even after a successful native check. The CLI
+rejects verification arguments without the explicit flag.
 
 The focused handoff suite passed 12 tests. Actual Godot 4.6.3 verified exports and
 receipt-required installs passed for flat and terrain-expansion fixtures, with

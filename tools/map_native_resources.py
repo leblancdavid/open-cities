@@ -1,4 +1,5 @@
-"""Bounded data-only resource profile for native snapshots, not game installation."""
+"""Bounded package resources, shared large-scene checks and native snapshots."""
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -7,12 +8,13 @@ import struct
 import tempfile
 
 from tools.city_package import asset_path, digest, validate
-from tools.embedded_geometry import EmbeddedGeometry
-from tools.reconstruct import read_json
+from tools.embedded_geometry import EmbeddedGeometry, MAX_PACKED_BYTES, exporter_header
+from tools.reconstruct import ROOT, read_json
 
 MAX_RESOURCE_BYTES = 128 * 1024**2
 MAX_JSON_BYTES = 16 * 1024**2
 MAX_PACKAGE_BYTES = 2 * 1024**3
+LARGE_CAPABILITY = "large_embedded_scene_import_v1"
 ALLOWED = {".json", ".geojson", ".gltf", ".glb", ".bin", ".png", ".jpg", ".jpeg",
            ".md", ".txt", ".svg"}
 
@@ -85,7 +87,70 @@ def restricted(value):
     return isinstance(value, list) and any(restricted(item) for item in value)
 
 
-def inspect_package(manifest):
+def large_policy():
+    policy = read_json(ROOT / "config/map_generator.json")["capabilities"][LARGE_CAPABILITY]
+    if policy["status"] != "available_with_review_limits" or policy["automatic_selection"] is not False:
+        raise ValueError("Large scene import requires its review-limited capability.")
+    return policy
+
+
+def large_scene_inventory(city, paths, sizes):
+    """Charge all large assets, including archives, before decoding any geometry."""
+    large = sorted(key for key, size in sizes.items() if size > MAX_RESOURCE_BYTES)
+    if not large:
+        return {}
+    limits = large_policy()
+    if len(large) > limits["maximum_scenes"]:
+        raise ValueError("Large scene count exceeds its package budget.")
+    # This runs before general manifest validation. Never let a document
+    # reader treat one of these large files as a map, report or base scene.
+    ordinary = {value for value in city.values() if isinstance(value, str)}
+    instances = Counter()
+    for field in ("visual_overrides", "visual_layers"):
+        entries = city.get(field, [])
+        if not isinstance(entries, list):
+            raise ValueError("Expected an array of visual descriptors: "+field)
+        for row in entries:
+            if not isinstance(row, dict) or not isinstance(row.get("scene"), str):
+                raise ValueError("Missing visual scene reference: "+field)
+            instances[row["scene"]] += 1
+            if isinstance(row.get("attribution"), str):
+                ordinary.add(row["attribution"])
+    batches, records = {}, {}
+    decoded = imported = instanced = 0
+    for relative in large:
+        path = paths[relative]
+        if (relative in ordinary or Path(relative).suffix != ".gltf" or path.suffix != ".gltf" or
+                sizes[relative] > MAX_PACKED_BYTES or not exporter_header(path)):
+            raise ValueError("Native resource exceeds its ordinary byte budget: "+relative)
+        try:
+            batch = EmbeddedGeometry(path, MAX_JSON_BYTES)
+            if restricted(batch.doc):
+                raise ValueError("Unsupported large scene extras or extensions.")
+            meshes = batch.batch_triangles()
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError, RecursionError) as error:
+            raise ValueError(f"Unsupported large scene {relative}: {error}") from error
+        amount = sum(span[2] for span in batch.spans)
+        triangles = sum(meshes.values())
+        decoded += amount
+        imported += triangles
+        instanced += instances[relative]*triangles
+        if decoded > limits["maximum_decoded_bytes"]:
+            raise ValueError("Large scene decoded history exceeds its package byte budget.")
+        if triangles > limits["maximum_scene_triangles"] or imported > limits["maximum_import_triangles"]:
+            raise ValueError("Large scene import exceeds its triangle budget.")
+        if instanced > limits["maximum_instanced_triangles"]:
+            raise ValueError("Large scene instances exceed their triangle budget.")
+        records[relative] = dict(sha256=city["files"][relative], meshes=meshes, instances=instances[relative],
+                                 bytes=sizes[relative], decoded_bytes=amount)
+        batches[relative] = batch
+    for batch in batches.values():
+        batch.check_batch_payloads()
+    return records
+
+
+def resource_inventory(manifest):
+    """Apply file and package budgets before general validation or copying."""
     manifest = Path(manifest)
     if manifest.stat().st_size > MAX_JSON_BYTES:
         raise ValueError("Native manifest exceeds its byte budget.")
@@ -93,14 +158,20 @@ def inspect_package(manifest):
     if not isinstance(data, dict):
         raise ValueError("Native manifest must be an object.")
     files = data.get("files", {})
-    if not isinstance(files, dict) or len(files) > 8192 or manifest.stat().st_size > MAX_JSON_BYTES:
+    if not isinstance(files, dict) or len(files) > 8192:
         raise ValueError("Native package exceeds its file/byte budget.")
     paths = {relative: asset_path(manifest, relative) for relative in files}
-    sizes = [path.stat().st_size for path in paths.values()]
-    if (any(size > MAX_RESOURCE_BYTES for size in sizes) or
-            sum(sizes) + manifest.stat().st_size > MAX_PACKAGE_BYTES):
+    sizes = {key: path.stat().st_size for key, path in paths.items()}
+    if sum(sizes.values()) + manifest.stat().st_size > MAX_PACKAGE_BYTES:
         raise ValueError("Native resource/package exceeds its byte budget.")
+    return data, paths, large_scene_inventory(data, paths, sizes)
+
+
+def inspect_snapshot(manifest):
+    data, paths, large = resource_inventory(manifest)
     for relative, path in paths.items():
+        if relative in large:
+            continue  # The narrower profile has already checked all URI and metadata fields.
         if path.suffix.lower() not in ALLOWED and not archived_occupancy_asset(data, relative):
             raise ValueError("Unsupported native resource type: "+relative)
         if path.suffix.lower() not in (".gltf", ".glb"):
@@ -142,12 +213,19 @@ def inspect_package(manifest):
                 raise ValueError("Missing/unhashed native dependency: "+dependency)
             if is_buffer and paths[dependency].stat().st_size != entry.get("byteLength"):
                 raise ValueError("Native buffer byteLength mismatch.")
-    return validate(manifest)
+    if validate(manifest) != data:
+        raise ValueError("Package changed during native inspection.")
+    return data, large
+
+
+def inspect_package(manifest):
+    return inspect_snapshot(manifest)[0]
 
 
 def copy_snapshot(manifest, output):
     """Copy manifest-listed bytes only; never copy import sidecars or scripts."""
     manifest, output = Path(manifest).resolve(), Path(output).resolve()
+    original = digest(manifest)
     city = inspect_package(manifest)
     if (output.exists() or output.is_relative_to(manifest.parent) or
             manifest.parent.is_relative_to(output)):
@@ -159,7 +237,8 @@ def copy_snapshot(manifest, output):
             target = temporary / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(manifest if relative == "city.json" else asset_path(manifest, relative), target)
-        if digest(temporary / "city.json") != digest(manifest) or inspect_package(temporary / "city.json") != city:
+        if (digest(temporary / "city.json") != original or digest(manifest) != original or
+                inspect_package(temporary / "city.json") != city):
             raise ValueError("Package changed during native snapshot.")
         if output.exists():
             raise ValueError("Native snapshot destination appeared during copy.")

@@ -410,13 +410,15 @@ def expand(parent, bbox, job, allow_download=False, preserve_reviewed=False):
 
 def transfer_profile(manifest):
     """Validate the complete portable resource inventory without copying it."""
-    from tools.map_native_resources import archived_occupancy_asset, gltf_document, resource_document, restricted
+    from tools.map_native_resources import (archived_occupancy_asset, gltf_document, resource_document,
+                                            resource_inventory, restricted)
 
     manifest = Path(manifest)
-    city = validate(manifest)
+    city, paths, large = resource_inventory(manifest)
     allowed = {".json", ".geojson", ".gltf", ".md", ".txt", ".png", ".svg"}
-    for relative in city["files"]:
-        path = asset_path(manifest, relative)
+    for relative, path in paths.items():
+        if relative in large:
+            continue
         if path.suffix.lower() not in allowed and not archived_occupancy_asset(city, relative):
             raise ValueError("Unsupported import resource type: " + relative)
         if path.suffix.lower() == ".glb":
@@ -436,12 +438,15 @@ def transfer_profile(manifest):
                     entry.get("uri") and not entry["uri"].startswith("data:")
                     for entry in gltf.get("buffers", []) + gltf.get("images", [])):
                 raise ValueError("Import requires embedded glTF with only known extras/extensions policy.")
+    if validate(manifest) != city:
+        raise ValueError("Package changed during transfer inspection.")
     return city
 
 
 def copy_package(manifest, output, receipt=None, *, before_publish=None):
     """Atomic directory handoff for this slice's strict, embedded-glTF profile."""
     manifest, output = Path(manifest).resolve(), Path(output).resolve()
+    original = digest(manifest)
     city = transfer_profile(manifest)
     if (output.exists() or output == manifest.parent or
             output.is_relative_to(manifest.parent) or manifest.parent.is_relative_to(output)):
@@ -453,6 +458,8 @@ def copy_package(manifest, output, receipt=None, *, before_publish=None):
             target = temporary / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(manifest if relative == "city.json" else asset_path(manifest, relative), target)
+        if digest(temporary / "city.json") != original or read_json(temporary / "city.json") != city:
+            raise ValueError("Source manifest changed during transfer.")
         if receipt is not None:
             if "generator_validation.json" in city["files"] or (temporary / "generator_validation.json").exists():
                 raise ValueError("Reserved generator validation path.")
@@ -460,7 +467,10 @@ def copy_package(manifest, output, receipt=None, *, before_publish=None):
             copied = read_json(temporary / "city.json")
             copied["files"]["generator_validation.json"] = digest(temporary / "generator_validation.json")
             atomic_json(temporary / "city.json", copied)
-        validate(temporary / "city.json")
+            # The final validation record also counts against the handoff limits.
+            transfer_profile(temporary / "city.json")
+        else:
+            validate(temporary / "city.json")
         if before_publish is not None:
             before_publish(temporary / "city.json")
         if output.exists():

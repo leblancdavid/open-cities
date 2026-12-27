@@ -4,6 +4,7 @@ import math
 import re
 
 from tools.city_package import asset_path, digest, validate_inspection_views, validate_presentation, vector
+from tools.embedded_geometry import inspection_metadata
 from tools.city_mapped_paving import GROUND_FINISHES, MAX_TRIANGLES, ground_candidate, material
 from tools.map_generator import atomic_json, signature
 from tools.map_road_paint_preservation import FIELDS as ROAD_PAINT_FIELDS, inventory as road_paint_inventory
@@ -181,6 +182,21 @@ def roof_inventory(parent, city, data, limits):
                 new_roof_geometry=False)
 
 
+def presentation_profile(parent, city, limits):
+    """Check profile fields independently of the rendering and material owners."""
+    profile = document(parent, city, city["presentation"], limits)
+    validate_presentation(profile)
+    allowed = {"schema_version", "description", "policy", "lighting", "materials", "paving_axis",
+               "furniture", "architectural_glazing"}
+    lighting_keys = {"sun_energy", "sun_color", "ambient_energy", "ambient_color", "shadow_distance_m"}
+    if set(profile)-allowed:
+        raise ValueError("Unsupported presentation fields require review: "+", ".join(sorted(set(profile)-allowed)))
+    if (set(profile.get("lighting", {}))-lighting_keys or
+            not {"sun_energy", "ambient_energy", "shadow_distance_m"} <= profile.get("lighting", {}).keys()):
+        raise ValueError("Only bounded static lighting is supported.")
+    return profile
+
+
 def inventory(parent, city, data):
     if not any(city.get(field) for field in FIELDS):
         return None
@@ -249,21 +265,14 @@ def inventory(parent, city, data):
         result["terrain_sidewalks"] = sidewalk_inventory(parent, city, data)
     if city.get("presentation"):
         relative = city["presentation"]
-        profile = document(parent, city, relative, limits)
-        validate_presentation(profile)
-        allowed = {"schema_version", "description", "policy", "lighting", "materials", "paving_axis", "furniture"}
+        profile = presentation_profile(parent, city, limits)
         if city.get("glazing") or "architectural_glazing" in profile:
             from tools.map_glazing_preservation import inventory as glazing_inventory
             result["glazing"] = glazing_inventory(parent, city, data)
-            allowed.add("architectural_glazing")
-        lighting_keys = {"sun_energy", "sun_color", "ambient_energy", "ambient_color", "shadow_distance_m"}
         material_keys = {"kind", "color", "variation", "joint_spacing_m", "joint_width_m", "coordinates"}
-        if (set(profile)-allowed or set(profile.get("lighting", {}))-lighting_keys or
-                not {"sun_energy", "ambient_energy", "shadow_distance_m"} <= profile.get("lighting", {}).keys()):
-            raise ValueError("Only bounded static lighting/opaque presentation is supported; landscape/glazing need review.")
         selectors = set()
         for entry in city["visual_overrides"]:
-            scene = read_json(asset_path(parent, entry["scene"]))
+            scene = inspection_metadata(asset_path(parent, entry["scene"]))
             selectors.update(node.get("name") for node in scene["nodes"] if "mesh" in node)
         paving = result.get(RENDERING_REPAIRS, {}).get("paving_uv")
         for name, spec in profile.get("materials", {}).items():

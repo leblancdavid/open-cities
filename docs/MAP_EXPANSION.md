@@ -331,10 +331,10 @@ tree locations, silhouettes and bank arrangements remain inferred artwork.
 
 Offline inspection allows up to 128 trees, 96 bank clusters, two million
 natural triangles per revision and 2 GiB of evidence. Other owners can
-have stricter limits. Inspection can index a generated scene up to 384 MiB;
-the native resource limit is still 128 MiB. The plan lists oversized
-resources and excess reviewed vertices independently. Preserve the complete
-archive and resolve those limits before attempting assembly.
+have stricter limits. The [large scene profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes)
+can admit eligible visual histories up to 384 MiB each. The plan reports
+resource, position and triangle budget failures independently. Preserve
+the complete archive and resolve those limits before attempting assembly.
 
 To reproduce a network-free expansion with a park, woodland, riverbank,
 wind-controlled planter and two parked cars, use a fresh suffix. The
@@ -386,9 +386,11 @@ still stops assembly. Choice state alone is not an asset database.
 The plan's separate `assembly_preflight` inventories parent-contract blockers
 for explicit reviewed assembly using the assembler's own gates. It reports
 unsupported manifest contracts, generator ownership, constrained terrain and
-each unsupported road or open-roof feature, with required actions. These do
-not prevent safe source capture for review and do not waive the main preflight's
-blockers. `requires_further_validation` is not assembly approval: reviewed
+each unsupported road or open-roof feature, with required actions. It also
+checks the historical iteration, presentation fields and override descriptor
+keys independently, so a failed budget check cannot hide those issues. Safe
+source capture for review remains subject to the main preflight's blockers.
+`requires_further_validation` is not assembly approval: reviewed
 asset/state inventories, expanded-source compatibility, geometry, native gates
 and matched visual review still have to pass. No geometry or selection changes.
 
@@ -794,7 +796,8 @@ Its first supported scope is:
   snapshot profile is broader than the strict portable export/install profile,
   and passing its inspection alone must not imply handoff support.
   Eligibility reuses `tools.map_generator.transfer_profile` for the complete
-  manifest inventory, including archived assets; unsupported files are not stripped.
+  manifest inventory, including archived assets. The assembler repeats the
+  portable check on the complete reviewed candidate before publishing it.
 * Building overrides explicitly associated by inherited `building_id`, selecting
   only existing exporter-owned meshes of that building. Street/ground overrides
   and guessed nearest-building associations remain unsupported.
@@ -802,17 +805,24 @@ Its first supported scope is:
   with a 0.25 m footprint margin. New paving/buildings must also clear those
   envelopes by the existing 3 m clearance, including inside acquisition buffers.
   Out-of-support assets and conflicts block, not move, shrink or drop content.
-* At most 256 instances and 500,000 cumulative position vertices, counting
-  every instance. The 16 MiB scene limit applies to metadata for the
-  [indexed embedded format](MAP_NATIVE_VALIDATION.md#large-embedded-scenes)
-  and to the whole file for other reviewed glTF layouts. The native
-  resource and package limits apply to archived files too.
+* At most 256 instances, 6,000,000 position vertices and 2,400,000 triangles
+  across the full reviewed inventory. A repeated placement counts again,
+  even when it shares a scene. Ordinary scenes are limited to 500,000
+  positions each. Only the [large embedded scene profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes)
+  can admit a larger individual batch. The reader decodes one bounded
+  buffer at a time and translates the extrema to compute instance bounds.
+  The 16 MiB limit applies to metadata for indexed exporter scenes and to
+  the whole file for other reviewed glTF layouts. Archived copies count
+  toward resource and package limits even when they have no active instances.
 
 The expansion report's `reviewed_preservation` subrecord identifies this explicit
 extension to the default blockout capability. It freezes descriptor/material
 signatures, asset hashes, stable instance IDs, whole-object bounds and placement/
-collision ownership. Asset bytes, associations, transforms, material selections
-and prior source collision are retained. The whole-scene material audit preserves
+collision ownership. For larger inventories it also records `triangles` and
+`large_scenes`, including each large file's hash, size, decoded bytes, active
+placement count and imported triangle count by mesh. Asset bytes, associations,
+transforms, material selections and prior source collision are retained.
+The whole-scene material audit preserves
 old assignments and audits new geometry; detail coverage is refreshed. Previous
 redistribution approval cannot approve newly added geography, so the new
 candidate's package-wide approval is false; inherited evidence/assets remain intact.

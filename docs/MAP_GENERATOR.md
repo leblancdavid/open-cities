@@ -34,7 +34,8 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
   Explicit `--preserve-reviewed` also supports bounded building overrides,
   scenery layers, [planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation)
   and [shared natural planting](MAP_EXPANSION.md#inherited-natural-planting)
-  when their individual preservation checks pass.
+  when their individual preservation checks pass. Large generated visual
+  batches and archives have a [separate import profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes).
 * Resumable `expand` jobs coordinate capture, cache export and limited assembly;
   `resume`, `status` and `export` support the same job directory.
 * `export --job ... --output ...` performs handoff only, without generation-stage execution.
@@ -245,9 +246,11 @@ The initial transfer profile accepts JSON/GeoJSON, Markdown, PNG, coverage SVG a
 glTF 2.0, retaining only known `inferred`/`surface_roles` extras and rejecting
 extensions, external glTF dependencies, scripts, invalid hashes and escaping
 paths. It is deliberately narrower than the general runtime package format.
-Large embedded histories must fit the
-[indexed geometry profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes).
-The installer copies original bytes after inspection.
+Both snapshot and transfer check the 2 GiB package budget. Generated visual
+histories above the ordinary 128 MiB file limit must fit the
+[large embedded scene profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes).
+The installer copies original bytes after inspection. Required verification
+also checks Godot readback for each large file, including archived revisions.
 This is directory transfer, not arbitrary archive extraction or a general
 untrusted-asset sandbox. Only import sources you trust; manifests are integrity
 records, not authenticated signatures.

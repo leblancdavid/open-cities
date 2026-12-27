@@ -7,12 +7,12 @@ import subprocess
 
 from tools.city_package import asset_path, digest, validate
 from tools.map_generator import atomic_json, signature
-from tools.map_native_resources import copy_snapshot, inspect_package
+from tools.map_native_resources import copy_snapshot, inspect_snapshot
 from tools.map_drive_routes import seam_routes
 from tools.reconstruct import ROOT, read_json
 
 SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smoke.gd",
-           "godot_constrained_preservation.gd",
+           "godot_constrained_preservation.gd", "godot_large_scene_import.gd",
            "godot_building_passages_smoke.gd",
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
@@ -145,6 +145,12 @@ def runtime_files(root):
     paths += [root / "tests" / name for name in SCRIPTS]
     paths += [p for folder in ("game", "assets") for p in (root / folder).rglob("*")
               if p.is_file() and p.suffix not in (".import", ".uid")]
+    # surface_materials.save_texture authors these settings alongside the
+    # packed maps. Godot's defaults change mipmaps, alpha and normal channels.
+    settings = [p.with_suffix(".png.import") for p in (root / "assets/materials/surfaces").glob("*.png")]
+    if any(not p.is_file() for p in settings):
+        raise ValueError("Missing authored surface texture import settings.")
+    paths += settings
     if any(p.is_symlink() for p in paths):
         raise ValueError("Native runtime snapshot cannot contain symlinks.")
     if len(paths) > 10000 or sum(p.stat().st_size for p in paths) > 512*1024*1024:
@@ -288,6 +294,60 @@ def camera_plan(data, reviewed=()):
     return views
 
 
+def capture_plan(candidate, city, expansion):
+    """Derive the same camera list for capture and receipt inspection."""
+    reviewed = (expansion or {}).get("reviewed_preservation", {}).get("instances", [])
+    data = read_json(asset_path(candidate, city["map"]))
+    views = camera_plan(data, reviewed)
+    if city.get("mapped_crossings"):
+        from tools.city_mapped_crossings import review_views
+        views.extend(review_views(read_json(asset_path(candidate, city["mapped_crossings"]))))
+    if city.get("lane_markings"):
+        from tools.city_lane_markings import review_views as lane_views
+        views.extend(lane_views(read_json(asset_path(candidate, city["lane_markings"]))))
+    for field, name in (("mapped_paving", "paving"), ("mapped_grass", "grass"), ("mapped_plaza", "plaza")):
+        if city.get(field):
+            from tools.city_mapped_paving import review_views as ground_views
+            views.extend(ground_views(read_json(asset_path(candidate, city[field])), name, data))
+    if city.get("mapped_woodland"):
+        from tools.city_mapped_woodland import review_views as woodland_views
+        views.extend(woodland_views(read_json(asset_path(candidate, city["mapped_woodland"]))))
+    views.extend(dict(name=f"inspection_{index:02}", position=view["position"], target=view["target"],
+                      fov=view["fov"]) for index, view in enumerate(city.get("inspection_views", [])))
+    if expansion and "design_views" in city:
+        from tools.map_design_preservation import capture_views
+        views.extend(capture_views(city))
+    if expansion:
+        for field in CAPTURE_FIELDS:
+            views.extend(layer_proof(expansion, field).get("capture_views", []))
+    if city.get("street_life") and not (expansion and layer_proof(expansion, "street_life")):
+        from tools.city_street_life import review_views as storefront_views
+        views.extend(storefront_views(read_json(asset_path(candidate, city["street_life"]))))
+    if city.get("bridge_finish"):
+        from tools.city_bridge_finish import review_views as bridge_views
+        views.extend(bridge_views(read_json(asset_path(candidate, city["bridge_finish"]))))
+    if city.get("lamp_props") and not expansion:
+        from tools.city_lamp_props import review_views as fixture_views
+        views.extend(fixture_views(read_json(asset_path(candidate, city["lamp_props"]))))
+    if city.get("graded_furniture"):
+        from tools.city_graded_furniture import review_views as furniture_views
+        views.extend(furniture_views(read_json(asset_path(candidate, city["graded_furniture"]))))
+    if city.get("graded_wayfinding"):
+        from tools.city_graded_wayfinding import review_views as wayfinding_views
+        views.extend(wayfinding_views(read_json(asset_path(candidate, city["graded_wayfinding"]))))
+    if city.get("terrain_sidewalks"):
+        from tools.city_terrain_sidewalks import review_views as sidewalk_views
+        active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
+        views.extend(sidewalk_views(active))
+        if "expansion_publication" in active:
+            count = active["expansion_publication"]["retained_tiles"]
+            extra = [dict(id="new_sidewalk/"+row["anchor_id"],
+                          bounds_min=row["bounds_min"], bounds_max=row["bounds_max"])
+                     for row in active["placements"][count:][:2]]
+            views += camera_plan(data, extra)[2:]
+    return views
+
+
 def valid_seam_result(seam, candidates):
     selected = next((row for row in candidates if row["id"] == seam.get("route_id")), None)
     cases = seam.get("cases", [])
@@ -355,10 +415,81 @@ def valid_seam_coverage(routes, seam):
         for group, result in zip(groups, results))
 
 
+def snapshot_inventory(candidate, parent):
+    """Keep independent readback obligations for both copies of inherited scenes."""
+    city, large = inspect_snapshot(candidate)
+    batches = {"cities/candidate/"+key: record for key, record in large.items()}
+    if parent:
+        _, inherited = inspect_snapshot(parent)
+        batches.update({"cities/parent/"+key: record for key, record in inherited.items()})
+    return city, batches
+
+
+def import_project(project, batches, run):
+    """Let the editor discover only one new large glTF per cold import process."""
+    config = project / "project.godot"
+    original = config.read_bytes()
+    args = ["--headless", "--editor", "--import", "--quit"]
+    pending = {}
+    try:
+        for index, relative in enumerate(sorted(batches)):
+            staged = project.parent / f"pending_{index}.gltf"
+            (project / relative).rename(staged)
+            pending[relative] = staged
+        # A cold project resolves its custom theme before font imports exist.
+        bootstrap = original.decode("utf-8")
+        config.write_text("\n".join(line for line in bootstrap.splitlines()
+                                    if not line.startswith("theme/custom="))+"\n", encoding="utf-8")
+        run("bootstrap_import", args)
+        config.write_bytes(original)
+        for index, relative in enumerate(sorted(batches)):
+            pending[relative].rename(project / relative)
+            del pending[relative]
+            run(f"large_import_{index:02}", args)
+    finally:
+        if config.read_bytes() != original:
+            config.write_bytes(original)
+        for relative, staged in pending.items():
+            staged.rename(project / relative)
+    run("import", args)
+
+
+def check_large_scenes(output, batches):
+    expected = {"res://"+name: dict(sha256=row["sha256"], meshes=row["meshes"])
+                for name, row in batches.items()}
+    path = output / "large_scenes.json"
+    if not path.is_file() or signature(read_json(path)) != signature(expected):
+        raise ValueError("Missing or changed native large scene readback.")
+
+
+def check_large_receipt(output, receipt, batches, views, paired):
+    labels = ["bootstrap_import", *(f"large_import_{i:02}" for i in range(len(batches))), "import", "large_scenes"]
+    expected = [dict(check=label, log=label+".log", exit_code=0, passed=True) for label in labels]
+    required = {"large_scenes.json", "views.json", *(item["log"] for item in expected)}
+    for side in (("baseline", "candidate") if paired else ("candidate",)):
+        required.update(f"{side}/{view['name']}.png" for view in views)
+    if (signature(receipt.get("large_scenes")) != signature(batches) or
+            signature(receipt.get("checks", [])[:len(expected)]) != signature(expected) or
+            not required <= receipt.get("artifacts", {}).keys() or
+            not (output/"views.json").is_file() or signature(read_json(output/"views.json")) != signature(views)):
+        raise ValueError("Missing or changed large scene inventory, imports or capture evidence.")
+    check_large_scenes(output, batches)
+
+
+def check_visual_counts(visuals, old, city):
+    count = len(old["visual_overrides"])+len(old.get("visual_layers", []))
+    added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
+    if (visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or visuals.get("passed") is not True or
+            visuals.get("reviewed_instances") != count or not visuals.get("inherited_meshes") or
+            visuals.get("lighting_preserved") is not True or added < 0 or
+            visuals.get("added_reviewed_instances", 0) != added):
+        raise ValueError("Missing/failed native inherited visual preservation evidence.")
+
+
 def verify(candidate, godot, output, parent=None, root=ROOT):
     candidate, godot, output, root = map(lambda p: Path(p).resolve(), (candidate, godot, output, root))
     parent = Path(parent).resolve() if parent else None
-    city = inspect_package(candidate)
+    city, batches = snapshot_inventory(candidate, parent)
     policy = read_json(root / "config/map_generator.json")["capabilities"]["isolated_native_smoke_v1"]
     if policy["status"] != "available_with_review_limits" or policy["automatic_selection"] is not False:
         raise ValueError("Native validation requires its review-limited capability.")
@@ -369,9 +500,6 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         raise ValueError("Native verification output must be new and separate from its packages.")
     if output.is_relative_to(root) and not output.is_relative_to(root / "work"):
         raise ValueError("In-project native verification belongs under ignored work/.")
-    for manifest in (candidate, parent):
-        if manifest:
-            inspect_package(manifest)
     if parent:
         preservation(parent, candidate)
     if not godot.is_file():
@@ -417,18 +545,14 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if parent:
             copy_snapshot(parent, project / "cities/parent")
         uri = "res://cities/candidate/city.json"
-        # A cold project resolves its custom theme before font imports exist.
-        # Bootstrap only that setting, then restore and test the exact project.
-        project_config = (project / "project.godot").read_bytes()
-        bootstrap = project_config.decode("utf-8")
-        (project / "project.godot").write_text(
-            "\n".join(line for line in bootstrap.splitlines() if not line.startswith("theme/custom="))+"\n",
-            encoding="utf-8")
-        try:
-            run("bootstrap_import", ["--headless", "--editor", "--import", "--quit"])
-        finally:
-            (project / "project.godot").write_bytes(project_config)
-        run("import", ["--headless", "--editor", "--import", "--quit"])
+        import_project(project, batches, run)
+        if any(digest(project / p) != expected for p, expected in runtime.items() if p.endswith(".png.import")):
+            raise ValueError("Godot changed authored surface texture import settings.")
+        if batches:
+            receipt["large_scenes"] = batches
+            run("large_scenes", ["--headless", "--script", "res://tests/godot_large_scene_import.gd",
+                                 "--", str(output/"large_scenes.json"), *("res://"+key for key in sorted(batches))])
+            check_large_scenes(output, batches)
         text = run("integration", ["--headless", "--fixed-fps", "60", "--script",
                     "res://tests/godot_building_integration_smoke.gd", "--", "--city="+uri])
         reports = [json.loads(line) for line in text.splitlines() if line.startswith('{"') and
@@ -461,6 +585,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 "--headless", "--fixed-fps", "60", "--script",
                 "res://tests/godot_fixture_support_smoke.gd", "--", uri, field]),
                 candidate, city, field)
+        expansion = None
         if parent:
             old_city = validate(parent)
             expansion = read_json(asset_path(candidate, city["expansion"]))
@@ -491,12 +616,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 check_detail_layers(visuals, expansion)
                 check_rendering_repairs(visuals, expansion, inherited_map)
                 receipt["inherited_visuals"] = visuals
-                count = len(old_city["visual_overrides"])+len(old_city.get("visual_layers", []))
-                if (visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or visuals.get("passed") is not True or
-                        visuals.get("reviewed_instances") != count or not visuals.get("inherited_meshes") or
-                        visuals.get("lighting_preserved") is not True or added < 0 or
-                        visuals.get("added_reviewed_instances", 0) != added):
-                    raise ValueError("Missing/failed native inherited visual preservation evidence.")
+                check_visual_counts(visuals, old_city, city)
         run("drive", ["--headless", "--fixed-fps", "60", "--script", "res://tests/godot_generator_drive.gd",
                       "--", uri, str(output / "drive.json")])
         drive = read_json(output / "drive.json")
@@ -514,56 +634,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             if not valid_seam_coverage(routes, seam):
                 receipt["status"] = "review_required" if seam.get("status") == "review_required" else "failed"
                 raise ValueError("Native expansion seam drive needs review or failed; inspect seam_drive.json.")
-        reviewed = (read_json(asset_path(candidate, city["expansion"])).get("reviewed_preservation", {})
-                    .get("instances", []) if city.get("expansion") else [])
-        data = read_json(asset_path(candidate, city["map"]))
-        views = camera_plan(data, reviewed)
-        if city.get("mapped_crossings"):
-            from tools.city_mapped_crossings import review_views
-            views.extend(review_views(read_json(asset_path(candidate, city["mapped_crossings"]))))
-        if city.get("lane_markings"):
-            from tools.city_lane_markings import review_views as lane_views
-            views.extend(lane_views(read_json(asset_path(candidate, city["lane_markings"]))))
-        for field, name in (("mapped_paving", "paving"), ("mapped_grass", "grass"), ("mapped_plaza", "plaza")):
-            if city.get(field):
-                from tools.city_mapped_paving import review_views as ground_views
-                views.extend(ground_views(read_json(asset_path(candidate, city[field])), name, data))
-        if city.get("mapped_woodland"):
-            from tools.city_mapped_woodland import review_views as woodland_views
-            views.extend(woodland_views(read_json(asset_path(candidate, city["mapped_woodland"]))))
-        views.extend(dict(name=f"inspection_{index:02}", position=view["position"], target=view["target"],
-                          fov=view["fov"]) for index, view in enumerate(city.get("inspection_views", [])))
-        if parent and "design_views" in city:
-            from tools.map_design_preservation import capture_views
-            views.extend(capture_views(city))
-        if parent:
-            for field in CAPTURE_FIELDS:
-                views.extend(layer_proof(expansion, field).get("capture_views", []))
-        if city.get("street_life") and not (parent and layer_proof(expansion, "street_life")):
-            from tools.city_street_life import review_views as storefront_views
-            views.extend(storefront_views(read_json(asset_path(candidate, city["street_life"]))))
-        if city.get("bridge_finish"):
-            from tools.city_bridge_finish import review_views as bridge_views
-            views.extend(bridge_views(read_json(asset_path(candidate, city["bridge_finish"]))))
-        if city.get("lamp_props") and not parent:
-            from tools.city_lamp_props import review_views as fixture_views
-            views.extend(fixture_views(read_json(asset_path(candidate, city["lamp_props"]))))
-        if city.get("graded_furniture"):
-            from tools.city_graded_furniture import review_views as furniture_views
-            views.extend(furniture_views(read_json(asset_path(candidate, city["graded_furniture"]))))
-        if city.get("graded_wayfinding"):
-            from tools.city_graded_wayfinding import review_views as wayfinding_views
-            views.extend(wayfinding_views(read_json(asset_path(candidate, city["graded_wayfinding"]))))
-        if city.get("terrain_sidewalks"):
-            from tools.city_terrain_sidewalks import review_views as sidewalk_views
-            active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
-            views.extend(sidewalk_views(active))
-            if "expansion_publication" in active:
-                count = active["expansion_publication"]["retained_tiles"]
-                extra = [dict(id="new_sidewalk/"+row["anchor_id"],
-                              bounds_min=row["bounds_min"], bounds_max=row["bounds_max"])
-                         for row in active["placements"][count:][:2]]
-                views += camera_plan(data, extra)[2:]
+        views = capture_plan(candidate, city, expansion)
         atomic_json(output / "views.json", views)
         for label, package in ([("baseline", "parent")] if parent else []) + [("candidate", "candidate")]:
             run(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility", "--windowed",
@@ -600,10 +671,11 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
 def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     """Unsigned freshness check, not visual approval or permission to promote."""
     candidate, godot, receipt_path, root = map(Path, (candidate, godot, receipt_path, root))
-    city = inspect_package(candidate)
+    city, batches = snapshot_inventory(candidate, parent)
     receipt = read_json(receipt_path)
     required = {"bootstrap_import", "import", "integration", "drive", "candidate"} | (
         {"baseline", "seam_drive"} if parent else set())
+    expansion = None
     if city.get("lamp_props"):
         required.add("fixture_support")
     if parent and city.get("furniture_extension"):
@@ -653,8 +725,9 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         raise ValueError("Missing, stale or failed native verification.")
     if city.get("expansion") and parent is None:
         raise ValueError("Expansion verification requires its exact parent.")
+    if batches:
+        check_large_receipt(receipt_path.parent, receipt, batches, capture_plan(candidate, city, expansion), bool(parent))
     if parent:
-        inspect_package(parent)
         preservation(Path(parent), candidate)
         if city.get("design_views"):
             from tools.map_design_preservation import capture_views
@@ -676,30 +749,15 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
                     check_rack_support((receipt_path.parent/log).read_text(encoding="utf-8"), expansion) !=
                     receipt.get("bicycle_rack_support")):
                 raise ValueError("Missing or changed native bicycle rack foot support evidence.")
-        if (any(old.get(key) for key in ("glazing", "rendering_repairs", "ground_finish", *DETAIL_LAYERS)) or
-                any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
-                                                   "legacy_roof_preservation"))):
+        if "inherited_visuals" in required:
             visuals = read_json(receipt_path.parent/"inherited_visuals.json")
-            if (visuals != receipt.get("inherited_visuals") or
-                    visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or
-                    visuals.get("passed") is not True or visuals.get("lighting_preserved") is not True or
-                    not visuals.get("inherited_meshes") or "inherited_visuals.json" not in receipt.get("artifacts", {})):
-                raise ValueError("Missing or changed inherited render evidence.")
+            if (signature(visuals) != signature(receipt.get("inherited_visuals")) or
+                    "inherited_visuals.json" not in receipt["artifacts"]):
+                raise ValueError("Missing or changed inherited render or additive preservation evidence.")
+            check_visual_counts(visuals, old, city)
             check_glazing_visuals(visuals, expansion)
             check_detail_layers(visuals, expansion)
             check_rendering_repairs(visuals, expansion, read_json(asset_path(parent, old["map"])))
-        if city.get("terrain_sidewalks"):
-            active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
-            if "expansion_publication" in active:
-                visuals = read_json(receipt_path.parent / "inherited_visuals.json")
-                added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
-                if (visuals != receipt.get("inherited_visuals") or
-                        visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or
-                        visuals.get("passed") is not True or visuals.get("lighting_preserved") is not True or
-                        visuals.get("reviewed_instances") != len(old["visual_overrides"])+len(old.get("visual_layers", [])) or
-                        not visuals.get("inherited_meshes") or added < 0 or
-                        visuals.get("added_reviewed_instances", 0) != added):
-                    raise ValueError("Missing or changed native additive preservation evidence.")
     for relative, expected in receipt["artifacts"].items():
         if digest(asset_path(receipt_path, relative)) != expected:
             raise ValueError("Native verification artifact changed: "+relative)

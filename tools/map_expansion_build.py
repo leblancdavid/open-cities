@@ -15,7 +15,7 @@ from tools import map_expansion as preflight
 from tools.building_templates import classify
 from tools.city_package import asset_path, digest, validate
 from tools.map_expansion_acquisition import validate_cache
-from tools.map_generator import atomic_json, signature, toolchain
+from tools.map_generator import atomic_json, signature, toolchain, transfer_profile
 from tools.map_layout import build_layout
 from tools.reconstruct import ROOT, export_gltf, read_json
 from tools.river_layout import polygons, triangles, upward
@@ -204,13 +204,32 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("natural_planting_preservation_required", str(error),
                       "Review the complete revision archive, static tree and bank geometry, materials and support.")
-        if city.get("visual_overrides") or city.get("visual_layers"):
-            from tools.map_reviewed_preservation import budget_blockers
+        from tools.map_reviewed_preservation import budget_blockers, override_keys
+        try:
+            blockers.extend(budget_blockers(parent, city))
+        except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+            block("reviewed_budget_inspection_required", str(error),
+                  "Review unsupported asset metadata before counting inherited geometry.")
+        if city.get("iteration"):
+            from tools.map_iteration_preservation import inventory as iteration_inventory
             try:
-                blockers.extend(budget_blockers(parent, city))
+                iteration_inventory(parent, city, data)
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
-                block("reviewed_budget_inspection_required", str(error),
-                      "Review unsupported asset metadata before counting inherited geometry.")
+                block("iteration_preservation_required", str(error),
+                      "Review the historical build mode, framework inventory and source map binding.")
+        if city.get("presentation"):
+            from tools.map_finish_preservation import presentation_profile, policy as finish_policy
+            try:
+                presentation_profile(parent, city, finish_policy())
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("presentation_preservation_required", str(error),
+                      "Verify the inherited presentation and controller settings before expansion.")
+        for entry in sorted(city["visual_overrides"], key=lambda row: row["scene"]):
+            unknown = sorted(set(entry)-override_keys(city.get("glazing")))
+            if unknown:
+                block("override_preservation_required", "Unsupported reviewed descriptor fields: "+", ".join(unknown),
+                      "Verify the original override, terrain, visual and collision bindings.",
+                      scene=entry["scene"], fields=unknown)
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:
@@ -726,7 +745,9 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
         atomic_json(temporary / "city.json", result)
         from tools.city_coverage import publish
         publish(temporary / "city.json", prefix+"/coverage")
-        final = validate(temporary / "city.json")
+        # Assembly adds files and a combined base scene. Recheck the full
+        # portable inventory before publishing a reviewed expansion.
+        final = (transfer_profile if preserve_reviewed else validate)(temporary / "city.json")
         if city.get("traffic_data"):
             from tools.map_traffic_preservation import inventory as traffic_inventory
             traffic_inventory(temporary/"city.json", final, data)

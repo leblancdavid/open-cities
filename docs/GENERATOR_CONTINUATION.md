@@ -1,8 +1,155 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with inherited park trees and riverbank planting.
+Updated **2026-12-27**, with large reviewed glTF histories and native import checks.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Large reviewed scenes (after `b50a07f`)
+
+The [large embedded scene profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes)
+now covers generated visual batches up to 384 MiB. It checks the complete
+array history, including superseded buffers. Native verification imports
+one new large file per editor process and requires Godot readback of every
+named mesh in each snapshot. [Reviewed expansion](MAP_EXPANSION.md) charges
+each active placement separately and checks the portable profile again
+after assembly. Ordinary files retain the 128 MiB limit and ordinary
+reviewed scenes retain the 500,000-position limit.
+
+**Regression.** All 996 Python tests across 127 modules passed with zero
+skips. The test IDs matched discovery exactly, and the framework, verifier,
+runtime, tests and selected parent were unchanged throughout the run.
+`check-verification` passed on the selected package, both installed
+expansions and the coordinator's installed export. The local summary is
+`work/large_summary_20261227_final.json`.
+
+**Synthetic expansion.** The [fixture](MAP_NATIVE_VALIDATION.md#large-embedded-scenes)
+uses a 165,185,931-byte street-furniture scene in two locations, a
+144,539,809-byte inactive revision and a building override. Initial and
+reordered repeat builds preserved all 25 and 45 inherited assets, 14,641
+and 22,801 overlapping terrain samples, the collision prefixes and the same
+1,105,942 reviewed positions and 368,650 triangles. Each added one building
+blockout and two road records. Both material audits passed. Regenerated
+coverage agrees with each published report, with one unfinished building
+then two. A separate build produced identical additions and preservation
+records. Local evidence: `work/large_audit_v3_20261227_v3.json`.
+
+Godot 4.6.3 passed 14 checks and 34 artifact checks per expansion, including
+independent imports of both large files in both snapshots. The inherited
+visual checks matched three instances, 19 then 28 meshes and one then two
+building colliders. Both directions passed on a 25 m road drive and 35 m
+drives across the east and west seams. The north side had no eligible
+route. The two verified installs matched all 46 and 66 files respectively.
+See `work/large_{first,repeat}_20261227_v3/verification.json`.
+
+The five frozen camera pairs per expansion show the new terrain and road
+tails. All four views shared by the first result and next baseline matched
+byte for byte. With normal shadows, the largest mean change inside the
+projected benches and building was 0.034 levels per pixel on a 0–255 scale
+(largest RGB channel difference). Shadow depth was fitted to 24, 29 and
+34 m as the map grew. In a separate diagnostic with shadows disabled,
+all 1,028,710 sampled interior pixels matched in each expansion. Differences
+remained at 546 boundary pixels of the first building view. This diagnostic
+did not change the normal verification cameras or lighting.
+
+The coordinator paused before acquisition, resumed with synthetic providers
+and reused its completed cache and assembly. The verified export reproduced
+the first build's ten captures, drives and preservation checks. A second
+export reused the one native attempt. Both exports and the verified install
+matched byte for byte. See `work/large_job_20261227_v3/summary.json`.
+
+Verified installation rejected 20 altered or stale expansion receipts and
+four for the selected package. These included omitted archives, incorrect
+hashes or mesh counts, reordered or failed imports, missing logs or images,
+retargeted cameras and changed instance counts. Separately, setting the
+package limit one byte below each completed expansion stopped publication
+in both cases. The source and cache hashes stayed unchanged.
+
+**Selected package.** The 764 assets in `cities/reno_street_height_v3/city.json`
+include three eligible large files: two archives and one active scene.
+They contain 602,732,232 decoded bytes and 2,516,948 imported triangles.
+The active scene contributes 1,084,082 triangles. The full 176-instance
+reviewed inventory has 5,744,644 positions and 2,226,354 triangles. All
+translated bounds with the 0.25 m margin fit inside the inherited ground.
+The material audit retained 1,010 assignments. Recomputing coverage on
+the selected parent reproduces every cell and feature ID. Current rules
+also cite the frontage report and identify nine inherited enclosed roof
+blockouts in the review text. The original report remains unchanged.
+
+Godot 4.6.3 passed all ten checks on a cold copy of the selected package.
+The bootstrap imported 479 glTF files. Three subsequent editor processes
+each imported one more file. Godot confirmed all 30 named meshes across
+those files. Peak process commit during the largest import was 4,375,089,152
+bytes (4.07 GiB) on Windows, with one CPU core assigned to the verifier.
+Integration, fixture support and both 25 m drives passed. Receipt-required
+installation reproduced all 765 files, including the manifest, in an
+isolated directory. The installed copy passed the same 17 artifact checks.
+See `work/large_selected_20261227_v3/verification.json`.
+
+The first isolated captures exposed a difference in the imported surface
+textures. The snapshot now carries all 57 authored `.png.import` files.
+Each resulting `.ctex` matches the corresponding local import byte for
+byte. Earlier receipts predate the runtime and verifier changes and must
+be replaced before verified handoff.
+
+**Local cache comparison.** The local project still loads 177 active
+glTF imports produced by Godot 4.5. Rendering both projects with 4.6.3
+and frozen clocks left differences in all nine views: 843,306 pixels
+in total, down from 21,860,664 before the texture fix. The native
+preservation report matched the previous 1,581 meshes, 50 building
+colliders and 176 reviewed instances. All three legacy lamp bases passed.
+
+Across 1,761 surfaces, 1,367 full-detail array signatures matched directly.
+For the other 394 surfaces, the 2,259,185 triangles matched exactly after
+accounting for vertex and face order. This comparison retained winding,
+multiplicity, positions, normals, tangents and UVs. All mesh bounds matched.
+Godot's automatic level-of-detail data differed on 406 surfaces.
+See `work/large_import_faces_20261227_v3/result.json` and
+`work/large_compare_selected_20261227_v3/residuals.json`.
+
+Fresh imports in separate projects reproduced both results. With 4.6.3
+rendering the same nine cameras, a 4.5.1 import of the active scenes
+matched all nine local PNGs byte for byte. A fresh 4.6.3 import at the
+original package paths matched all nine isolated PNGs byte for byte.
+Each also reproduced its corresponding mesh readback for all 177 scenes.
+Keep the local cache intact and use the same importer for both sides of
+future comparisons. See `work/large_engine_pair_20261227_v3/results.json`.
+
+**Application.** `city_iterate plan` and `check-expansion` confirmed the
+selected parent and current framework. The reviewed job stopped at the
+historical iteration check before source capture. No network request,
+candidate or selection change occurred. `cities/reno_street_height_v3/city.json`
+remains selected; no game reload is needed. The six skipped roads,
+incomplete multipolygon, 0.48 m² park gap and one constrained tree crown
+remain. See `work/large_plan_20261227_v3.json` and
+`work/large_selected_attempt_20261227_v3.json`.
+
+**Next preservation work.** The assembly preflight now reports the three
+[historical compatibility issues](#historical-compatibility-issues)
+individually. For the street-height build, an offline diagnostic reproduced
+the predecessor manifest hash from the selected package alone. Six scene
+references reverse through the height report. Reinstating the anatomy
+report paths, preceding coverage and iteration references and original
+Windows JSON formatting leaves 749 predecessor assets and 15 additions.
+The result passed `city_iterate.reviewed_tree_layer_migration`. See
+`work/large_iteration_history_20261227_v3.json`. A shared adapter still
+needs to verify the exact lineage across repeated expansion. Retain the
+original manifest bytes before a serializer changes field order. Keep
+the historical framework inventory and require fresh review.
+
+**Capacity.** The selected parent uses 2,104,127,324 bytes including its
+manifest. Its remaining allowance is 43,356,324 bytes. An in-memory estimate
+for the current area alone is 51,694,880 bytes with indented JSON. This
+includes the current map, base scene, available preservation records,
+coverage JSON/SVG, profile, choices, pipeline and two material reports at
+their current sizes. It exceeds the allowance by 8,338,556 bytes before
+new geography, the acquisition cache, remaining evidence or manifest growth.
+Compact JSON reduced this partial estimate to 31,262,798 bytes, leaving
+12,093,526 bytes. It does not establish that a complete candidate fits.
+No serializer or package limit changed. The combined base scene also needs
+a separate plan above 16 MiB: the current base already has 1,061 nodes and
+3,196 accessors, beyond the indexed format's 128 nodes and 2,048 accessors.
+Measure the entire candidate, including its original archive, before
+publishing. See `work/large_capacity_detail_20261227_v3.json`.
 
 ## Inherited natural planting (after `a9ba4e0`)
 
@@ -91,32 +238,11 @@ review. These checks cover only the selected parent. No expanded Reno
 candidate was built or selected. Six historical road skips, one incomplete
 multipolygon and approximately 0.48 m² of uncovered park tessellation remain.
 
-**Remaining work.** The checked plan
-(`work/selected_natural_plan_20261227_v3.json`) recognizes all 11 shared
-`natural_*` fields. The reviewed assembly preflight reports two budget
-violations:
+### Historical compatibility issues
 
-* Three of the twelve indexed glTF scenes exceed 128 MiB. Two are archived;
-  the active park scene is 389,243,354 bytes. Before supporting larger
-  scenes, demonstrate bounded cold import, snapshot and byte-exact handoff
-  for both active and archived assets. The largest decoded buffer is
-  34,177,080 bytes.
-* The 176 active reviewed instances have 5,744,644 position vertices
-  against the cumulative 500,000 limit. The park trees alone own 3,237,378
-  vertices. Test larger batches with complete per-instance accounting
-  and bounded memory before changing that limit.
-
-The parent is 2,104,127,324 bytes including its manifest. The 2 GiB
-package limit leaves 41.35 MiB for another revision. Serializing just
-the current map, base scene, planting evidence, refreshed coverage
-(JSON and SVG) and material audit takes about 43.79 MiB. This estimate
-excludes the source cache, new geometry and other preservation reports.
-Plan for the complete package before assembly. If the combined scene
-grows past 16 MiB, the current index's 128-node and 2,048-accessor
-bounds also need review: the base already has 1,061 nodes and 3,196
-accessors. Keep every inherited asset.
-
-Separate checks found three compatibility issues beyond this preflight.
+The original plan (`work/selected_natural_plan_20261227_v3.json`)
+recognized all 11 `natural_*` fields and stopped at the former file and
+vertex limits. Three independent compatibility issues remain.
 Each needs its own evidence checks and synthetic repeat-expansion tests:
 
 * `map_iteration_preservation` rejects the historical street-height

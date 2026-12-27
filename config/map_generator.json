@@ -713,11 +713,14 @@
       "automatic_selection": false,
       "maximum_instances": 256,
       "maximum_scene_bytes": 16777216,
-      "maximum_vertices": 500000,
+      "maximum_scene_vertices": 500000,
+      "maximum_vertices": 6000000,
+      "maximum_triangles": 2400000,
       "footprint_margin_m": 0.25,
       "limits": [
         "Explicit --preserve-reviewed only, on otherwise supported generator-owned at-grade DEM blockouts.",
         "Static embedded glTF building overrides and scenery layers wholly inside inherited ground.",
+        "Charge positions and triangles for every instance. Above 500,000 positions in one scene require the strict large embedded scene profile.",
         "Preserves exact asset bytes, descriptors, materials, placements and existing source collision.",
         "Unknown finish contracts, dynamic controllers, GLB migration and outside-support envelopes require review.",
         "New geometry reserves whole reviewed envelopes; source conflicts still block.",
@@ -735,6 +738,21 @@
         "Resume reuses a current receipt or explicitly re-verifies the same frozen package.",
         "Opt-in install checks receipt freshness again on staged bytes before publication.",
         "Visual, rights and reconstruction approval remain separate; default transfer remains unreviewed."
+      ]
+    },
+    "large_embedded_scene_import_v1": {
+      "owner": "tools/map_native_resources.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_scenes": 4,
+      "maximum_decoded_bytes": 671088640,
+      "maximum_scene_triangles": 1200000,
+      "maximum_import_triangles": 3000000,
+      "maximum_instanced_triangles": 1200000,
+      "limits": [
+        "Only flat embedded offline-exporter visual batches and archives above 128 MiB, up to 384 MiB each. No base scenes, transforms, external dependencies or import hints.",
+        "Count every decoded buffer including unused history, every imported mesh including inactive scenes and each active instance separately.",
+        "Native verification requires independent Godot readback of every large scene in each snapshot. The package and reviewed expansion limits still apply."
       ]
     },
     "isolated_native_smoke_v1": {
@@ -759,7 +777,7 @@
       "limits": [
         "Explicit Godot executable; isolated project import, integration, bounded drive and captures.",
         "Native-only glTF/GLB snapshot: hashed local BIN/PNG/JPEG dependencies, no scripts or extensions.",
-        "Resource limit 128 MiB, glTF JSON 16 MiB, package 8192 assets/2 GiB; install profile unchanged.",
+        "Ordinary resources up to 128 MiB, glTF JSON metadata 16 MiB, package 8192 assets/2 GiB. Larger generated batches require large_embedded_scene_import_v1.",
         "Drive tests one clear straight 40m mapped span, both directions; not whole-map coverage.",
         "Expansions require one safe straight or gently curved mapped road join per planned inherited-boundary side, driven both ways (up to four sides); missing or truncated coverage requires review.",
         "No suitable span requires review rather than a passing drive receipt.",

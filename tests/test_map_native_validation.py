@@ -184,6 +184,32 @@ class NativeValidationTests(unittest.TestCase):
                 self.verify()
         self.assertFalse(read_json(self.output / "verification.json")["passed"])
 
+    def test_preserve_authored_texture_settings_and_exclude_package_sidecars(self):
+        textures = native.ROOT / "assets/materials/surfaces"
+        authored = {p.relative_to(native.ROOT).as_posix()+".import" for p in textures.glob("*.png")}
+        self.assertTrue(authored)
+        scene = self.candidate.parent / read_json(self.candidate)["scene"]
+        scene.with_suffix(".gltf.import").write_text("unlisted settings")
+
+        def change_settings(command, **kwargs):
+            project = Path(kwargs["cwd"])
+            self.assertFalse(list((project/"cities").rglob("*.import")))
+            file = project/sorted(authored)[0]
+            file.write_text("mipmaps/generate=false")
+            return self.run_engine(command, **kwargs)
+
+        with patch.object(native.subprocess, "run", side_effect=change_settings):
+            with self.assertRaisesRegex(ValueError, "changed authored surface texture"):
+                self.verify()
+        receipt = read_json(self.output/"verification.json")
+        self.assertFalse(receipt["passed"])
+        self.assertEqual({key for key in receipt["runtime_files"] if key.endswith(".import")}, authored)
+        private = self.output/"project"
+        self.assertNotEqual(receipt["runtime_files"], native.runtime_files(private))
+        (private/sorted(authored)[0]).unlink()
+        with self.assertRaisesRegex(ValueError, "Missing authored"):
+            native.runtime_files(private)
+
     def test_package_change_after_verification_is_rejected(self):
         with patch.object(native.subprocess, "run", side_effect=self.run_engine):
             self.verify()

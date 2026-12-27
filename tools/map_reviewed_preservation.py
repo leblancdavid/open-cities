@@ -10,7 +10,7 @@ from tools.city_finish import park_tree_reservation
 from tools.city_package import asset_path
 from tools.embedded_geometry import EmbeddedGeometry
 from tools.map_generator import signature, transfer_profile
-from tools.map_native_resources import inspect_package
+from tools import map_native_resources as resources
 from tools.reconstruct import ROOT, read_json
 
 CAPABILITY = "static_reviewed_blockout_expansion_v1"
@@ -26,38 +26,77 @@ def policy():
     return value
 
 
-def budget_blockers(parent, city):
-    """Expose size gates during planning, including historical bytes and repeated instances."""
-    from tools.map_native_resources import MAX_JSON_BYTES, MAX_PACKAGE_BYTES, MAX_RESOURCE_BYTES
+def override_keys(glazing):
+    return OVERRIDE_KEYS | ({"glazing_materials"} if glazing else set())
 
-    limits = policy()
-    issues = []
-    sizes = {key: asset_path(parent, key).stat().st_size for key in city["files"]}
-    oversized = {key: size for key, size in sizes.items() if size > MAX_RESOURCE_BYTES}
-    total = sum(sizes.values())+parent.stat().st_size
-    if oversized or total > MAX_PACKAGE_BYTES:
-        issues.append(dict(code="native_resource_budget_exceeded", resources=oversized,
-                           package_bytes=total, maximum_package_bytes=MAX_PACKAGE_BYTES,
-                           maximum_resource_bytes=MAX_RESOURCE_BYTES,
-                           reason="Inherited resources exceed the native snapshot budget.",
-                           required_action="Verify bounded import, snapshot and byte-exact transfer for the full archive."))
-    counts, vertices = {}, 0
+
+def geometry_counts(parent, city):
+    """Count every rendered primitive at every instance, before decoding positions."""
+    counts, vertices, triangles = {}, 0, 0
     for entry in city["visual_overrides"]+city.get("visual_layers", []):
         scene = entry["scene"]
         if scene not in counts:
             path = asset_path(parent, scene)
             if path.suffix != ".gltf":
-                continue  # Other formats are assessed separately at migration.
-            doc = EmbeddedGeometry(path).doc if sizes[scene] > MAX_JSON_BYTES else read_json(path)
-            counts[scene] = sum(doc["accessors"][primitive["attributes"]["POSITION"]]["count"]
-                                for node in doc["nodes"] if "mesh" in node
-                                for primitive in doc["meshes"][node["mesh"]]["primitives"])
-        vertices += counts[scene]
-    if vertices > limits["maximum_vertices"]:
+                raise ValueError("Reviewed geometry requires an embedded glTF scene: "+scene)
+            doc = EmbeddedGeometry(path).doc if path.stat().st_size > resources.MAX_JSON_BYTES else read_json(path)
+            positions = faces = 0
+            for node in doc["nodes"]:
+                if "mesh" not in node:
+                    continue  # The parked vehicle archive has a non-mesh parent.
+                for primitive in doc["meshes"][node["mesh"]]["primitives"]:
+                    n = doc["accessors"][primitive["attributes"]["POSITION"]]["count"]
+                    indices = doc["accessors"][primitive["indices"]]["count"] if "indices" in primitive else n
+                    if (primitive.get("mode", 4) != 4 or type(n) is not int or type(indices) is not int or
+                            n <= 0 or indices <= 0 or indices % 3):
+                        raise ValueError("Invalid reviewed triangle counts: "+scene)
+                    positions += n
+                    faces += indices//3
+            counts[scene] = positions, faces
+        vertices += counts[scene][0]
+        triangles += counts[scene][1]
+    return vertices, triangles, counts
+
+
+def geometry_blockers(limits, vertices, triangles, counts, large):
+    issues = []
+    oversized = {key: size for key, (size, _) in counts.items()
+                 if key not in large and size > limits["maximum_scene_vertices"]}
+    if vertices > limits["maximum_vertices"] or oversized:
         issues.append(dict(code="reviewed_vertex_budget_exceeded", position_vertices=vertices,
                            maximum_vertices=limits["maximum_vertices"],
-                           reason="Inherited glTF instances exceed the cumulative reviewed vertex budget.",
+                           maximum_scene_vertices=limits["maximum_scene_vertices"], oversized_scenes=oversized,
+                           reason="Inherited glTF instances exceed the reviewed vertex budget.",
                            required_action="Verify bounded handling of larger batches without dropping inherited geometry."))
+    if triangles > limits["maximum_triangles"]:
+        issues.append(dict(code="reviewed_triangle_budget_exceeded", triangles=triangles,
+                           maximum_triangles=limits["maximum_triangles"],
+                           reason="Inherited glTF instances exceed the reviewed triangle budget.",
+                           required_action="Review repeated placements and indexed meshes; retain all inherited assets."))
+    return issues
+
+
+def budget_blockers(parent, city):
+    """Expose independent file, history, and repeated geometry limits during planning."""
+    paths = {key: asset_path(parent, key) for key in city["files"]}
+    sizes = {key: path.stat().st_size for key, path in paths.items()}
+    total = sum(sizes.values())+parent.stat().st_size
+    issues, large = [], {}
+    try:
+        large = resources.large_scene_inventory(city, paths, sizes)
+        if total > resources.MAX_PACKAGE_BYTES:
+            raise ValueError("Inherited package exceeds the native snapshot byte budget.")
+    except ValueError as error:
+        oversized = {key: size for key, size in sizes.items() if size > resources.MAX_RESOURCE_BYTES and key not in large}
+        issues.append(dict(code="native_resource_budget_exceeded", resources=oversized,
+                           package_bytes=total, maximum_package_bytes=resources.MAX_PACKAGE_BYTES,
+                           maximum_resource_bytes=resources.MAX_RESOURCE_BYTES, reason=str(error),
+                           required_action="Review unsupported resources and full-archive budgets before expansion."))
+    try:
+        issues.extend(geometry_blockers(policy(), *geometry_counts(parent, city), large))
+    except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+        issues.append(dict(code="reviewed_budget_inspection_required", reason=str(error),
+                           required_action="Review unsupported asset metadata before counting inherited geometry."))
     return issues
 
 
@@ -66,9 +105,13 @@ def visual_bounds(path, limits):
     if path.suffix != ".gltf":
         raise ValueError("Reviewed migration supports bounded embedded .gltf scenes only; other resources require review.")
     packed = None
+    scene_limit = limits["maximum_scene_vertices"]
     if path.stat().st_size > limits["maximum_scene_bytes"]:
         packed = EmbeddedGeometry(path, limits["maximum_scene_bytes"])
         gltf = packed.doc
+        if path.stat().st_size > resources.MAX_RESOURCE_BYTES:
+            packed.batch_triangles()
+            scene_limit = 3*resources.large_policy()["maximum_scene_triangles"]
     else:
         gltf, buffers = load_scene(path)
     if (gltf.get("animations") or gltf.get("skins") or gltf.get("cameras") or
@@ -95,16 +138,18 @@ def visual_bounds(path, limits):
                     type(spec.get("count")) is not int or spec["count"] <= 0):
                 raise ValueError("Reviewed migration requires finite float32 POSITION accessors.")
             count += spec["count"]
-            if count > limits["maximum_vertices"]:
+            if count > min(scene_limit, limits["maximum_vertices"]):
                 raise ValueError("Reviewed geometry exceeds its vertex budget.")
             if packed:
                 index = gltf["bufferViews"][spec["bufferView"]]["buffer"]
                 buffers = [None]*len(gltf["buffers"])
                 buffers[index] = packed.buffer(index)
-            positions = accessor(gltf, buffers, primitive["attributes"]["POSITION"]) + offsets[i]
+            positions = accessor(gltf, buffers, primitive["attributes"]["POSITION"])
             if not np.isfinite(positions).all():
                 raise ValueError("Reviewed geometry has non-finite positions.")
-            low, high = np.minimum(low, positions.min(axis=0)), np.maximum(high, positions.max(axis=0))
+            # Only translate six extrema. Never expand the complete batch into float64 world positions.
+            low = np.minimum(low, np.min(positions, axis=0)+offsets[i])
+            high = np.maximum(high, np.max(positions, axis=0)+offsets[i])
     if not meshes or not np.isfinite(low).all():
         raise ValueError("Reviewed asset has no supported visible geometry.")
     return low, high, count, meshes
@@ -113,10 +158,16 @@ def visual_bounds(path, limits):
 def inventory(parent, city, data):
     """Conservative whole-object reservations keyed by descriptors, not enumeration."""
     limits = policy()
-    inspect_package(parent)  # Data-only dependency/extension policy, before import.
+    _, large = resources.inspect_snapshot(parent)
     transfer_profile(parent)  # Includes archived resources; native support is broader than handoff.
     entries = [("override", e) for e in city["visual_overrides"]]
     entries += [("layer", e) for e in city.get("visual_layers", [])]
+    if len(entries) > limits["maximum_instances"]:
+        raise ValueError("Reviewed instance budget exceeded; inherited content cannot be dropped.")
+    positions, triangles, counts = geometry_counts(parent, city)
+    issues = geometry_blockers(limits, positions, triangles, counts, large)
+    if issues:
+        raise ValueError(issues[0]["reason"])
     from tools.map_finish_preservation import inventory as finish_inventory
     contracts = finish_inventory(parent, city, data)
     paving = (contracts or {}).get("rendering_repairs", {}).get("paving_uv", {})
@@ -126,9 +177,7 @@ def inventory(parent, city, data):
                       (contracts or {}).get("furniture_extension", {}).get("bindings", [])}
     signal_axes = {row["scene"]: row["native"]["axis"] for row in
                    (contracts or {}).get("intersections", {}).get("bindings", []) if row["native"]["axis"] >= 0}
-    override_keys = OVERRIDE_KEYS | ({"glazing_materials"} if contracts and "glazing" in contracts else set())
-    if len(entries) > limits["maximum_instances"]:
-        raise ValueError("Reviewed instance budget exceeded; inherited content cannot be dropped.")
+    allowed_override = override_keys(contracts and "glazing" in contracts)
     center, size = data["ground"]["center"], data["ground"]["size"]
     ground = box(center[0]-size[0]/2, center[2]-size[2]/2, center[0]+size[0]/2, center[2]+size[2]/2)
     source_scene = read_json(asset_path(parent, city["scene"]))
@@ -136,7 +185,7 @@ def inventory(parent, city, data):
     buildings = {row["id"] for row in data["buildings"]}
     assets, records, vertices, identities = {}, [], 0, set()
     for scope, entry in entries:
-        unrecognized = set(entry) - (override_keys if scope == "override" else COMMON_KEYS)
+        unrecognized = set(entry) - (allowed_override if scope == "override" else COMMON_KEYS)
         path_marker = (scope == "layer" and entry.get("kind") == "terrain_sidewalk_support"
                        and entry.get("road_fixture_support") is False and city.get("terrain_sidewalks"))
         signal = scope == "layer" and entry.get("signal_axis") == signal_axes.get(entry["scene"], -1)
@@ -165,8 +214,8 @@ def inventory(parent, city, data):
                 assets[scene] = visual_bounds(asset_path(parent, scene), limits)
         low, high, count, meshes = assets[scene]
         vertices += count
-        if vertices > limits["maximum_vertices"]:
-            raise ValueError("Reviewed instance geometry exceeds its cumulative vertex budget.")
+        if count != counts[scene][0]:
+            raise ValueError("Reviewed geometry position count differs from the measured instance: "+scene)
         translation = np.asarray(entry.get("translation", [0, 0, 0]), dtype=float)
         low, high = low + translation, high + translation
         margin = limits["footprint_margin_m"]
@@ -194,6 +243,8 @@ def inventory(parent, city, data):
                   collision_changed=False, placements_changed=False)
     if contracts:
         result["finish_contracts"] = contracts
+    if large or vertices > limits["maximum_scene_vertices"]:
+        result.update(triangles=triangles, large_scenes=large)
     return result
 
 
