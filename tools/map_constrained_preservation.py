@@ -68,6 +68,7 @@ def check_unmodeled(record, data):
 
 
 def inventory(parent, city, data):
+    from tools.bridge_approaches import check_package as approach_joins
     from tools.map_expansion_build import ground_box
     from tools.map_terrain_coverage import require as require_coverage
 
@@ -102,7 +103,11 @@ def inventory(parent, city, data):
                 fields_sha256=signature({key: data.get(key) for key in FIELDS}),
                 retained_roads_sha256=signature(sorted(roads, key=lambda row: row["id"])),
                 protected_area_sha256=signature(area.wkb_hex), geometry_generated=False,
-                 support_policy="exact_inherited_overlap", review_required=True)
+                support_policy="exact_inherited_overlap", review_required=True)
+    joins = approach_joins(parent, city, data)
+    if joins:
+        record["approach_joins"] = dict(retained=joins["counts"]["applied"], evidence_sha256=signature(joins),
+                                        geometry_generated=False, review_required=True)
     omitted = footbridges(source, data, envelope.buffer(-.25), cfg["maximum_unmodeled_footbridges"])
     if omitted:
         record["unmodeled_footbridges"] = omitted

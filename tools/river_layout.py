@@ -128,6 +128,7 @@ def smooth_loop(points, cfg):
 
 
 def build_river_layout(data, manifest, cfg):
+    from tools import bridge_approaches
     from tools.map_layout import EARTH_RADIUS, _build_layout, coordinates, road_width
 
     all_coords = [p for f in data["features"] for p in coordinates(f["geometry"])]
@@ -160,6 +161,7 @@ def build_river_layout(data, manifest, cfg):
     water = unary_union(water_shapes).intersection(bounds)
     land = bounds.difference(water)
     river = cfg["river"]
+    join_limit = bridge_approaches.turn_limit(river)
     water_y = river["water_y"]
     ground_faces, water_faces = [], []
     for i, tri in enumerate(triangles(land)):
@@ -231,6 +233,7 @@ def build_river_layout(data, manifest, cfg):
         return road["centerline"][-1][1]
 
     road_faces, bridge_faces, rails = [], [], []
+    terminal_edges = {}
     for road_index, road in enumerate(roads):
         points = np.asarray(road["points"])
         directions = np.diff(points, axis=0)
@@ -259,6 +262,13 @@ def build_river_layout(data, manifest, cfg):
                 face = upward([[x, road_height(road, [x, z]), z] for x, z in tri])
                 surfaces.append((f"road_{road_index}_{i}_{ti}", face, cfg["road_color"], True))
                 road_faces.append(face)
+                if join_limit and (i == 0 or i == len(points)-2):
+                    # Bind only a complete cross edge on an emitted triangle.
+                    vertices = {tuple(p[::2]): p for p in face}
+                    for end, segment, indices in ((0, 0, (0, 3)), (-1, len(points)-2, (1, 2))):
+                        edge = [tuple(corners[j]) for j in indices]
+                        if i == segment and all(p in vertices for p in edge):
+                            terminal_edges[road["id"], end] = [vertices[p] for p in edge]
                 if road["is_bridge"]:
                     bridge_faces.append(face)
             if road["is_bridge"]:
@@ -311,6 +321,8 @@ def build_river_layout(data, manifest, cfg):
                                           surveyed_elevations=False))
     report["inferred"].extend(["bridge heights, slabs, guardrails and approach ramps",
                                "water elevation and vertical banks", "shared-node junction paving"])
+    if join_limit and any(road["is_bridge"] for road in roads):
+        bridge_approaches.build(data, manifest, report, graph, terminal_edges, land, projected_shape, surfaces, join_limit)
     route_cfg = cfg.get("reference_route")
     if route_cfg:
         directed = network(roads, directed=True)

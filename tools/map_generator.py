@@ -265,8 +265,11 @@ def generated_candidate(job, state, lock):
 
 
 def validation_report(city_path, quality="blockout"):
+    from tools.bridge_approaches import check_package as approach_joins
+
     city = validate(city_path)
     data = read_json(asset_path(city_path, city["map"]))
+    joins = approach_joins(city_path, city, data)
     if quality == "scenery":
         coverage = ["Eligible detail passes only; see the pipeline report for applied and deferred work.",
                     "Inferred scenery is not surveyed reconstruction; no imagery or AI."]
@@ -276,11 +279,12 @@ def validation_report(city_path, quality="blockout"):
     return dict(schema_version=1, kind="MAP_GENERATOR_VALIDATION", package_schema=city["schema_version"],
                 python_validation="passed", native_validation="not_run",
                 visual_review="pending", network_used=False,
-                 review_required=True, quality=quality,
+                review_required=True, quality=quality,
+                **({"bridge_approach_joins": joins} if joins else {}),
                 counts=dict(buildings=len(data["buildings"]), roads=len(data["roads"])),
                 skipped=data.get("skipped", []), source_warnings=data.get("source_warnings", []),
                 terrain=data.get("terrain", {}).get("status", "unavailable"),
-                 limitations=[*coverage,
+                limitations=[*coverage,
                              "Python validation does not establish native driving or visual quality.",
                              "No automatic expansion, local selection or redistribution approval."])
 

@@ -24,6 +24,9 @@ retain wholly inherited water/bridge islands while adding distant land in
 explicit reviewed mode. It requires exact evidence/profile/collision/support
 preservation and complete native bridge driving; it does not extend waterways
 or bridges across the old boundary or migrate legacy finished-map contracts.
+If the parent includes [inferred bridge approach joins](CONSTRAINED_EXPANSION.md#angled-bridge-approaches-on-new-imports),
+the same mode checks the existing road mesh and collision against the frozen
+endpoint evidence. Expansion keeps the original join policy and geometry.
 
 An explicit [source-backed static baseline](SOURCE_BACKED_BASELINES.md) can
 preserve eligible standalone DEM imports without fabricating coordinator

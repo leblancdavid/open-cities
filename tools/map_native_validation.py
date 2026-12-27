@@ -50,7 +50,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                    "tools/map_landscape_preservation.py", "tools/city_atmosphere.py",
                    "tools/map_approved_overrides.py", "tools/building_candidate.py",
                   "tools/map_traffic_preservation.py", "tools/city_traffic_data.py", "tools/road_metadata.py",
-                  "tools/map_constrained_preservation.py", "tools/terrain_conform.py",
+                   "tools/map_constrained_preservation.py", "tools/terrain_conform.py",
+                   "tools/river_layout.py", "tools/bridge_approaches.py",
                   "tools/map_terrain_coverage.py",
                   "tools/map_roof_additions.py", "tools/city_open_roofs.py", "config/open_roofs.json",
                    "tools/map_expansion.py", "tools/map_expansion_build.py", "tools/city_coverage.py",
@@ -106,10 +107,11 @@ def check_detail_layers(visuals, expansion):
             raise ValueError("Missing or changed native "+label+" evidence.")
 
 
-def check_matched_views(receipt_path, receipt, views, prefix, label):
+def check_matched_views(receipt_path, receipt, views, prefix, label, *, paired=True):
     artifacts = receipt["artifacts"]
+    sides = ("baseline", "candidate") if paired else ("candidate",)
     if ("views.json" not in artifacts or any(
-            f"{side}/{view['name']}.png" not in artifacts for view in views for side in ("baseline", "candidate")) or
+            f"{side}/{view['name']}.png" not in artifacts for view in views for side in sides) or
             [view for view in read_json(receipt_path.parent/"views.json") if view["name"].startswith(prefix)] != views):
         raise ValueError("Missing or changed matched "+label+" camera evidence.")
 
@@ -305,9 +307,12 @@ def camera_plan(data, reviewed=()):
 
 def capture_plan(candidate, city, expansion):
     """Derive the same camera list for capture and receipt inspection."""
+    from tools.bridge_approaches import review_views as join_views
+
     reviewed = (expansion or {}).get("reviewed_preservation", {}).get("instances", [])
     data = read_json(asset_path(candidate, city["map"]))
     views = camera_plan(data, reviewed)
+    views.extend(join_views(data))
     if city.get("mapped_crossings"):
         from tools.city_mapped_crossings import review_views
         views.extend(review_views(read_json(asset_path(candidate, city["mapped_crossings"]))))
@@ -504,6 +509,26 @@ def check_inherited_visuals(visuals, old, city, expansion, inherited_map):
     check_rendering_repairs(visuals, expansion, inherited_map)
 
 
+def bridge_gate(data, expansion):
+    from tools.bridge_approaches import inventory as approach_joins
+
+    if expansion is None:
+        return "bridge_drive" if approach_joins(data) else None
+    if expansion.get("constrained_preservation") and any(r.get("is_bridge") for r in data["roads"]):
+        return "inherited_bridge_drive"
+    return None
+
+
+def candidate_data(candidate, city):
+    from tools.bridge_approaches import check_package
+
+    data = read_json(asset_path(candidate, city["map"]))
+    # Expansion preservation checks the parent and exact inherited prefixes.
+    if not city.get("expansion"):
+        check_package(candidate, city, data)
+    return data
+
+
 def verify(candidate, godot, output, parent=None, root=ROOT):
     candidate, godot, output, root = map(lambda p: Path(p).resolve(), (candidate, godot, output, root))
     parent = Path(parent).resolve() if parent else None
@@ -520,6 +545,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         raise ValueError("In-project native verification belongs under ignored work/.")
     if parent:
         preservation(parent, candidate)
+    candidate_map = candidate_data(candidate, city)
     if not godot.is_file():
         raise ValueError("Pass an explicit native Godot executable.")
     runtime = runtime_files(root)
@@ -578,7 +604,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
         if len(reports) != 1 or reports[0].get("passed") is not True:
             raise ValueError("Missing or failed native integration report.")
         receipt["integration"] = reports[0]
-        if read_json(asset_path(candidate, city["map"])).get("building_passages"):
+        if candidate_map.get("building_passages"):
             run("building_passages", ["--headless", "--fixed-fps", "60", "--script",
                                       "res://tests/godot_building_passages_smoke.gd", "--", uri])
         if city.get("terrain_sidewalks"):
@@ -612,13 +638,15 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 receipt["bicycle_rack_support"] = check_rack_support(run("bicycle_rack_support", [
                     "--headless", "--fixed-fps", "60", "--script", "res://tests/godot_fixture_support_smoke.gd",
                     "--", uri, "preserve_racks"]), expansion)
-            if expansion.get("constrained_preservation") and any(row.get("is_bridge") for row in inherited_map["roads"]):
-                run("inherited_bridge_drive", ["--headless", "--fixed-fps", "60", "--script",
-                    "res://tests/godot_constrained_preservation.gd", "--", uri, str(output/"inherited_bridge_drive.json")])
-                bridge_drive = read_json(output/"inherited_bridge_drive.json")
-                from tools.map_constrained_preservation import check_bridge_drive
-                check_bridge_drive(bridge_drive, inherited_map)
-                receipt["inherited_bridge_drive"] = bridge_drive
+        bridge_map = inherited_map if parent else candidate_map
+        label = bridge_gate(bridge_map, expansion)
+        if label:
+            from tools.map_constrained_preservation import check_bridge_drive
+            path = output/(label+".json")
+            run(label, ["--headless", "--fixed-fps", "60", "--script",
+                        "res://tests/godot_constrained_preservation.gd", "--", uri, str(path)])
+            receipt[label] = check_bridge_drive(read_json(path), bridge_map)
+        if parent:
             if (any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
                                                    "legacy_roof_preservation", "blocked_passage_preservation")) or
                     any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
@@ -640,9 +668,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
             receipt["status"] = "review_required" if drive.get("status") == "review_required" else "failed"
             raise ValueError("Native drive needs review or failed; inspect drive.json.")
         if parent:
-            old_city = validate(parent)
-            routes = seam_routes(read_json(asset_path(parent, old_city["map"])),
-                                 read_json(asset_path(candidate, city["map"])))
+            routes = seam_routes(inherited_map, candidate_map)
             atomic_json(output / "seam_routes.json", routes)
             seam = drive_seam_groups(routes, output, uri, run)
             receipt["seam_drive"] = seam
@@ -701,33 +727,39 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         required.add("graded_wayfinding_support")
     if city.get("terrain_sidewalks"):
         required.add("terrain_sidewalks")
-    if read_json(asset_path(candidate, city["map"])).get("building_passages"):
+    candidate_map = candidate_data(candidate, city)
+    if candidate_map.get("building_passages"):
         required.add("building_passages")
     if parent:
         old = validate(parent)
         inherited_map = read_json(asset_path(parent, old["map"]))
         expansion = read_json(asset_path(candidate, city["expansion"]))
-        if any(expansion.get(key) for key in ("source_baseline", "traffic_preservation", "legacy_roof_preservation",
-                                              "blocked_passage_preservation")):
+        if any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
+                                              "legacy_roof_preservation", "blocked_passage_preservation")):
             required.add("inherited_visuals")
-        if expansion.get("constrained_preservation"):
-            required.add("inherited_visuals")
-            if any(row.get("is_bridge") for row in inherited_map["roads"]):
-                required.add("inherited_bridge_drive")
-                from tools.map_constrained_preservation import check_bridge_drive
-                bridge_drive = read_json(receipt_path.parent/"inherited_bridge_drive.json")
-                if (signature(bridge_drive) != signature(receipt.get("inherited_bridge_drive")) or
-                        "inherited_bridge_drive.json" not in receipt.get("artifacts", {})):
-                    raise ValueError("Missing or changed inherited bridge drive artifact.")
-                check_bridge_drive(bridge_drive, inherited_map)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
                                        "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish", *DETAIL_LAYERS)):
             required.add("inherited_visuals")
-        routes = seam_routes(inherited_map, read_json(asset_path(candidate, city["map"])))
+        routes = seam_routes(inherited_map, candidate_map)
         required.update("seam_drive" if index == 0 else "seam_drive_"+group["id"]
                         for index, group in enumerate(routes["coverage_groups"]))
         if not valid_seam_coverage(routes, receipt.get("seam_drive", {})):
             raise ValueError("Missing, stale or failed native seam coverage.")
+    bridge_map = inherited_map if parent else candidate_map
+    label = bridge_gate(bridge_map, expansion)
+    if label:
+        from tools.map_constrained_preservation import check_bridge_drive
+        required.add(label)
+        artifact = label+".json"
+        bridge_drive = read_json(receipt_path.parent/artifact)
+        if (signature(bridge_drive) != signature(receipt.get(label)) or
+                artifact not in receipt.get("artifacts", {})):
+            raise ValueError("Missing or changed "+label.replace("_", " ")+" artifact.")
+        check_bridge_drive(bridge_drive, bridge_map)
+        from tools.bridge_approaches import review_views as join_views
+        views = join_views(bridge_map)
+        if views:
+            check_matched_views(receipt_path, receipt, views, "bridge_join_", "bridge approach", paired=bool(parent))
     if (receipt.get("kind") != "MAP_GENERATOR_NATIVE_VERIFICATION" or receipt.get("passed") is not True or
             receipt.get("candidate_sha256") != digest(candidate) or
             receipt.get("candidate_files_sha256") != signature(city["files"]) or

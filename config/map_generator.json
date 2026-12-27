@@ -376,6 +376,18 @@
         "This does not migrate ownership, finish/controllers, boundary constraints or changed sources; native preservation/driving/review remain required."
       ]
     },
+    "inferred_bridge_approach_joins_v1": {
+      "owner": "tools/bridge_approaches.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_bridges": 16,
+      "limits": [
+        "Opt in on new water-aware imports with river.bridge_join_max_turn_deg from above zero through 30. Missing or zero keeps the original paving.",
+        "Only equal-width strips meeting at a confirmed shared source endpoint with two incident ways qualify. Inspect all deferred or unsupported endpoints.",
+        "The inferred land-side bevel uses the same road material, DEM drape and collision as both terminal edges. Keep existing access, routing, decks and rails.",
+        "Expansion replays the frozen recipe and preserves existing joins. No automatic collision retrofit or selection."
+      ]
+    },
     "inherited_constrained_expansion_v1": {
       "owner": "tools/map_constrained_preservation.py",
       "status": "available_with_review_limits",

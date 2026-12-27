@@ -1,8 +1,90 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with scenery exclusions and native bridge diagnostics.
+Updated **2026-12-27**, with opt-in paving at angled bridge approaches.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Angled bridge approaches (after `6d9661d`)
+
+Two road strips can meet at the correct center point and still leave the
+outside of a bend unsupported. New water-aware imports can opt into
+[inferred bridge approach joins](CONSTRAINED_EXPANSION.md#angled-bridge-approaches-on-new-imports).
+The generator uses the actual terminal edges for the road surface and
+collision. It records both source ways, including their node sequences,
+geometry and access tags. Unset or zero `river.bridge_join_max_turn_deg`
+keeps the original recipe. Reviewed expansion verifies and retains any
+existing joins. It cannot change a previously reviewed collision mesh.
+
+**Regression.** All 280 tests across 27 affected modules passed without
+skips and matched discovery. Rebuilding from frozen acquisition caches
+reproduced both coordinator packages byte for byte. Two verified exports
+of the repeat build used one native attempt. Its eight PNGs matched the
+standalone captures.
+
+**Native results.** At a 12° limit, both 18.43° approaches on a synthetic
+map missed two support rays each. Verified installation refused the map.
+At 25°, two outside bevels added 16 terrain-subdivided road faces. The
+other two ends were straight. Matched close-ups show the gaps closing at
+opposite corners. All 4,658 original road faces matched the base road
+mesh at float32 precision through two expansions.
+
+Godot 4.6.3 passed 738 support rays, four bridge drives and two ordinary
+drives on each of the initial, expanded and reordered repeat packages.
+Both expansions also passed four seam drives. The three packages installed
+byte for byte (17, 36 and 56 files). Spawn and both close-ups matched each
+subsequent baseline exactly. Within each expansion, less than 0.04% of
+pixels changed in either close-up. See `work/approaches_20261227_v2/`,
+especially `before/review/`, `first_review/` and `repeat_review/`.
+
+In a second coordinate frame, 16 rotated bridges produced 32 joins,
+5,904 successful support rays and 32 drives. Reversing source order kept
+the same evidence. A seventeenth bridge deferred both ends and blocked
+verified installation. The verifier also rejected 35 altered receipts
+across the three smaller packages.
+
+A mixed fixture also retained two blocked passages, a grounded connector
+and two unmodeled footbridges. Both expansions reserved the same 891.49 m²,
+passed ten native checks and kept the two joins. Five cameras matched the
+next baseline. A legacy expansion kept its gap and failed verified install.
+A straight-only opt-in import passed all 738 rays and four drives without
+adding faces. Both compatibility tests needed a fresh Godot import after
+the editor exited during font import on Windows.
+
+**Scenery limit.** A separate `scenery` import passed the material audit
+and native checks with two rail coping layers and textured road joins.
+It retained one grounded building for review. Bicycle racks and urban
+surfaces were disabled. The pipeline report lists the remaining deferred
+terrain and finish work. Expansion of this richer parent still stops at
+`bridge_finish` and three ground material changes (land, banks and roads).
+The next preservation work should bind the coping to the exported rails
+and verify the before/after material assignments against the original
+coverage report. See `scenery/limits.json` under the same evidence folder.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains selected.
+Its active source lacks node IDs for all 65 modeled roads. A read-only
+test at the maximum 30° limit sent all 12 bridge ends to review. Separate
+traffic and scenery archives each identify one eligible joint. The other
+failing approach reaches the query boundary, with nine coordinates for
+eleven source node IDs. Neither archive owns the base geometry. Keep the
+archives separate and obtain complete source evidence and explicit
+collision approval before a migration. See `source_comparison/comparison.json`.
+
+The ten standard native checks passed, including two drives. All four
+standard views, 17 supplemental views and four close-ups of the two gaps
+matched their frozen references. The separate bridge check reproduced
+the two misses in 2,214 rays. Native readback was unchanged. All 765
+files matched after verified installation in isolation.
+The iteration plan recorded 113 framework changes and five buildings for
+review. The reviewed parent passed the contract preflight. General
+expansion remains blocked by the reviewed assets.
+
+Offline replay covered 242 archived features and all 36,292 existing
+support samples. No local cache matched the requested area or the selected
+parent. The estimated 9,937,286 bytes remaining under the 2 GiB limit still
+exclude new geography and source growth. See
+`work/height_capacity_20261227_approaches_v2/cost.json`. No expanded
+package was built or selected. The six road omissions, incomplete
+multipolygon, 0.48 m² park gap and one crown restriction remain.
 
 ## Scenery and collision after expansion (after `b72880a`)
 
@@ -2257,6 +2339,7 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 | Expansion assembly/coordinator | `tools/map_expansion_build.py`, `tools/map_expansion_job.py` |
 | Blocked passages and footbridge exclusions | `tools/map_passage_preservation.py`, `tools/map_constrained_preservation.py`, `tools/city_finish.py`, `tests/test_map_passage_preservation.py`, `tests/test_map_inherited_constraints.py` |
 | Bridge support and drive evidence | `tests/godot_constrained_preservation.gd`, `tests/test_map_constrained_expansion.py`, `tests/export_constrained_expansion_fixture.py`, `tests/export_preservation_fixture.py` |
+| Opt-in bridge approach paving and source validation | `tools/river_layout.py`, `tools/bridge_approaches.py`, `tests/test_bridge_approaches.py` |
 | Native gates/resources/routes | `tools/map_native_validation.py`, `tools/map_native_resources.py`, `tools/map_drive_routes.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py`, `tests/test_map_drive_routes.py`, `tests/export_native_glb_fixture.py` |
 | Required-verification handoff | `tools/map_handoff.py`, `tools/map_generator.py`, `tests/test_map_handoff.py` |
 | Static reviewed preservation | `tools/map_reviewed_preservation.py`, `tests/test_map_reviewed_preservation.py`, `tests/export_reviewed_expansion_fixture.py`, `tests/godot_generator_preservation.gd` |

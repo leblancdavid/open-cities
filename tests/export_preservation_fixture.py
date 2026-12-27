@@ -18,8 +18,9 @@ def export(owner, profile, folder):
     if profile == "dense":
         case, cache = dense.fixture(owner, bounds=dense.FIRST,
                                     decorate_parent=lambda parent: dense.dense_parent(parent, full=True))
-    elif profile == "structures":
-        case = passages.fixture(owner, with_water=True)
+    elif profile in ("structures", "approaches"):
+        from tests import test_bridge_approaches as approaches
+        case = approaches.fixture(owner) if profile == "approaches" else passages.fixture(owner, with_water=True)
         cache = water.capture(case, case.parent)
     else:
         case = buildings.approved_fixture(owner) if profile == "approved" else water.landscape_fixture(owner)
@@ -42,6 +43,11 @@ def export(owner, profile, folder):
         if profile == "dense":
             if (folder/name/result["combined_scene"]).stat().st_size <= MAX_JSON_BYTES:
                 raise ValueError("Dense expansion did not cross the indexing threshold.")
+        elif profile == "approaches":
+            proof = result["constrained_preservation"]["approach_joins"]
+            if proof["retained"] != 2 or first and proof != first:
+                raise ValueError("Missing or changed inherited bridge approach joins.")
+            first = proof
         elif profile == "structures":
             proof = (result["blocked_passage_preservation"],
                      result["constrained_preservation"]["unmodeled_footbridges"])
@@ -59,7 +65,7 @@ def export(owner, profile, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=("dense", "approved", "water", "structures"))
+    parser.add_argument("profile", choices=("dense", "approved", "water", "structures", "approaches"))
     parser.add_argument("--suffix", required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):

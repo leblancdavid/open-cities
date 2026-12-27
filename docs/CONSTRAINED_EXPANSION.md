@@ -21,6 +21,73 @@ than the acquisition grid is legitimate; samples are never resampled merely
 to change storage form. Inline parents retain the existing inventory format.
 This is storage compatibility, not legacy ownership/finish adoption.
 
+## Angled bridge approaches on new imports
+
+At a bend, a bridge and a separately mapped approach can share a center
+point while leaving a triangular gap between their outside edges. To fill
+eligible gaps on a **new water-aware import**, copy `config/map.json` into
+the job's input directory and set `bridge_join_max_turn_deg` inside its
+existing `river` object. For example, use `25` to allow turns up to 25°.
+Pass the copy as the request's `config` or the acquisition command's
+`--config`. Valid limits range from 0 to 30 degrees. Zero and an absent
+setting preserve the original geometry. The separate `road_join_max_turn_deg`
+setting concerns bends within an at-grade road.
+
+`inferred_bridge_approach_joins_v1` considers both ends of each modeled
+bridge in stable ID order. A join needs:
+
+* One bridge and one approach ending at the same position and elevation.
+  Both ways must be simple, complete and have the same endpoint node ID.
+  An additional highway sharing the node, a clipped component, missing
+  `source_node_ids` or a match only after coordinate rounding needs review.
+* A straight 5–80 m bridge, matching strip widths of 4–18 m and no
+  unsupported access restrictions. Widths can be inferred by the existing
+  road policy. The algorithm makes no changes to routing or access.
+* Complete, level terminal edges. The outside triangle must fit on land
+  with 0.25 m clearance from the ground edge, source query boundary (when
+  supplied), water, mapped buildings and unmodeled highway geometry. The
+  ground margin outside the query cannot supply that clearance. The
+  triangle cannot overlap existing paving.
+
+The bevel uses the emitted edge vertices and the existing road material.
+Its road collision follows the same terrain subdivision as the visible
+surface. The original deck, rails, road profiles and water stay in place.
+Validation checks both archived ways, including their geometry, ordered
+node IDs and non-metadata tags. It compares each subdivided face with the
+active `mapped_roads` mesh and corresponding road collision at native
+precision. Replacing that mesh needs a separate adapter.
+
+Inspect `bridge_assumptions.approach_joins` in the map or
+`bridge_approach_joins` in `generator_validation.json`. Each end is
+`applied`, `straight`, `review_required` (with a reason), or `deferred`.
+After 16 bridges the report lists every deferred end, marks the scan
+incomplete and directs review to a smaller source area. The native gate
+still requires complete coverage. Unsupported ends receive no extra faces.
+
+Reviewed expansion of a supported parent replays the frozen setting and compares the
+full inventory, including source node IDs and triangle vertices. The
+expansion report records the retained count and evidence hash under
+`constrained_preservation.approach_joins`. Neither expansion nor
+`city_iterate` retrofits earlier collision. Changing reviewed paving requires
+an explicit migration and a fresh review. A new `scenery` import can use
+the joins, but its `bridge_finish` and any active ground material changes
+still need preservation adapters before expansion.
+
+To exercise the new build and two expansions offline, use a fresh suffix:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_preservation_fixture approaches --suffix sample
+$Maps = "work\approaches_expansion_sample"
+.\.venv\Scripts\python.exe -m tools.map_generator verify `
+  --package "$Maps\parent\city.json" --godot $Godot --output work\joins_parent
+.\.venv\Scripts\python.exe -m tools.map_generator verify `
+  --package "$Maps\first\city.json" --parent "$Maps\parent\city.json" `
+  --godot $Godot --output work\joins_first
+.\.venv\Scripts\python.exe -m tools.map_generator verify `
+  --package "$Maps\repeat\city.json" --parent "$Maps\first\city.json" `
+  --godot $Godot --output work\joins_repeat
+```
+
 ## What is retained
 
 The adapter discovers all inherited water sources, bridge roads and roads
@@ -99,7 +166,8 @@ bridges, 5–80 m long and at least 4 m wide. Other shapes/sizes require review,
 not a passing or omitted bridge gate. Ordinary drives, expansion seam drives,
 frozen matched captures and fresh receipts remain required.
 
-`inherited_bridge_drive.json` lists bridges in stable ID order. Each
+The initial opt-in import uses `bridge_drive.json`; expansion uses
+`inherited_bridge_drive.json`. Both list bridges in stable ID order. Each
 `support` entry accounts for 41 stations between the two approach starts,
 including both ends. At each station the gate casts nine rays, offset
 longitudinally by −1.7, 0 and +1.7 m and laterally by −0.9, 0 and +0.9 m.
@@ -108,6 +176,11 @@ All 369 must hit a road surface within 0.9 m of the expected height.
 offsets, sample position, reason (`no_hit`, `not_road` or `height`), collider
 and hit elevation where available. Check `shape_issues` as well as `misses`
 when reviewing an unsupported approach.
+
+Each applied bevel also gets a frozen `bridge_join_` close-up. The receipt
+requires the exact camera and candidate image, plus a baseline image for
+expansion. Inspect the outer road edge where the guardrail ends. A road
+surface can pass the drive test while still needing visual review.
 
 The gate still tests independent bridges after a failure. Beyond the
 16-bridge limit it records every remaining ID in `deferred_bridge_ids`

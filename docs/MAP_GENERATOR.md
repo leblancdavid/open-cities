@@ -108,6 +108,13 @@ input. `seed` defaults to `open-corners-v1` and feeds template choices in scener
 mode; it does not randomize mapped geometry. Unknown fields or tiers and
 duplicate or missing feature IDs fail.
 
+For a new water-aware map, an optional
+[`river.bridge_join_max_turn_deg`](CONSTRAINED_EXPANSION.md#angled-bridge-approaches-on-new-imports)
+in the map configuration enables inferred paving at verified bridge
+endpoints. Set a positive limit up to 30 degrees. Leaving it out preserves
+the previous recipe. Native verification of an opted-in bridge map requires
+whole-car support, bidirectional drives and close-ups of applied joins.
+
 With scenery quality, set `"lane_markings": "us_urban_oneway"` only when that
 regional paint profile suits the requested area. It applies to eligible
 mapped paved one-way roads with explicit lane counts. Leave the field out to

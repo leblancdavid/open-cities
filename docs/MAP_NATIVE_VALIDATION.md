@@ -92,6 +92,16 @@ and shape data and checks the reported collider count against the parent
 map on receipt replay. Bridge-bearing expansions also require the complete
 [whole-car support report](CONSTRAINED_EXPANSION.md#verification-and-review).
 
+Water-aware imports with modeled bridges that opt into
+[angled bridge approaches](CONSTRAINED_EXPANSION.md#angled-bridge-approaches-on-new-imports)
+run the bridge gate on the first package, including when all ends are
+straight or require review. The verifier checks `bridge_drive.json` and
+both drive directions for every modeled bridge. Expansions continue to use
+`inherited_bridge_drive.json`. Each applied join needs its `bridge_join_`
+camera and frozen PNG, with both images required on expansion. A missing
+camera, incomplete support batch or altered drive record prevents verified
+handoff.
+
 The verifier also checks added road collision faces and building footprints
 against the same reviewed reservations used during assembly. For
 [planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation), the
