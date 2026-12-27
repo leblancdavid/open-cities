@@ -160,6 +160,10 @@ The [blocked passage adapter](MAP_EXPANSION.md#inherited-blocked-passages)
 can keep an omitted road closed under a single unchanged building, including
 an older connector imported as a grounded blockout. It preserves the existing
 collision and review record. Opening the road needs a separate review.
+On expanded packages, the shared scenery reservations also protect those
+corridors and [unmodeled footbridge lines](CONSTRAINED_EXPANSION.md#unmodeled-footbridges).
+These exclusions apply to urban surfaces, planting and prop placement even
+when an open-roof pass handles its own omitted polygons separately.
 
 For a selected package, `city_iterate build --passage-plan` can supply modeled
 dimensions for a mapped span or split a combined, level source blockout into two

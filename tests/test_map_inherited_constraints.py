@@ -153,6 +153,15 @@ class InheritedConstraintsTests(unittest.TestCase):
             data = read_json(asset_path(path, city["map"]))
             self.assertEqual(sum(r.get("is_bridge", False) for r in data["roads"]), 2)
             self.assertFalse(set(proof["source_evidence"]) & {r["source_feature_id"] for r in data["roads"]})
+            from tools.city_finish import existing_prop_footprints
+            source = features(read_json(asset_path(path, source_paths(city)[0])))
+            area = constraints.footbridge_reservation(data, {key: source[key] for key in proof["source_evidence"]})
+            self.assertTrue(existing_prop_footprints(path, city).covers(area))
+            self.assertTrue(existing_prop_footprints(path, city, reserve_open_structures=False).covers(area))
+            missing = copy.deepcopy(city)
+            missing["files"].pop(source_paths(city)[0])
+            with self.assertRaisesRegex(ValueError, "present and hashed"):
+                existing_prop_footprints(path, missing)
             if name == "repeat":
                 target = asset_path(path, city["expansion"])
                 proof["source_evidence"].popitem()
@@ -161,6 +170,8 @@ class InheritedConstraintsTests(unittest.TestCase):
                 write_json(path, city)
                 with self.assertRaisesRegex(ValueError, "inventory"):
                     native.preservation(parent, path)
+                with self.assertRaisesRegex(ValueError, "bridge"):
+                    existing_prop_footprints(path, city)
             parent = path
 
     def test_new_changed_repurposed_and_over_budget_footbridges_are_refused(self):

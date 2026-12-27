@@ -12,7 +12,11 @@ from tests import test_map_expansion_acquisition as fixtures
 BOUNDS = [-.0012, -.0008, .0016, .0015]
 
 
-def fixture(owner, *, double=False, boundary=False):
+def support_report(identity):
+    return dict(bridge_id=identity, shape_issues=[], misses=[], ray_count=369, maximum_height_error_m=.4)
+
+
+def fixture(owner, *, double=False, boundary=False, angled_approach=False):
     raw = copy.deepcopy(fixtures.RAW)
 
     def road(identity, points, **tags):
@@ -35,6 +39,9 @@ def fixture(owner, *, double=False, boundary=False):
             for point in row["geometry"]:
                 point["lon"] += .00034
             raw["elements"].append(row)
+    if angled_approach:
+        # Only one deck meets a bent approach. The uncovered wedge must fail native support.
+        next(row for row in raw["elements"] if row["id"] == 200)["geometry"][0]["lon"] = -.00005
     if boundary:
         raw["elements"] = [row for row in raw["elements"] if row["id"] != 104]
     case = fixtures.ExpansionAcquisitionTests("test_frozen_parent_origin_portable_cache_and_offline_replay")
@@ -76,9 +83,10 @@ class ConstrainedExpansionTests(unittest.TestCase):
                 import math
                 import subprocess
                 report = dict(kind="INHERITED_CONSTRAINED_BRIDGE_DRIVE", passed=True, failures=[],
-                              bridge_count=2, cases=[])
+                              bridge_count=2, cases=[], support=[], deferred_bridge_ids=[])
                 for road in data["roads"]:
                     if road.get("is_bridge"):
+                        report["support"].append(support_report(road["id"]))
                         a, b = road["centerline"][0], road["centerline"][-1]
                         for reverse in (False, True):
                             report["cases"].append(dict(bridge_id=road["id"], reverse=reverse, passed=True,
@@ -99,14 +107,23 @@ class ConstrainedExpansionTests(unittest.TestCase):
             write_json(receipt_path, changed)
             with self.assertRaisesRegex(ValueError, "verification"):
                 native.check(path, engine, receipt_path, parent=case.parent)
-        changed = copy.deepcopy(receipt)
-        report = changed["inherited_bridge_drive"]
-        report["cases"][-1] = copy.deepcopy(report["cases"][0])
-        write_json(review/"inherited_bridge_drive.json", report)
-        changed["artifacts"]["inherited_bridge_drive.json"] = digest(review/"inherited_bridge_drive.json")
-        write_json(receipt_path, changed)
-        with self.assertRaisesRegex(ValueError, "bridge drive"):
-            native.check(path, engine, receipt_path, parent=case.parent)
+        for change in ("cases", "support", "miss", "order", "receipt_only"):
+            changed = copy.deepcopy(receipt)
+            report = changed["inherited_bridge_drive"]
+            if change == "miss":
+                report["support"][0]["misses"].append(dict(index=4, reason="no_hit"))
+            elif change == "order":
+                report["support"].reverse()
+            elif change == "receipt_only":
+                report["support"][0]["ray_count"] = 369.0
+            else:
+                report[change][-1] = copy.deepcopy(report[change][0])
+            write_json(review/"inherited_bridge_drive.json",
+                       receipt["inherited_bridge_drive"] if change == "receipt_only" else report)
+            changed["artifacts"]["inherited_bridge_drive.json"] = digest(review/"inherited_bridge_drive.json")
+            write_json(receipt_path, changed)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "bridge drive"):
+                native.check(path, engine, receipt_path, parent=case.parent)
 
     def test_boundary_support_is_an_actionable_blocker_not_a_waiver(self):
         case = fixture(self, boundary=True)
@@ -232,10 +249,26 @@ class BridgeDriveEvidenceTests(unittest.TestCase):
     def test_each_bridge_direction_requires_successful_finite_full_distance_metrics(self):
         data = dict(roads=[dict(id="bridge/a", is_bridge=True, centerline=[[0, 1, 0], [10, 1, 0]])])
         baseline = dict(kind="INHERITED_CONSTRAINED_BRIDGE_DRIVE", passed=True, failures=[], bridge_count=1,
+                        support=[support_report("bridge/a")], deferred_bridge_ids=[],
                         cases=[dict(bridge_id="bridge/a", reverse=reverse, passed=True, driven_m=16,
                                     maximum_lateral_error_m=0, airborne_frames=0, off_road_frames=0,
                                     contacts=False, resets=0) for reverse in (False, True)])
         self.assertEqual(check_bridge_drive(baseline, data), baseline)
+        for report, inherited in ((None, data), (baseline, dict(roads=data["roads"]*2)),
+                                  (dict(baseline, cases=[None, None]), data)):
+            with self.assertRaises(ValueError):
+                check_bridge_drive(report, inherited)
+        for field, value in (("bridge_count", True), ("deferred_bridge_ids", ["bridge/b"]), ("support", []),
+                             ("support", None), ("ray_count", 368), ("ray_count", 369.0),
+                             ("bridge_id", "bridge/b"), ("shape_issues", ["too short"]),
+                             ("misses", [dict(index=20, reason="height")]), ("maximum_height_error_m", .901),
+                             ("maximum_height_error_m", -1), ("maximum_height_error_m", float("nan")),
+                             ("maximum_height_error_m", False)):
+            report = copy.deepcopy(baseline)
+            target = report if field in report else report["support"][0]
+            target[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                check_bridge_drive(report, data)
         for mode in ("missing", "duplicate", "short", "airborne", "nan", "wrong_id"):
             with self.subTest(mode=mode):
                 report = copy.deepcopy(baseline)

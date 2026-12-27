@@ -16,7 +16,9 @@ def main():
     parser.add_argument("--archived-support", action="store_true",
                         help="Use the same support samples in a hashed package sidecar.")
     parser.add_argument("--native-precision", action="store_true",
-                        help="Exercise bounded authored/native envelope rounding without altering old scene/collision.")
+                         help="Exercise bounded authored/native envelope rounding without altering old scene/collision.")
+    parser.add_argument("--angled-approach", action="store_true",
+                        help="Negative native fixture: one angled approach leaves a road-support gap.")
     parser.add_argument("--source-baseline", choices=("at-grade", "constrained"),
                         help="Use a genuine standalone imported parent, without coordinator provenance.")
     parser.add_argument("--traffic-archive", choices=("at-grade", "constrained"),
@@ -26,6 +28,8 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_-]+", args.suffix):
         raise ValueError("Use a simple lowercase suffix.")
+    if args.angled_approach and (args.migration_archive or args.traffic_archive or args.source_baseline):
+        parser.error("--angled-approach needs the synthetic bridge parent.")
     parent = ROOT/("cities/constrained_parent_"+args.suffix)
     candidate = ROOT/("cities/constrained_expanded_"+args.suffix)
     sources = ROOT/("work/constrained_sources_"+args.suffix)
@@ -48,7 +52,7 @@ def main():
             from tests.test_source_baseline import fixture as import_fixture
             case = import_fixture(owner, constrained=args.source_baseline == "constrained")
         else:
-            case = fixture(owner, double=True)
+            case = fixture(owner, double=True, angled_approach=args.angled_approach)
         city = validate(case.parent)
         data = read_json(asset_path(case.parent, city["map"]))
         city["inspection_views"] = []

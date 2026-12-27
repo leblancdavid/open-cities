@@ -1,4 +1,5 @@
 """Preserve old enclosed roof blockouts without replaying the obsolete importer."""
+from collections import Counter
 import math
 import re
 
@@ -48,10 +49,8 @@ def blockout_records(parent, city, data, source, legacy, *, protected_shells=())
     names = [node["name"] for node in scene["nodes"] if "mesh" in node]
     overrides = {entry.get("building_id") for entry in city["visual_overrides"]}
     overrides.update(name for entry in city["visual_overrides"] for name in entry["original_visual_names"])
-    counts = {}
-    for row in data["buildings"]:
-        identity = row["source_feature_id"]
-        counts[identity] = counts.get(identity, 0)+1
+    counts = Counter(row["source_feature_id"] for row in data["buildings"])
+    prefixes = Counter(re.sub(r"[^A-Za-z0-9_]", "_", row["id"]) for row in data["buildings"])
     project = projection(data["georeference"]["origin_lon_lat"])
     ground = ground_box(data)
     records = {}
@@ -71,7 +70,8 @@ def blockout_records(parent, city, data, source, legacy, *, protected_shells=())
         footprint = Polygon(ring)
         mapped = transform(project, shape(feature["geometry"]))
         if (not footprint.is_valid or mapped.interiors or not ground.covers(footprint) or
-                footprint.hausdorff_distance(mapped) > .0001):
+                footprint.hausdorff_distance(mapped) > .0001 or
+                footprint.symmetric_difference(mapped).area > max(1e-5, mapped.length*.0001)):
             raise ValueError("Legacy blockout footprint differs from mapped or contained geometry: "+identity)
         tris = row["collision_triangles"]
         if not tris or any(len(tri) != 3 or len(set(tri)) != 3 or
@@ -87,9 +87,9 @@ def blockout_records(parent, city, data, source, legacy, *, protected_shells=())
         if identity in protected_shells:
             records[identity] = dict(source_evidence=source_evidence(feature), row_sha256=signature(row))
             continue
-        prefix = re.escape(re.sub(r"[^A-Za-z0-9_]", "_", identity))
+        prefix = re.sub(r"[^A-Za-z0-9_]", "_", identity)
         meshes = sorted(name for name in names if re.fullmatch(prefix+r"_inferred_(?:wall|roof)_\d+", name))
-        if (identity in overrides or set(meshes) & overrides or len(meshes) != len(set(meshes)) or
+        if (prefixes[prefix] != 1 or identity in overrides or set(meshes) & overrides or len(meshes) != len(set(meshes)) or
                 not any("_wall_" in name for name in meshes) or not any("_roof_" in name for name in meshes)):
             raise ValueError("Legacy blockout needs uniquely owned base wall and roof meshes without overrides: "+identity)
         records[identity] = dict(source_evidence=source_evidence(feature), row_sha256=signature(row), meshes=meshes)

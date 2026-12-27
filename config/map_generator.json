@@ -300,6 +300,7 @@
         "Explicit reviewed expansion retains a skipped mapped building passage only inside one unchanged, colliding, source-bound building.",
         "A historical grounded connector requires its original named base meshes and complete footprint collision. Its blocked road stays unmodeled.",
         "The source, omission, corridor and colliders stay reserved. Any opening, new passage, altered source or access decision requires separate review.",
+        "Later scenery placement rechecks the expansion inventory and reserves the corridor and inherited footprint with their original safety margins.",
         "All inherited visuals and colliders require native verification. Capture up to four matched passage views by source identity."
       ]
     },
@@ -389,6 +390,8 @@
         "Terrain support may be inline or a hashed package sidecar resolved by the shared terrain-state loader; conflicting representations or reference frames require review.",
         "No new water, bridges, boundary-constrained extensions, inferred access or legacy finish/controller migration.",
         "Bridge-bearing packages require complete bidirectional native evidence for every retained bridge; the bounded gate supports at most 16 straight bridges, 5-80 m long and at least 4 m wide.",
+        "All 369 native support rays per bridge must pass. Failed reports retain unsupported positions, hit data, shape issues and deferred bridge IDs for review.",
+        "Later scenery placement reserves inherited unmodeled footbridge lines with a 0.25 m margin.",
         "Replay and native preservation, bridge driving and matched visual review remain required."
       ]
     },

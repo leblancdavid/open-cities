@@ -1,8 +1,90 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with preservation of blocked building passages.
+Updated **2026-12-27**, with scenery exclusions and native bridge diagnostics.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Scenery and collision after expansion (after `b72880a`)
+
+Later scenery passes recheck the evidence for [blocked building passages](MAP_EXPANSION.md#inherited-blocked-passages)
+and [unmodeled footbridges](CONSTRAINED_EXPANSION.md#unmodeled-footbridges)
+on expanded packages. Both exclusions survive a separate open-roof pass.
+The native verifier checks collider ownership, enabled shapes and counts.
+It looks along the mapped road toward a blocked passage and lists any
+overhead-only or uncaptured views for review.
+
+**Tests.** All 245 tests across 25 affected modules passed without skips.
+The test IDs matched discovery. The 48 passage, bridge and native verifier
+tests passed again in the shared checkout.
+The mixed fixture retained two blocked passages, one grounded connector,
+two pedestrian bridge lines and two modeled road bridges. Initial and
+reordered repeat expansion reserved the same 891.49 m². The standalone
+exporter and resumable coordinator agreed on additional geometry, collision
+and both preservation inventories. Godot 4.6.3 passed ten checks per build,
+including two ordinary drives, four seam drives and four bridge drives.
+Each receipt covered 32 artifacts. All 36 then 56 files installed byte for
+byte. Five cameras shared by the first result and repeat baseline produced
+identical PNGs. A separate fixture drove both previously opened passages
+and retained the split buildings' wing collision. See
+`work/height_structuresv1_{first,repeat}_20261227_v1*` and
+`work/structures_final_20261227/work/resolved_v1/`.
+
+Rebuilding from the same frozen caches reproduced every file in both
+standalone packages. Fresh mock captures changed retrieval times and the
+derived archive paths, with identical added geometry and terrain samples.
+The repeat coordinator job exported the same 56 files twice with one
+native verification attempt. Its 12 frozen PNGs matched the previous
+verification. See `work/structures_20261227_v1/frozen_replay/` and
+`work/str_handoff_20261227_v1/check/handoff.json`.
+
+A five-passage fixture kept all five exclusions across both builds. Of the
+four cameras, one needed the opposite approach and another could only show
+the roof. The report listed that overhead view and the fifth, uncaptured
+road separately. The repeat build passed nine native checks with seven
+building colliders. See `work/structures_20261227_v1/budget_v1/`.
+
+**Failure cases.** An angled approach missed two support rays. The other
+bridge passed both drives, and verified installation refused the failed
+batch. Raising a synthetic route by 1.2 m while keeping its original
+collision produced 369 height failures. The unaffected bridge still passed
+both drives. A 17-bridge test recorded the first 16 assessments and the
+deferred ID. Native comparison rejected missing collision even when both
+snapshots lacked the same shapes. Verified installation rejected 30
+altered receipts across the two mixed builds.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains selected.
+The standard ten checks passed; all 765 installed files matched. The four
+standard and 17 supplemental frozen images were byte-identical to the
+reference captures. The four passage views showed the original walls at
+street level. Readback matched 176 reviewed instances, 1,581 meshes and
+50 building colliders. Replaying 242 archived features kept all 36,292
+overlapping support samples and produced 8,740.93 m² of combined passage
+and footbridge exclusions. See
+`work/height_source_probe_20261227_structures_shared_v1/report.json` and
+`work/structures_20261227_v1/`.
+
+The selected iteration plan recorded 112 framework changes and five
+buildings needing review. The expansion plan is current. Parent assembly
+has no outstanding contract blockers under `--preserve-reviewed`; general
+preflight still flags the reviewed layers. No matching expanded source
+cache was available. Acquisition, assembly and promotion were skipped.
+The original six skipped roads, incomplete multipolygon, approximately
+0.48 m² of uncovered park surface and one crown restriction remain.
+No gameplay files changed and no reload is needed.
+
+Carrying the existing area adds an estimated 33,419,038 bytes to the
+2,104,127,324-byte parent. That leaves **9,937,286 bytes** under the 2 GiB
+limit for new geography, expanded support, raw map and elevation sources,
+cache files, attribution and report growth. Only the final staged package
+can establish that the larger area fits. See
+`work/height_capacity_20261227_structures_v1/cost.json`.
+
+The separate [bridge diagnostic](CONSTRAINED_EXPANSION.md#verification-and-review)
+tested all six bridges. Four passed both drives. Two of 2,214 rays missed
+road support, one on each remaining bridge: station 4 hit ground at 0 m,
+and station 38 hit nothing. The expected height was 1.525 m in both cases.
+See `work/structures_20261227_v1/bridges.json`. Review both joints before
+expansion; any change to inherited collision requires separate approval.
 
 ## Blocked building passages (after `e2e6e6a`)
 
@@ -19,6 +101,12 @@ runner's timeout log. All three `tests.test_run_tests` cases passed in
 isolation. The combined IDs matched discovery with zero skips and the same
 framework, verifier, runtime, tests and selected manifest. See
 `work/large_regression_20261227_passage_v1/verified_after_retry.json`.
+
+The `b72880a` coordinator froze all 765 selected files and paused at
+`awaiting_download` before any source, cache or assembly attempt. The
+subsequent framework change invalidated that job as expected. Start a
+fresh revision if acquisition is authorized. The older job remains under
+`work/passage_selected_job_20261227_v1/`.
 
 **Synthetic expansion.** The coordinator kept three blocked roads, two
 grounded connectors and four colliders through initial and reordered repeat
@@ -2167,6 +2255,8 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 | CLI, journals, transfer | `tools/map_generator.py`, `tools/map_acquisition.py` |
 | Expansion planning/capture | `tools/map_expansion.py`, `tools/map_expansion_acquisition.py` |
 | Expansion assembly/coordinator | `tools/map_expansion_build.py`, `tools/map_expansion_job.py` |
+| Blocked passages and footbridge exclusions | `tools/map_passage_preservation.py`, `tools/map_constrained_preservation.py`, `tools/city_finish.py`, `tests/test_map_passage_preservation.py`, `tests/test_map_inherited_constraints.py` |
+| Bridge support and drive evidence | `tests/godot_constrained_preservation.gd`, `tests/test_map_constrained_expansion.py`, `tests/export_constrained_expansion_fixture.py`, `tests/export_preservation_fixture.py` |
 | Native gates/resources/routes | `tools/map_native_validation.py`, `tools/map_native_resources.py`, `tools/map_drive_routes.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py`, `tests/test_map_drive_routes.py`, `tests/export_native_glb_fixture.py` |
 | Required-verification handoff | `tools/map_handoff.py`, `tools/map_generator.py`, `tests/test_map_handoff.py` |
 | Static reviewed preservation | `tools/map_reviewed_preservation.py`, `tests/test_map_reviewed_preservation.py`, `tests/export_reviewed_expansion_fixture.py`, `tests/godot_generator_preservation.gd` |

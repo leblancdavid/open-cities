@@ -55,6 +55,9 @@ native verification both check the exclusions and reject new or changed
 bridge evidence or conversion to a modeled road or building. The original
 omissions stay marked for geometry, clearance and access review. They
 contribute no vehicles, decks, inferred widths or bridge-drive credit.
+Later scenery passes on an expanded package recheck the complete mapped
+line inventory and reserve the same margin. A missing report, changed
+source or conversion to a modeled structure stops placement.
 
 ### Refined approach profiles
 
@@ -96,13 +99,54 @@ bridges, 5–80 m long and at least 4 m wide. Other shapes/sizes require review,
 not a passing or omitted bridge gate. Ordinary drives, expansion seam drives,
 frozen matched captures and fresh receipts remain required.
 
+`inherited_bridge_drive.json` lists bridges in stable ID order. Each
+`support` entry accounts for 41 stations between the two approach starts,
+including both ends. At each station the gate casts nine rays, offset
+longitudinally by −1.7, 0 and +1.7 m and laterally by −0.9, 0 and +0.9 m.
+All 369 must hit a road surface within 0.9 m of the expected height.
+`maximum_height_error_m` covers road hits. A miss records its station,
+offsets, sample position, reason (`no_hit`, `not_road` or `height`), collider
+and hit elevation where available. Check `shape_issues` as well as `misses`
+when reviewing an unsupported approach.
+
+The gate still tests independent bridges after a failure. Beyond the
+16-bridge limit it records every remaining ID in `deferred_bridge_ids`
+and fails the batch. Review those bridges separately before extending
+the verification budget. Receipt checks require complete support and both
+drive directions for each inherited bridge. A failed report cannot be
+used to install a verified expansion.
+
+When a parent has a recent isolated native import, its existing collision
+can be checked before requesting more source data. Use a fresh output file
+outside the verification directory. For example, if `work\native_parent`
+contains the result of verifying that parent as a package:
+
+```powershell
+$Project = (Resolve-Path "work\native_parent\project").Path
+$Report = Join-Path (Resolve-Path "work").Path "parent_bridge_diagnostic.json"
+& $Godot --path $Project --headless --fixed-fps 60 `
+  --script res://tests/godot_constrained_preservation.gd -- `
+  res://cities/candidate/city.json $Report
+```
+
+This optional diagnostic reads the imported snapshot. Confirm its manifest
+and native scripts still match the intended parent. An expansion needs its
+own verification against the exact parent even if this check passes.
+
 For a synthetic two-water/two-bridge fixture:
 
 ```powershell
-.\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --suffix NEW_SUFFIX
+.\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --suffix inline_sample
 # Same synthetic geometry, with archived rather than inline parent support:
-.\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --archived-support --suffix OTHER_SUFFIX
+.\.venv\Scripts\python.exe -m tests.export_constrained_expansion_fixture --archived-support --suffix archived_sample
 ```
+
+To reproduce a failure, use `--angled-approach --suffix bent` with the
+same exporter and run the [native verifier](MAP_NATIVE_VALIDATION.md) on
+`cities/constrained_expanded_bent/city.json` with parent
+`cities/constrained_parent_bent/city.json`. The bent approach leaves a
+collision gap. Its support test should fail while the second bridge
+still completes both drives.
 
 No network, paid inference, map selection or approval is performed.
 

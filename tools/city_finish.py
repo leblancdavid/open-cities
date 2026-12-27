@@ -97,6 +97,57 @@ def park_tree_reservation(tree):
     return MultiPoint(points).convex_hull.buffer(1e-8, join_style="mitre")
 
 
+def expansion_reservations(manifest_path, manifest, data, source):
+    """Keep the same exclusions when a later scenery pass runs on an expanded map."""
+    from tools import map_constrained_preservation as bridges, map_passage_preservation as passages
+
+    if manifest["expansion"] not in manifest["files"]:
+        raise ValueError("Scenery reservations require a hashed expansion report.")
+    report = read_json(asset_path(manifest_path, manifest["expansion"]))
+    shapes = []
+    # Legacy vegetation reports describe only the ground mount. The expansion
+    # also records the installed, wind-displaced canopy bounds.
+    if manifest.get("vegetation"):
+        contracts = report.get("reviewed_preservation", {}).get("finish_contracts", {})
+        shapes.extend(box(*tree["envelope"]) for tree in contracts.get("vegetation", {}).get("bindings", []))
+    for adapter, key in ((passages, "blocked_passage_preservation"), (bridges, "constrained_preservation")):
+        area = adapter.scenery_reservation(source, data, report.get(key))
+        if area is not None:
+            shapes.append(area)
+    return shapes
+
+
+def structure_reservations(manifest_path, manifest, reserve_open_structures):
+    from shapely.ops import transform
+    from tools.building_templates import classify
+    from tools.city_scenery import projection
+    from tools.map_expansion import features, source_paths
+
+    relative = manifest.get("map")
+    expanded = manifest.get("expansion")
+    if expanded and relative not in manifest["files"]:
+        raise ValueError("Scenery reservations require a hashed expanded map.")
+    if not expanded and not (reserve_open_structures and relative and relative in manifest["files"]):
+        return []
+    data = read_json(asset_path(manifest_path, relative))
+    omissions = [row for row in data.get("skipped", []) if reserve_open_structures and
+                 row.get("capability") == "mapped_open_structure_geometry_v1"]
+    if not expanded and not omissions:
+        return []
+    layout, _ = source_paths(manifest)
+    source = features(read_json(asset_path(manifest_path, layout)))
+    shapes = expansion_reservations(manifest_path, manifest, data, source) if expanded else []
+    if omissions:
+        project = projection(data["georeference"]["origin_lon_lat"])
+        for row in omissions:
+            feature = source.get(row["id"])
+            if (feature is None or classify(feature["properties"])[0] != "roof_only" or
+                    feature["geometry"]["type"] not in ("Polygon", "MultiPolygon")):
+                raise ValueError("Open-structure reservation lost its mapped source: "+row["id"])
+            shapes.append(transform(project, shape(feature["geometry"])))
+    return shapes
+
+
 def existing_prop_footprints(manifest_path, manifest, *, reserve_open_structures=True):
     """Use placement records rather than approximating whole batched mesh bounds."""
     paths = [("finish/report.json", "instances_data"), (manifest.get("pedestrian"), "planter_instances"),
@@ -118,37 +169,12 @@ def existing_prop_footprints(manifest_path, manifest, *, reserve_open_structures
                     shapes.append(park_tree_reservation(item))
                 elif item.get("footprint"):
                     shapes.append(Polygon(item["footprint"]))
-    # Legacy vegetation reports describe only the ground mount. A reviewed
-    # expansion also publishes the installed, wind-displaced canopy bounds.
-    if manifest.get("vegetation") and manifest.get("expansion"):
-        report = read_json(asset_path(manifest_path, manifest["expansion"]))
-        contracts = report.get("reviewed_preservation", {}).get("finish_contracts", {})
-        shapes.extend(box(*tree["envelope"]) for tree in contracts.get("vegetation", {}).get("bindings", []))
     relative = manifest.get("intersections")
     if relative and relative in manifest["files"]:
         for junction in read_json(asset_path(manifest_path, relative)).get("junctions", []):
             shapes.extend(Polygon(item["footprint"]) for item in junction.get("fixtures", []) if item.get("footprint"))
     # An omitted structure is unknown geometry, not empty space for scenery.
-    relative = manifest.get("map")
-    if reserve_open_structures and relative and relative in manifest["files"]:
-        data = read_json(asset_path(manifest_path, relative))
-        omissions = [row for row in data.get("skipped", [])
-                     if row.get("capability") == "mapped_open_structure_geometry_v1"]
-        if omissions:
-            from shapely.geometry import shape
-            from shapely.ops import transform
-            from tools.building_templates import classify
-            from tools.city_scenery import projection
-            from tools.map_expansion import features, source_paths
-            layout, _ = source_paths(manifest)
-            source = features(read_json(asset_path(manifest_path, layout)))
-            project = projection(data["georeference"]["origin_lon_lat"])
-            for row in omissions:
-                feature = source.get(row["id"])
-                if (feature is None or classify(feature["properties"])[0] != "roof_only" or
-                        feature["geometry"]["type"] not in ("Polygon", "MultiPolygon")):
-                    raise ValueError("Open-structure reservation lost its mapped source: "+row["id"])
-                shapes.append(transform(project, shape(feature["geometry"])))
+    shapes.extend(structure_reservations(manifest_path, manifest, reserve_open_structures))
     return unary_union(shapes)
 
 

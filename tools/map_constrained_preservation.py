@@ -183,15 +183,38 @@ def check_replay(record, before, generated, *, traffic_road_ids=(), original_gri
     raise ValueError("Inherited bridge/approach road profile could not be replayed exactly.")
 
 
+def footbridge_reservation(data, unmodeled):
+    """Protect mapped pedestrian lines without assuming a deck width."""
+    project = projection(data["georeference"]["origin_lon_lat"])
+    lines = [transform(project, shape(unmodeled[key]["geometry"])) for key in sorted(unmodeled)]
+    return unary_union(lines).buffer(.25)
+
+
+def scenery_reservation(source, data, record):
+    """A missing or shortened exclusion list must not release pedestrian bridge lines."""
+    from tools.map_expansion_build import ground_box
+
+    if not active(data) and record is None:
+        return None
+    if not active(data) or not isinstance(record, dict) or not isinstance(record.get("source_evidence"), dict):
+        raise ValueError("Missing or unexpected water/bridge preservation evidence.")
+    cfg = read_json(ROOT/"config/map_generator.json")["capabilities"][CAPABILITY]
+    expected = footbridges(source, data, ground_box(data).buffer(-.25), cfg["maximum_unmodeled_footbridges"])
+    if signature(expected) != signature(record.get("unmodeled_footbridges")):
+        raise ValueError("Changed unmodeled footbridge reservation evidence.")
+    lines = check_sources(record, source)
+    if lines:
+        check_unmodeled(record, data)
+        return footbridge_reservation(data, lines)
+    return None
+
+
 def check_additions(before, ground, roads, buildings, tails=(), *, support=None, unmodeled=None):
     from tools.map_expansion_build import union_faces
 
     area = protected(before, support)
     if unmodeled:
-        # Reserve the mapped lines against additions without inferring a deck width.
-        project = projection(before["georeference"]["origin_lon_lat"])
-        lines = unary_union([transform(project, shape(row["geometry"])) for row in unmodeled.values()])
-        area = area.union(lines.buffer(.25))
+        area = area.union(footbridge_reservation(before, unmodeled))
     if (union_faces(ground).intersection(area).area > 1e-6 or
             union_faces(roads).intersection(area).area > 1e-6 or
             any(Polygon([(p[0], p[2]) for p in row["footprint"]]).buffer(.25).intersects(area)
@@ -227,16 +250,31 @@ def check_preserved(parent, candidate, old, city, before, after, record):
 
 
 def check_bridge_drive(report, data):
-    """Require every retained bridge/direction, not a generic passed flag."""
-    bridges = {row["id"]: row for row in data["roads"] if row.get("is_bridge")}
+    """Require all 41 stations, nine car-envelope rays per station and both drive directions."""
+    retained = [row for row in data["roads"] if row.get("is_bridge")]
+    bridges = {row["id"]: row for row in retained}
+    if not isinstance(report, dict) or len(bridges) != len(retained):
+        raise ValueError("Missing or ambiguous inherited bridge drive records.")
     cases = report.get("cases", [])
+    support = report.get("support")
     if (not 1 <= len(bridges) <= 16 or report.get("kind") != "INHERITED_CONSTRAINED_BRIDGE_DRIVE" or
             report.get("passed") is not True or report.get("failures") != [] or
-            report.get("bridge_count") != len(bridges) or len(cases) != len(bridges)*2):
+            type(report.get("bridge_count")) is not int or report["bridge_count"] != len(bridges) or
+            report.get("deferred_bridge_ids") != [] or not isinstance(support, list) or
+            len(support) != len(bridges) or not isinstance(cases, list) or len(cases) != len(bridges)*2):
         raise ValueError("Missing/failed complete inherited bridge drive evidence.")
+    for identity, probes in zip(sorted(bridges), support):
+        if (not isinstance(probes, dict) or probes.get("bridge_id") != identity or
+                type(probes.get("ray_count")) is not int or probes["ray_count"] != 41*9 or
+                probes.get("shape_issues") != [] or probes.get("misses") != [] or
+                type(probes.get("maximum_height_error_m")) not in (int, float) or
+                not 0 <= probes["maximum_height_error_m"] <= .9):
+            raise ValueError("Incomplete/failed inherited bridge drive support: "+identity)
     expected = {(identity, direction) for identity in bridges for direction in (False, True)}
     actual = set()
     for case in cases:
+        if not isinstance(case, dict) or not isinstance(case.get("bridge_id"), str):
+            raise ValueError("Invalid inherited bridge drive case.")
         identity, reverse = case.get("bridge_id"), case.get("reverse")
         if identity not in bridges or type(reverse) is not bool or (identity, reverse) in actual:
             raise ValueError("Inherited bridge drive directions are missing, duplicated or changed.")

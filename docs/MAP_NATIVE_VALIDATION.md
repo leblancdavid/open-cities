@@ -76,10 +76,21 @@ reviews; a copied archive with a silently changed active state is insufficient.
 For [blocked building passages](MAP_EXPANSION.md#inherited-blocked-passages),
 the same native gate compares base meshes and building colliders even on a
 parent without visual overrides. Up to four `blocked_passage_` cameras are
-chosen in source ID order. The report lists the remaining IDs for manual
-review. Both frozen images and each planned camera must be present when
-rechecking the receipt. The driving test for an open passage applies only
-to already modeled routes.
+chosen in source ID order. Each looks toward a mapped end along the road
+line. If a building blocks that sightline, the planner tries the other
+end. If neither is clear, it records an overhead view and lists the source
+in `overview_only_source_ids` for closer inspection. `uncaptured_source_ids`
+lists roads beyond the camera budget. Both frozen images and each planned
+camera must be present when rechecking the receipt. Only already modeled
+passages receive a passage drive.
+
+The inherited render check requires one active building body per inherited
+building with matching source metadata. Each footprint triangle must have
+an enabled six-point convex collision shape. A previously split building
+uses its surviving wing triangles. The verifier compares the actual body
+and shape data and checks the reported collider count against the parent
+map on receipt replay. Bridge-bearing expansions also require the complete
+[whole-car support report](CONSTRAINED_EXPANSION.md#verification-and-review).
 
 The verifier also checks added road collision faces and building footprints
 against the same reviewed reservations used during assembly. For

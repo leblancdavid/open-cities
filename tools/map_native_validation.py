@@ -486,14 +486,22 @@ def check_large_receipt(output, receipt, batches, views, paired):
     check_large_scenes(output, batches)
 
 
-def check_visual_counts(visuals, old, city):
+def check_inherited_visuals(visuals, old, city, expansion, inherited_map):
     count = len(old["visual_overrides"])+len(old.get("visual_layers", []))
     added = len(city.get("visual_layers", []))-len(old.get("visual_layers", []))
+    colliders = visuals.get("inherited_building_colliders")
+    meshes = visuals.get("inherited_meshes")
     if (visuals.get("kind") != "MAP_GENERATOR_INHERITED_VISUALS" or visuals.get("passed") is not True or
-            visuals.get("reviewed_instances") != count or not visuals.get("inherited_meshes") or
+            visuals.get("failures") != [] or type(meshes) is not int or meshes < 1 or
+            type(colliders) is not int or colliders != len(inherited_map["buildings"]) or
+            type(visuals.get("reviewed_instances")) is not int or visuals["reviewed_instances"] != count or
             visuals.get("lighting_preserved") is not True or added < 0 or
+            type(visuals.get("added_reviewed_instances", 0)) is not int or
             visuals.get("added_reviewed_instances", 0) != added):
         raise ValueError("Missing/failed native inherited visual preservation evidence.")
+    check_glazing_visuals(visuals, expansion)
+    check_detail_layers(visuals, expansion)
+    check_rendering_repairs(visuals, expansion, inherited_map)
 
 
 def verify(candidate, godot, output, parent=None, root=ROOT):
@@ -622,11 +630,8 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                                          "res://cities/parent/city.json", uri, str(output / "inherited_visuals.json")]+
                                          (["additive_surfaces"] if added > 0 else []))
                 visuals = read_json(output / "inherited_visuals.json")
-                check_glazing_visuals(visuals, expansion)
-                check_detail_layers(visuals, expansion)
-                check_rendering_repairs(visuals, expansion, inherited_map)
+                check_inherited_visuals(visuals, old_city, city, expansion, inherited_map)
                 receipt["inherited_visuals"] = visuals
-                check_visual_counts(visuals, old_city, city)
         run("drive", ["--headless", "--fixed-fps", "60", "--script", "res://tests/godot_generator_drive.gd",
                       "--", uri, str(output / "drive.json")])
         drive = read_json(output / "drive.json")
@@ -700,26 +705,25 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         required.add("building_passages")
     if parent:
         old = validate(parent)
+        inherited_map = read_json(asset_path(parent, old["map"]))
         expansion = read_json(asset_path(candidate, city["expansion"]))
         if any(expansion.get(key) for key in ("source_baseline", "traffic_preservation", "legacy_roof_preservation",
                                               "blocked_passage_preservation")):
             required.add("inherited_visuals")
         if expansion.get("constrained_preservation"):
             required.add("inherited_visuals")
-            inherited_map = read_json(asset_path(parent, old["map"]))
             if any(row.get("is_bridge") for row in inherited_map["roads"]):
                 required.add("inherited_bridge_drive")
                 from tools.map_constrained_preservation import check_bridge_drive
                 bridge_drive = read_json(receipt_path.parent/"inherited_bridge_drive.json")
-                if (bridge_drive != receipt.get("inherited_bridge_drive") or
+                if (signature(bridge_drive) != signature(receipt.get("inherited_bridge_drive")) or
                         "inherited_bridge_drive.json" not in receipt.get("artifacts", {})):
                     raise ValueError("Missing or changed inherited bridge drive artifact.")
                 check_bridge_drive(bridge_drive, inherited_map)
         if any(old.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
                                        "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish", *DETAIL_LAYERS)):
             required.add("inherited_visuals")
-        routes = seam_routes(read_json(asset_path(parent, old["map"])),
-                             read_json(asset_path(candidate, city["map"])))
+        routes = seam_routes(inherited_map, read_json(asset_path(candidate, city["map"])))
         required.update("seam_drive" if index == 0 else "seam_drive_"+group["id"]
                         for index, group in enumerate(routes["coverage_groups"]))
         if not valid_seam_coverage(routes, receipt.get("seam_drive", {})):
@@ -768,10 +772,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
             if (signature(visuals) != signature(receipt.get("inherited_visuals")) or
                     "inherited_visuals.json" not in receipt["artifacts"]):
                 raise ValueError("Missing or changed inherited render or additive preservation evidence.")
-            check_visual_counts(visuals, old, city)
-            check_glazing_visuals(visuals, expansion)
-            check_detail_layers(visuals, expansion)
-            check_rendering_repairs(visuals, expansion, read_json(asset_path(parent, old["map"])))
+            check_inherited_visuals(visuals, old, city, expansion, inherited_map)
     for relative, expected in receipt["artifacts"].items():
         if digest(asset_path(receipt_path, relative)) != expected:
             raise ValueError("Native verification artifact changed: "+relative)

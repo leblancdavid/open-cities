@@ -461,6 +461,11 @@ can remain when replay produces the expected building-passage diagnostic
 and separately skips any old grounded connector. The candidate keeps the
 original omission and collision. New land, paving, road widths and buildings
 must avoid the corridor and building footprint, each with a 0.25 m margin.
+The shared placement checks on expanded maps rebuild these exclusions
+from the map and active sources. They verify the original omissions,
+source evidence and building record hashes without loading the combined
+scene. Assembly and native verification separately check base meshes,
+including unique ownership after source IDs are normalized to mesh names.
 
 `blocked_passage_preservation` records source and building bindings,
 omissions, grounded connectors and the outstanding opening review.
@@ -468,6 +473,21 @@ The verifier repeats the inventory and clearance checks and requires
 [matched cameras and native collision comparison](MAP_NATIVE_VALIDATION.md).
 No road, headroom, access or reconstruction approval is generated. Review
 new or changed sources and any proposed opening separately.
+
+To exercise both types of omission together, use a fresh suffix:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_preservation_fixture structures --suffix sample
+$Map = "work\structures_expansion_sample"
+.\.venv\Scripts\python.exe -m tools.map_generator verify --godot $Godot `
+  --parent "$Map\parent\city.json" --package "$Map\first\city.json" --output "$Map\check_first"
+.\.venv\Scripts\python.exe -m tools.map_generator verify --godot $Godot `
+  --parent "$Map\first\city.json" --package "$Map\repeat\city.json" --output "$Map\check_repeat"
+```
+
+This synthetic parent includes two blocked roads, one grounded connector,
+two [unmodeled footbridges](CONSTRAINED_EXPANSION.md#unmodeled-footbridges)
+and two modeled road bridges. The second expansion reverses source order.
 
 ### Inherited open-structure omissions
 

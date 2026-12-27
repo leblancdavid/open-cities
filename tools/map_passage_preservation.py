@@ -1,4 +1,5 @@
 """Keep inherited building passages blocked until a separate opening review."""
+import math
 import re
 
 from shapely.geometry import LineString, Polygon
@@ -35,11 +36,35 @@ def ring(row):
     return Polygon([(p[0], p[2]) for p in row["footprint"]])
 
 
-def inventory(parent, city, data):
+def approach_view(key, line, width, building, footprints):
+    """Look at a blocked end along the mapped line, checking both sightlines."""
+    base = building["footprint"][0][1]
+    name = "blocked_passage_"+signature(key)[:16]
+    for end, offset in ((0, 1), (-1, -1)):
+        x, z = line.coords[end]
+        other = line.interpolate(offset).coords[0]
+        length = math.dist((x, z), other)
+        if length < .1:
+            continue
+        dx, dz = (x-other[0])/length, (z-other[1])/length
+        distance = min(14., max(width*1.25, 9.))
+        eye = (x+dx*distance, z+dz*distance)
+        sight = LineString([(x+dx*.1, z+dz*.1), eye])
+        if all(sight.distance(p) > .05 for _, p in footprints):
+            return dict(name=name, target=[x, base+min(2.5, building["height_m"]*.5), z],
+                        position=[eye[0], base+3.8, eye[1]], fov=60)
+    # A line can end inside the building or face another wall at both ends.
+    # Keep the context view and flag it for a separate close inspection.
+    x, z = line.interpolate(.5, normalized=True).coords[0]
+    y = base+building["height_m"]*.5
+    span = max(width, line.length, building["height_m"], 5)
+    return dict(name=name+"_overview", target=[x, y, z], position=[x+span*.25, y+span*1.5, z+span*.25], fov=60)
+
+
+def assess(source, data):
+    """Rebuild the exclusion geometry from map and source records alone."""
     from tools.map_expansion_build import ground_box
 
-    layout = read_json(asset_path(parent, source_paths(city)[0]))
-    source = features(layout)
     skipped, connectors = pending(source, data)
     if not skipped and not connectors:
         return None
@@ -51,7 +76,7 @@ def inventory(parent, city, data):
     if not 1 <= len(skipped) <= cfg["maximum_omissions"] or len(connectors) > len(skipped):
         raise ValueError(f"Review all {len(skipped)} omitted passages and {len(connectors)} connectors; "
                          f"at most {cfg['maximum_omissions']} one-to-one pairs are supported.")
-    _, mapped = project_source(data, layout)
+    _, mapped = project_source(data, {"features": source.values()})
     envelope = ground_box(data)
     buildings = data["buildings"]
     footprints = [(row, ring(row)) for row in buildings]
@@ -61,7 +86,7 @@ def inventory(parent, city, data):
     if (skipped & built or (skipped | connectors) & modeled or
             any(row["id"] in connectors for row in omissions)):
         raise ValueError("Blocked passage or connector has conflicting map ownership.")
-    records, owners, views, areas = {}, {}, [], []
+    records, owners, areas, views = {}, {}, [], []
     for key in sorted(skipped):
         lines, tags = mapped.get(key, ([], {}))
         if (len(lines) != 1 or not lines[0].is_simple or not 3 <= lines[0].length <= 70 or
@@ -104,14 +129,37 @@ def inventory(parent, city, data):
                             omission=rows[0], width_m=width, width_basis=basis)
         areas.extend([corridor, footprint.buffer(.25)])
         if len(views) < cfg["capture_budget"]:
-            x, z = footprint.centroid.coords[0]
-            y = building["footprint"][0][1]+building["height_m"]*.5
-            left, top, right, bottom = footprint.bounds
-            span = max(right-left, bottom-top, building["height_m"], 5)
-            views.append(dict(name="blocked_passage_"+signature(key)[:16], target=[x, y, z],
-                              position=[x+span, y+span*.85, z+span], fov=60))
+            views.append(approach_view(key, line, width, building, footprints))
     if not connectors <= owners.keys():
         raise ValueError("Unresolved connector has no unique skipped passage through its footprint.")
+    return records, owners, connectors, unary_union(areas), views
+
+
+def scenery_reservation(source, data, record):
+    """Check placement bindings without reading a potentially large combined scene."""
+    current = assess(source, data)
+    if not current and record is None:
+        return None
+    if current and isinstance(record, dict):
+        records, owners, connectors, area, _ = current
+        bindings = record.get("buildings", {})
+        if (signature(record.get("records")) == signature(records) and
+                record.get("grounded_connectors") == sorted(connectors) and
+                isinstance(bindings, dict) and owners.keys() == bindings.keys() and all(
+                    isinstance(bindings[key], dict) and bindings[key].get("row_sha256") == signature(row) and
+                    bindings[key].get("source_evidence") == source_evidence(source[key])
+                    for key, row in owners.items())):
+            return area
+    raise ValueError("Blocked passage source, collider or omission changed.")
+
+
+def inventory(parent, city, data):
+    layout = read_json(asset_path(parent, source_paths(city)[0]))
+    source = features(layout)
+    current = assess(source, data)
+    if not current:
+        return None
+    records, owners, connectors, area, views = current
     protected = {row.get("building_id") for row in city["visual_overrides"]} - connectors
     blocks = blockout_records(parent, city, data, source, owners.values(), protected_shells=protected)
     for key in sorted(connectors):
@@ -123,9 +171,11 @@ def inventory(parent, city, data):
     proof = dict(capability=CAPABILITY, records=records, buildings=blocks, grounded_connectors=sorted(connectors),
                  retained_omissions=len(records), geometry_generated=False, access_inferred=False,
                  collision_changed=False, review_required=True, capture_views=views,
+                 overview_only_source_ids=[key for key, view in zip(sorted(records), views)
+                                           if view["name"].endswith("_overview")],
                  uncaptured_source_ids=sorted(records)[len(views):],
                  required_action="Review the existing blockage, openings, headroom and access before any retrofit.")
-    return proof, unary_union(areas)
+    return proof, area
 
 
 def check_sources(proof, source, data):

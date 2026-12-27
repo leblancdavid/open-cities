@@ -205,16 +205,20 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.intersections = inspect_intersections(world)
 	for row: Dictionary in world.map_data.buildings:
 		var body: StaticBody3D = world.get_node_or_null(str(row.id).replace("/", "_"))
-		if body == null:
-			failures.append("Inherited building body missing: "+str(row.id))
+		if body == null or not body.is_in_group("buildings") or body.collision_layer == 0 or \
+				body.get_meta("source_feature_id", null) != row.source_feature_id:
+			failures.append("Missing or misidentified building collision body: "+str(row.id))
 			continue
 		var shapes := []
 		for child in body.get_children():
 			if child is CollisionShape3D:
-				if not child.shape is ConvexPolygonShape3D:
-					failures.append("Unsupported inherited building collider.")
+				if child.disabled or not child.shape is ConvexPolygonShape3D or child.shape.points.size() != 6:
+					failures.append("Disabled or unsupported building collider: "+str(row.id))
 					continue
 				shapes.append([child.transform, child.disabled, child.shape.points])
+		var triangles: Array = row.get("passage_ground_triangles", row.collision_triangles)
+		if shapes.is_empty() or shapes.size() != triangles.size():
+			failures.append("Incomplete building collision: "+str(row.id))
 		result.buildings[row.id] = [body.transform, body.collision_layer, body.collision_mask, shapes]
 	for index in range(world.replacements.size()):
 		if world.city_manifest.visual_overrides[index].has("front_edge_world"):
