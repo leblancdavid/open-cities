@@ -290,6 +290,19 @@
         "No plan replay, new design, street replacement, geometry or collision migration, or transfer of approvals."
       ]
     },
+    "inherited_blocked_passages_v1": {
+      "owner": "tools/map_passage_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_omissions": 32,
+      "capture_budget": 4,
+      "limits": [
+        "Explicit reviewed expansion retains a skipped mapped building passage only inside one unchanged, colliding, source-bound building.",
+        "A historical grounded connector requires its original named base meshes and complete footprint collision. Its blocked road stays unmodeled.",
+        "The source, omission, corridor and colliders stay reserved. Any opening, new passage, altered source or access decision requires separate review.",
+        "All inherited visuals and colliders require native verification. Capture up to four matched passage views by source identity."
+      ]
+    },
     "inherited_enclosed_roof_blockouts_v1": {
       "owner": "tools/map_legacy_roofs.py",
       "status": "available_with_review_limits",

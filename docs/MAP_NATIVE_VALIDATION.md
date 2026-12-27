@@ -73,6 +73,14 @@ shadow coverage. Python preservation checks require exact inherited choice rows,
 frozen recipe/catalog snapshots, valid continuation lineage and explicit new-area
 reviews; a copied archive with a silently changed active state is insufficient.
 
+For [blocked building passages](MAP_EXPANSION.md#inherited-blocked-passages),
+the same native gate compares base meshes and building colliders even on a
+parent without visual overrides. Up to four `blocked_passage_` cameras are
+chosen in source ID order. The report lists the remaining IDs for manual
+review. Both frozen images and each planned camera must be present when
+rechecking the receipt. The driving test for an open passage applies only
+to already modeled routes.
+
 The verifier also checks added road collision faces and building footprints
 against the same reviewed reservations used during assembly. For
 [planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation), the

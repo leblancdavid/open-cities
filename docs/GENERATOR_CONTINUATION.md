@@ -1,8 +1,65 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with terrain capture and inherited bridge evidence.
+Updated **2026-12-27**, with preservation of blocked building passages.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Blocked building passages (after `e2e6e6a`)
+
+Explicit [reviewed expansion](MAP_EXPANSION.md#inherited-blocked-passages)
+can retain an omitted road beneath an unchanged building. It checks the
+source line, original omission, footprint and collision. An older connector
+imported at ground level also needs a complete set of unclaimed base walls
+and roof meshes. The corridor and footprint remain reserved; opening a road
+requires separate access, clearance and collision review.
+
+**Regression.** All 1,019 tests in 133 modules passed after one module
+rerun. The initial run hit a Windows file lock while cleaning up the test
+runner's timeout log. All three `tests.test_run_tests` cases passed in
+isolation. The combined IDs matched discovery with zero skips and the same
+framework, verifier, runtime, tests and selected manifest. See
+`work/large_regression_20261227_passage_v1/verified_after_retry.json`.
+
+**Synthetic expansion.** The coordinator kept three blocked roads, two
+grounded connectors and four colliders through initial and reordered repeat
+growth. Godot 4.6.3 passed nine checks per build, including two road drives
+and four seam drives. Each receipt covered 28 artifacts. All 36 then 56
+files installed byte for byte. Each build had five matched camera pairs;
+all four views shared by the first result and repeat baseline reproduced
+identical PNGs. Verified installation rejected ten altered or stale receipts.
+See `work/height_passage_{first,repeat}_20261227_v1*` and
+`work/height_negative_passage_20261227_v1/`.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains selected.
+Replaying its archived sources kept all four passages closed, one grounded
+connector, nine legacy roof enclosures, six unmodeled footbridges and the
+original six skipped-road records. There were no extra road tails. The four
+passages and buildings reserve 8,603.57 m². The current-area estimate adds
+33,419,060 bytes to the 2,104,127,324-byte parent. The remaining **9,937,264
+bytes** must cover the enlarged source and elevation cache, added geometry,
+attribution and reporting changes. Only a complete staged package can prove
+it fits. See `work/height_source_probe_20261227_passage_v1/` and
+`work/height_capacity_20261227_passage_v1/cost.json`.
+
+The standard native check passed all ten gates and the installed copy
+matched all 765 files. Four standard and 17 supplemental frozen views were
+byte-identical. The inherited readback matched 176 reviewed instances, 1,581
+meshes and 50 building colliders. A roof obscured one passage overview.
+Separate close views from both ends of all four lines showed the retained
+walls. See `work/large_selected_20261227_passage_v1/`,
+`work/height_extra_selected_20261227_passage_v1/` and
+`work/passage_alt_selected_20261227_v1/views.jpg`.
+
+**Expansion blockers.** The separate bridge check reproduced two support
+failures. Each affected deck meets an equal-width approach at a shared
+endpoint with two incident roads. Turns of 10.30° and 3.61° leave wedges
+between their collision triangles. In native precision the outside edges of
+the tested car envelope lack support for 16.35 cm and 5.68 cm respectively.
+The missed samples lie 3.52 cm and 1.21 cm from support. The gaps are also
+present at authored precision. See `work/passage_bridge_review_20261227_v1.json`.
+Keep the whole-car gate. Any repair to inherited collision needs independent
+review. No matching enlarged acquisition is cached. No expansion was promoted
+and the selected map needs no reload.
 
 ## Terrain and constrained sources (after `3c3937e`)
 
@@ -34,10 +91,9 @@ check of the selected package passed, the four standard frozen views matched,
 and the installed files and receipts were rechecked against the shared code.
 See `work/height_source_probe_20261227_v5/` and `work/constraints_selected_20261227_v1/`.
 
-The replay used only the existing source area. Four skipped building passages
-and one grounded connector still need a preservation check. The expanded
-acquisition, total package size and two bridge support gaps below remain
-unresolved. The selected map and its collision are unchanged.
+This replay used only the existing source area. The passage checks above
+cover the four skipped building passages and one grounded connector found
+at this stage. The selected map and its collision are unchanged.
 
 ## Reviewed publications and package capacity (after `1692c35`)
 
@@ -109,10 +165,10 @@ and `work/height_extra_selected_20261227_v3/`.
 The offline plan has no parent assembly blockers. The broader preflight
 still requires explicit reviewed preservation. The coordinator froze all
 765 files and paused at `awaiting_download` before making any requests.
-No matching expanded acquisition is cached. The archived sources also
-expose pedestrian bridge omissions, four skipped building passages, one
-grounded connector and a discrepancy in approach interpolation after
-terrain refinement. Review these before attempting expanded assembly.
+No matching expanded acquisition was cached. The terrain and passage
+checks above cover the pedestrian bridge omissions, four skipped building
+passages, one grounded connector and the discrepancy in approach
+interpolation found during this replay.
 
 The separate **expansion** bridge test found a pre-existing support gap at
 each of two approaches. Four bridges passed both directions. On each remaining

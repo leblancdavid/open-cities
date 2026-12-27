@@ -21,8 +21,6 @@ def rows(data):
 
 
 def inventory(parent, city, data):
-    from tools.map_expansion_build import check_exporter_scene, ground_box
-
     legacy = rows(data)
     if not legacy:
         return None
@@ -32,12 +30,24 @@ def inventory(parent, city, data):
         raise ValueError("Legacy roof preservation exceeds its declared reviewed scope.")
     layout, _ = source_paths(city)
     source = features(read_json(asset_path(parent, layout)))
+    omitted = {row["id"] for row in data.get("skipped", []) if row == open_structure_review(row["id"])}
+    if any(row["id"] in omitted or classify(source.get(row["id"], {}).get("properties", {}))[0] != "roof_only"
+           for row in legacy):
+        raise ValueError("Legacy roof lacks an unchanged, unique mapped polygon binding.")
+    records = blockout_records(parent, city, data, source, legacy)
+    return dict(capability=CAPABILITY, records=records, collision_changed=False, geometry_generated=False,
+                review_required=True, required_action="Review the inherited enclosure separately before any replacement.")
+
+
+def blockout_records(parent, city, data, source, legacy, *, protected_shells=()):
+    """Bind historical enclosures to their mapped polygon, collision and owned base meshes."""
+    from tools.map_expansion_build import check_exporter_scene, ground_box
+
     scene = read_json(asset_path(parent, city["scene"]))
     check_exporter_scene(scene)
     names = [node["name"] for node in scene["nodes"] if "mesh" in node]
     overrides = {entry.get("building_id") for entry in city["visual_overrides"]}
     overrides.update(name for entry in city["visual_overrides"] for name in entry["original_visual_names"])
-    omitted = {row["id"] for row in data.get("skipped", []) if row == open_structure_review(row["id"])}
     counts = {}
     for row in data["buildings"]:
         identity = row["source_feature_id"]
@@ -48,39 +58,42 @@ def inventory(parent, city, data):
     for row in sorted(legacy, key=lambda row: row["id"]):
         identity = row["id"]
         feature = source.get(identity)
-        if (identity != row["source_feature_id"] or counts[identity] != 1 or identity in omitted or
+        if (identity != row["source_feature_id"] or counts[identity] != 1 or
                 not feature or feature["geometry"]["type"] != "Polygon" or
-                classify(feature["properties"])[0] != "roof_only" or
                 source_evidence(dict(feature, properties=row["properties"])) != source_evidence(feature)):
-            raise ValueError("Legacy roof lacks an unchanged, unique mapped polygon binding: "+identity)
+            raise ValueError("Legacy blockout lacks an unchanged, unique mapped polygon binding: "+identity)
         points = row["footprint"]
         height = row["height_m"]
         if (not all(vector(point) for point in points) or type(height) not in (int, float) or
                 not math.isfinite(height) or height <= 0):
-            raise ValueError("Invalid legacy roof blockout dimensions: "+identity)
+            raise ValueError("Invalid legacy blockout dimensions: "+identity)
         ring = [(point[0], point[2]) for point in points]
         footprint = Polygon(ring)
         mapped = transform(project, shape(feature["geometry"]))
         if (not footprint.is_valid or mapped.interiors or not ground.covers(footprint) or
                 footprint.hausdorff_distance(mapped) > .0001):
-            raise ValueError("Legacy roof footprint differs from mapped or contained geometry: "+identity)
+            raise ValueError("Legacy blockout footprint differs from mapped or contained geometry: "+identity)
         tris = row["collision_triangles"]
         if not tris or any(len(tri) != 3 or len(set(tri)) != 3 or
                            any(type(i) is not int or not 0 <= i < len(ring) for i in tri) for tri in tris):
-            raise ValueError("Invalid inherited roof collision: "+identity)
+            raise ValueError("Invalid inherited blockout collision: "+identity)
         collision = [Polygon([ring[i] for i in tri]) for tri in tris]
         if (any(tri.area <= 0 for tri in collision) or
                 abs(sum(tri.area for tri in collision)-footprint.area) > 1e-5 or
                 unary_union(collision).symmetric_difference(footprint).area > 1e-5):
-            raise ValueError("Legacy roof collider does not cover its inherited footprint: "+identity)
+            raise ValueError("Legacy blockout collider does not cover its inherited footprint: "+identity)
+        # Ordinary buildings above skipped passages can have a protected
+        # override. The reviewed inventory checks those shells separately.
+        if identity in protected_shells:
+            records[identity] = dict(source_evidence=source_evidence(feature), row_sha256=signature(row))
+            continue
         prefix = re.escape(re.sub(r"[^A-Za-z0-9_]", "_", identity))
         meshes = sorted(name for name in names if re.fullmatch(prefix+r"_inferred_(?:wall|roof)_\d+", name))
         if (identity in overrides or set(meshes) & overrides or len(meshes) != len(set(meshes)) or
                 not any("_wall_" in name for name in meshes) or not any("_roof_" in name for name in meshes)):
-            raise ValueError("Legacy roof needs uniquely owned base wall and roof meshes without overrides: "+identity)
+            raise ValueError("Legacy blockout needs uniquely owned base wall and roof meshes without overrides: "+identity)
         records[identity] = dict(source_evidence=source_evidence(feature), row_sha256=signature(row), meshes=meshes)
-    return dict(capability=CAPABILITY, records=records, collision_changed=False, geometry_generated=False,
-                review_required=True, required_action="Review the inherited enclosure separately before any replacement.")
+    return records
 
 
 def check_sources(record, source):

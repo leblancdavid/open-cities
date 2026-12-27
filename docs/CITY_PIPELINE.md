@@ -156,6 +156,11 @@ reviewed mode when the archived source, original retrofit meshes and the wing
 foundations and collision replay exactly. Older split packages without the
 archive remain outside this workflow.
 
+The [blocked passage adapter](MAP_EXPANSION.md#inherited-blocked-passages)
+can keep an omitted road closed under a single unchanged building, including
+an older connector imported as a grounded blockout. It preserves the existing
+collision and review record. Opening the road needs a separate review.
+
 For a selected package, `city_iterate build --passage-plan` can supply modeled
 dimensions for a mapped span or split a combined, level source blockout into two
 wings and an overhead connector. DEM splits require a separately owned foundation

@@ -51,6 +51,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
         block("local_passages_require_reviewed_mode",
               "Expansion of locally dimensioned passages requires preserve-reviewed mode.",
               "Use explicit preserve-reviewed mode with exact archived passage replay.")
+    from tools import map_passage_preservation as blocked_passages
+    try:
+        if blocked_passages.inventory(parent, city, data) and not preserve_reviewed:
+            raise ValueError("Blocked building passages require explicit preserve-reviewed mode.")
+    except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+        block("blocked_passage_review_required", str(error),
+              "Review the skipped passage, mapped line, inherited building footprint and collision before expansion.")
     if city["visual_overrides"] and not preserve_reviewed:
         block("visual_overrides_require_reviewed_mode",
               "Reviewed visual overrides require a preservation-aware migration adapter.",
@@ -444,6 +451,14 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     passages = data.get("building_passages", [])
     passage_roads = {row["source_feature_id"] for row in passages}
     passage_spans = {row["building_id"] for row in passages}
+    from tools import map_passage_preservation as blocked_passages
+    blocked = blocked_passages.inventory(parent, city, data)
+    if blocked:
+        proof, blocked_area = blocked
+        blocked_passages.check_sources(proof, preflight.features(source), data)
+        report["blocked_passage_preservation"] = proof
+        passage_roads.update(proof["records"])
+        passage_spans.update(proof["buildings"])
     frozen_source_ids = set(report["source_diff"]["unchanged"]) | set(report["source_diff"]["metadata_only"])
     if not (passage_roads | passage_spans) <= frozen_source_ids:
         raise ValueError("Mapped passage roads and spans must retain their complete inherited source geometry and tags.")
@@ -490,6 +505,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
         bridge_grid = bridge_tessellation_grid(parent, city, reviewed["finish_contracts"]["rendering_repairs"])
     surfaces, generated = build_layout(source, manifest, copy.deepcopy(data["config"]), elevation, previous,
                                           inherited_passage_entries=local_plan, bridge_tessellation_grid=bridge_grid)
+    if blocked:
+        blocked_passages.check_replay(proof, generated)
     if legacy:
         omissions = {row["id"] for row in generated.get("skipped", []) if row == open_structure_review(row["id"])}
         if not legacy_ids <= omissions or any(row["source_feature_id"] in legacy_ids for row in generated["buildings"]):
@@ -592,6 +609,8 @@ def prepare(parent, cache, replan=False, preserve_reviewed=False):
     if roads and union_faces(roads).intersection(buildings).area > tolerance*tolerance:
         raise ValueError("New paving conflicts with inherited building collision.")
     tails = road_tails(data["roads"], generated["roads"], field, tolerance)
+    if blocked:
+        blocked_passages.check_additions(blocked_area, ground, roads, new_buildings, tails)
     if constrained_record:
         constrained.check_additions(data, ground, roads, new_buildings, tails, support=previous, unmodeled=footbridges)
     if reviewed:
@@ -725,6 +744,8 @@ def build(parent, cache, output, replan=False, preserve_reviewed=False):
             record["open_structure_preservation"] = report["open_structure_preservation"]
         if report.get("legacy_roof_preservation"):
             record["legacy_roof_preservation"] = report["legacy_roof_preservation"]
+        if report.get("blocked_passage_preservation"):
+            record["blocked_passage_preservation"] = report["blocked_passage_preservation"]
         if report.get("constrained_preservation"):
             record["constrained_preservation"] = report["constrained_preservation"]
         if report.get("source_baseline"):

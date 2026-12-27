@@ -438,6 +438,37 @@ source capture for review remains subject to the main preflight's blockers.
 asset/state inventories, expanded-source compatibility, geometry, native gates
 and matched visual review still have to pass. No geometry or selection changes.
 
+### Inherited blocked passages
+
+With `--preserve-reviewed`, `inherited_blocked_passages_v1` can keep a
+mapped `tunnel=building_passage` road closed through repeated expansion.
+It discovers omissions from the archived source, excluding already resolved
+passages. The batch limit is 32. Each road needs a single simple at-grade
+line 3–70 m long, a supported highway class and a width of 2.5–18 m. Its
+centerline must lie within one inherited building, allowing 25 mm at the
+mapped boundary. Each building can own only one blocked road.
+
+The original polygon, full footprint collision, building record and source
+tags must still match. An ordinary building can retain an existing reviewed
+shell. A legacy connector grounded by an older importer must have its own
+complete, unclaimed base walls and roof, `bridge=yes`, layer one and no
+raised clearance. Coverage flags it as `legacy_grounded_connector`. A
+connector without a qualified blocked road still needs review.
+
+The importer must skip each road again. A modern omission must match the
+original reason and affected building. A historical grade-separation skip
+can remain when replay produces the expected building-passage diagnostic
+and separately skips any old grounded connector. The candidate keeps the
+original omission and collision. New land, paving, road widths and buildings
+must avoid the corridor and building footprint, each with a 0.25 m margin.
+
+`blocked_passage_preservation` records source and building bindings,
+omissions, grounded connectors and the outstanding opening review.
+The verifier repeats the inventory and clearance checks and requires
+[matched cameras and native collision comparison](MAP_NATIVE_VALIDATION.md).
+No road, headroom, access or reconstruction approval is generated. Review
+new or changed sources and any proposed opening separately.
+
 ### Inherited open-structure omissions
 
 Fresh source import reports mapped roof/carport/canopy polygons instead of

@@ -17,7 +17,7 @@ SCRIPTS = ("godot_building_candidate_smoke.gd", "godot_building_integration_smok
            "godot_city_elevation_capture.gd", "godot_generator_drive.gd", "godot_generator_preservation.gd",
            "godot_fixture_support_smoke.gd", "godot_terrain_sidewalks_smoke.gd")
 VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.py", "tools/map_drive_routes.py",
-                  "tools/map_legacy_roofs.py",
+                  "tools/map_legacy_roofs.py", "tools/map_passage_preservation.py",
                   "tools/map_design_preservation.py",
                    "tools/map_terrain_migration_archive.py",
                    "tools/map_rendering_preservation.py",
@@ -237,6 +237,9 @@ def preservation(parent, candidate):
     if (old.get("building_passages") != city.get("building_passages") or
             before.get("building_passages", []) != after.get("building_passages", [])):
         raise ValueError("Inherited building passage records or overhead collision changed.")
+    from tools import map_passage_preservation as blocked_passages
+    blocked_passages.check_preserved(parent, candidate, old, city, before, after,
+                                     report.get("blocked_passage_preservation"))
     for key in ("spawn", "spawn_yaw", "georeference", "config"):
         if before[key] != after[key]:
             raise ValueError("Inherited map frame changed: "+key)
@@ -324,6 +327,7 @@ def capture_plan(candidate, city, expansion):
         from tools.map_design_preservation import capture_views
         views.extend(capture_views(city))
     if expansion:
+        views.extend(expansion.get("blocked_passage_preservation", {}).get("capture_views", []))
         for field in CAPTURE_FIELDS:
             views.extend(layer_proof(expansion, field).get("capture_views", []))
     if city.get("street_life") and not (expansion and layer_proof(expansion, "street_life")):
@@ -608,7 +612,7 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                 check_bridge_drive(bridge_drive, inherited_map)
                 receipt["inherited_bridge_drive"] = bridge_drive
             if (any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
-                                                   "legacy_roof_preservation")) or
+                                                   "legacy_roof_preservation", "blocked_passage_preservation")) or
                     any(old_city.get(key) for key in ("visual_overrides", "visual_layers", "pipeline", "presentation",
                                                        "terrain_sidewalks", "iteration", "rendering_repairs", "ground_finish",
                                                        *DETAIL_LAYERS))):
@@ -697,7 +701,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
     if parent:
         old = validate(parent)
         expansion = read_json(asset_path(candidate, city["expansion"]))
-        if any(expansion.get(key) for key in ("source_baseline", "traffic_preservation", "legacy_roof_preservation")):
+        if any(expansion.get(key) for key in ("source_baseline", "traffic_preservation", "legacy_roof_preservation",
+                                              "blocked_passage_preservation")):
             required.add("inherited_visuals")
         if expansion.get("constrained_preservation"):
             required.add("inherited_visuals")
@@ -735,6 +740,9 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         check_large_receipt(receipt_path.parent, receipt, batches, capture_plan(candidate, city, expansion), bool(parent))
     if parent:
         preservation(Path(parent), candidate)
+        if expansion.get("blocked_passage_preservation"):
+            check_matched_views(receipt_path, receipt, expansion["blocked_passage_preservation"]["capture_views"],
+                                "blocked_passage_", "blocked passage")
         if city.get("design_views"):
             from tools.map_design_preservation import capture_views
             check_matched_views(receipt_path, receipt, capture_views(city), "legacy_design_", "historical design")

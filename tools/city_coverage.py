@@ -19,6 +19,8 @@ COLORS = dict(detailed="#377f70", partial="#b18b39", blockout="#ae5656", unasses
 
 def inventory(city_path, city, data):
     """Read active reports only; never treat batched mesh origins as prop positions."""
+    from tools.building_passages import is_connector
+
     records, sources = [], {}
     protected = {e.get("building_id") for e in city["visual_overrides"]}
     review = {}
@@ -30,6 +32,13 @@ def inventory(city_path, city, data):
     for building in sorted(data["buildings"], key=lambda b: b["id"]):
         detailed = building["id"] in protected
         roof_only = classify(building.get("properties", {}))[0] == "roof_only"
+        grounded = is_connector(building.get("properties", {})) and not roof_only
+        if grounded and not detailed:
+            records.append(dict(id=building["id"], category="building", status="blockout",
+                                basis="legacy_grounded_connector",
+                                reason="Grounded connector retains its blockage. Review clearance and collision.",
+                                footprint=[[p[0], p[2]] for p in building["footprint"]]))
+            continue
         records.append(dict(id=building["id"], category="building",
                             status="detailed" if detailed else "source_preserved" if roof_only else "blockout",
                             basis="existing_visual_override" if detailed else "legacy_enclosed_roof_blockout" if roof_only else "source_blockout",

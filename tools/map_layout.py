@@ -152,6 +152,14 @@ def coordinates(geometry):
     return list(walk(value))
 
 
+def skipped_grade_separation(identity):
+    return dict(id=identity, reason="Grade-separated road unsupported on flat ground")
+
+
+def skipped_connector(identity):
+    return dict(id=identity, reason="Elevated connector needs a qualified building passage; not grounded")
+
+
 def build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, inherited_passage_entries=None,
                  bridge_tessellation_grid=None):
     from tools.building_passages import apply
@@ -259,7 +267,7 @@ def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, br
             skipped.append(open_structure_review(ident))
             continue
         if is_connector(tags) and kind in ("Polygon", "MultiPolygon"):
-            skipped.append(dict(id=ident, reason="Elevated connector needs a qualified building passage; not grounded"))
+            skipped.append(skipped_connector(ident))
             continue
         if tags.get("building") and tags["building"] != "no":
             polygons = ([geometry["coordinates"]] if kind == "Polygon"
@@ -301,7 +309,7 @@ def _build_layout(data, manifest, cfg, elevation=None, terrain_state=None, *, br
                                   *np.max(polygon[0], axis=0)[:2].tolist()]))
         if tags.get("highway") in cfg["drivable_highways"]:
             if tags.get("bridge") not in (None, "no") or tags.get("tunnel") not in (None, "no") or str(tags.get("layer", "0")) != "0":
-                skipped.append(dict(id=ident, reason="Grade-separated road unsupported on flat ground"))
+                skipped.append(skipped_grade_separation(ident))
                 continue
             if tags.get("area") == "yes" or tags.get("access") in ("no", "private"):
                 skipped.append(dict(id=ident, reason="Area or restricted-access road not used"))
