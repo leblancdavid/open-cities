@@ -45,7 +45,7 @@ def historical_successor(current, folder, document, kind, revision):
     if (document.get("kind") != kind or document.get("schema_version") != 1 or
             document.get("revision") != revision or document.get("collision_changed") is not False or
             document.get("terrain_changed") is not False or document["scenes"].get(current) != path):
-        raise ValueError("Riverfront scene has an unsupported or broken landscaping revision.")
+        raise ValueError("Unsupported or broken landscaping revision: "+folder+" for "+current)
     return path
 
 

@@ -4,6 +4,9 @@ extends SceneTree
 var failures: Array[String] = []
 var texture_cache := {}
 const GLAZING_SHADER = preload("res://game/shaders/architectural_glazing.gdshader")
+const Wind = preload("res://game/foliage_wind.gd")
+const DETAIL_FIELDS := ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage",
+	"lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery", "vegetation"]
 
 
 func _initialize() -> void:
@@ -117,6 +120,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.occupancy = inspect_occupancy(world)
 	if world.city_manifest.has("scenery"):
 		result.scenery = inspect_scenery_ground(world)
+	if world.city_manifest.has("vegetation"):
+		result.vegetation = inspect_vegetation(world)
 	if world.city_manifest.has("lamp_props"):
 		result.lamp_props = inspect_lamps(world)
 	if world.city_manifest.has("furniture_extension"):
@@ -262,6 +267,66 @@ func styled_triangles(model: Node3D) -> Dictionary:
 			var arrays: Array = mesh.mesh.surface_get_arrays(0)
 			surfaces[str(mesh.name)] = arrays[Mesh.ARRAY_INDEX].size()/3
 	return surfaces
+
+
+func inspect_vegetation(world: Node3D) -> Dictionary:
+	var installed := {}
+	var owners := {}
+	for i in range(world.detail_layers.size()):
+		var entry: Dictionary = world.city_manifest.visual_layers[i]
+		if not entry.has("foliage_wind"):
+			continue
+		var model: Node3D = world.detail_layers[i]
+		var controllers: Array = world.foliage_controllers.filter(func(c: Node) -> bool: return c.get_parent() == model)
+		if controllers.size() != 1 or controllers[0].get_script() != Wind or installed.has(entry.scene):
+			failures.append("Missing or duplicate foliage wind owner: " + entry.scene)
+			continue
+		var controller: Node = controllers[0]
+		var settings: Dictionary = entry.foliage_wind
+		var sprays: bool = entry.get("leaf_sprays", false)
+		var roles: Array[String] = []
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			var role := str(mesh.name)
+			var material := mesh.get_active_material(0) as ShaderMaterial
+			if material == null or not mesh.is_visible_in_tree() or mesh.mesh.get_surface_count() != 1:
+				failures.append("Missing styled vegetation surface: " + role)
+				continue
+			if role not in Wind.ROLES:
+				if material in controller.materials or not material.get_shader_parameter("detail_map") is Texture2D:
+					failures.append("Trunk or planter lost its static finish: " + role)
+				continue
+			var low := role in ["Vegetation_ground_leaf", "Vegetation_flower", "Vegetation_flower_center"]
+			var shader_ok := material.shader == Wind.WindShader
+			if sprays and not low:
+				shader_ok = material.shader.code.contains("render_mode cull_disabled;") and \
+					material.shader.code.contains("if (!FRONT_FACING) { NORMAL = -NORMAL; }")
+			if not shader_ok or material not in controller.materials or owners.has(material) or \
+					not material.get_shader_parameter("finish_map") is Texture2D or \
+					not material.get_shader_parameter("finish_enabled") or \
+					mesh.extra_cull_margin + .00001 < settings.amplitude_m + .01:
+				failures.append("Inherited wind shader, texture or culling changed: " + role)
+			owners[material] = entry.scene
+			var expected := {"amplitude_m": settings.amplitude_m * (.3 if low else 1.0),
+				"wind_speed": settings.speed, "phase": settings.phase, "wind_time": 0.0,
+				"anchor_y_m": .56 if low else 2.2, "bend_height_m": .3 if low else 2.4}
+			for key: String in expected:
+				var value: Variant = material.get_shader_parameter(key)
+				if value == null or not is_equal_approx(value, expected[key]):
+					failures.append("Inherited foliage parameter changed: " + role + "/" + key)
+			roles.append(role)
+		if roles.is_empty() or roles.size() != controller.materials.size():
+			failures.append("Foliage material count changed: " + entry.scene)
+		# Exercise the actual controller, then restore the capture clock.
+		controller.update_time(1.25)
+		for material: ShaderMaterial in controller.materials:
+			if material.get_shader_parameter("wind_time") != 1.25:
+				failures.append("Inactive foliage clock: " + entry.scene)
+		controller.update_time(0)
+		roles.sort()
+		installed[entry.scene] = {"surfaces": styled_triangles(model), "wind_roles": roles, "leaf_sprays": sprays}
+	if installed.size() != world.foliage_controllers.size():
+		failures.append("Unaccounted foliage wind controller.")
+	return installed
 
 
 func inspect_street_life(world: Node3D) -> Dictionary:
@@ -471,7 +536,7 @@ func run() -> void:
 		failures.append("Inherited lighting changed or fitted shadow coverage shrank.")
 	if snapshots[0].glazing_surfaces != snapshots[1].glazing_surfaces:
 		failures.append("Inherited glazing surface inventory changed.")
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery"]:
+	for field: String in DETAIL_FIELDS:
 		if snapshots[0].has(field) and snapshots[0][field] != snapshots[1].get(field):
 			failures.append("Inherited " + field + " inventory changed.")
 	var collision_counts := {}
@@ -497,7 +562,7 @@ func run() -> void:
 		report.added_reviewed_instances = added
 	if not snapshots[0].glazing_surfaces.is_empty():
 		report.glazing_surfaces = snapshots[0].glazing_surfaces
-	for field: String in ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage", "lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery"]:
+	for field: String in DETAIL_FIELDS:
 		if snapshots[0].has(field):
 			report[field] = snapshots[0][field]
 	if snapshots[0].has("repaired_normals"):

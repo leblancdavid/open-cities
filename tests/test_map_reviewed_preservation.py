@@ -237,6 +237,22 @@ class ReviewedExpansionTests(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertEqual(generator.tree_hashes(case.parent.parent), before)
 
+    def test_native_rechecks_added_paving_against_reviewed_envelopes(self):
+        case, cache = fixture(self, decorate_parent=add_reviewed_assets)
+        output = case.folder / "reviewed-expansion"
+        assembly.build(case.parent, cache, output, preserve_reviewed=True)
+        manifest = output / "city.json"
+        child = validate(manifest)
+        x, y, z = child["visual_layers"][0]["translation"]
+        path = asset_path(manifest, child["map"])
+        data = read_json(path)
+        data["road_collision_faces"].append([[x, y, z], [x+.1, y, z], [x, y, z+.1]])
+        write_json(path, data)
+        child["files"][child["map"]] = digest(path)
+        write_json(manifest, child)
+        with self.assertRaisesRegex(ValueError, "protected reviewed envelope"):
+            native.preservation(case.parent, manifest)
+
     def test_review_opt_in_does_not_waive_overlapping_source_changes(self):
         case, _ = fixture(self, decorate_parent=add_reviewed_assets)
         case.raw["elements"][1]["tags"]["height"] = "25"

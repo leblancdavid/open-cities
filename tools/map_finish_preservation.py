@@ -24,6 +24,7 @@ from tools.map_riverfront_preservation import FIELD as RIVERFRONT, inventory as 
 from tools.map_street_life_preservation import FIELD as STREET_LIFE, inventory as street_life_inventory
 from tools.map_occupancy_preservation import FIELD as OCCUPANCY, inventory as occupancy_inventory
 from tools.map_scenery_preservation import FIELD as SCENERY, inventory as scenery_inventory
+from tools.map_vegetation_preservation import FIELD as VEGETATION, inventory as vegetation_inventory
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
@@ -32,7 +33,7 @@ GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
              "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS, GROUND_FINISH, FACADE_RELIEF,
               WINDOW_SHADES, URBAN_SURFACES, FRONTAGE, LAMP_PROPS, BICYCLE_RACKS, INTERSECTIONS, PEDESTRIAN,
-              RIVERFRONT, STREET_LIFE, OCCUPANCY, SCENERY}
+              RIVERFRONT, STREET_LIFE, OCCUPANCY, SCENERY, VEGETATION}
            | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | LETTERING_FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
@@ -235,6 +236,8 @@ def inventory(parent, city, data):
         result[OCCUPANCY] = occupancy_inventory(parent, city, data)
     if SCENERY in city:
         result[SCENERY] = scenery_inventory(parent, city, data, result.get(OCCUPANCY))
+    if VEGETATION in city:
+        result[VEGETATION] = vegetation_inventory(parent, city, data)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -423,6 +426,8 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
             raise ValueError("Inherited parked vehicles, striped stalls or occupancy scenery ownership changed.")
     if SCENERY in contracts and scenery_inventory(candidate, city, after, occupancy) != contracts[SCENERY]:
         raise ValueError("Inherited reviewed scenery selections, active materials or support changed.")
+    if VEGETATION in contracts and vegetation_inventory(candidate, city, after) != contracts[VEGETATION]:
+        raise ValueError("Inherited planter placement, canopy, support or foliage wind changed.")
     if RENDERING_REPAIRS in contracts:
         from tools.map_rendering_preservation import check_support
         if rendering_inventory(candidate, city, after) != contracts[RENDERING_REPAIRS]:

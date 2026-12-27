@@ -190,6 +190,13 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("scenery_preservation_required", str(error),
                       "Review the original approved mapped selections, material roles and terrain-supported ground treatments.")
+        from tools.map_vegetation_preservation import FIELD as VEGETATION, inventory as vegetation_inventory
+        if VEGETATION in city:
+            try:
+                vegetation_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("vegetation_preservation_required", str(error),
+                      "Review the archived planter batch, tree revisions, sidewalk support and wind controller bindings.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

@@ -270,8 +270,38 @@ preserves the terrain-migrated ground triangles, installed stripes and
 registered material choices, and checks their terrain support. Archived
 terrain tessellation gaps are recorded rather than filled. The original
 area reservations carry forward, while native verification checks styled
-ground meshes and matched views. Revised tree geometry, foliage
-controllers, and large native resources remain separate contracts.
+ground meshes and matched views. Park-tree geometry and large native
+resources remain separate contracts.
+
+### Inherited planter vegetation
+
+`--preserve-reviewed` can retain a complete batch of planter replacements
+and inferred street wells with a terrain migration archive and verified
+paving.
+`inherited_planter_vegetation_expansion_v1` checks each original source
+slot, placement frame, terrain copy, installed transform and material role.
+The remaining furniture stays installed once. The full stone base must
+match the exported sidewalk triangles, and the trunk must meet its soil.
+The expansion report reserves the original footprint and installed crown,
+including maximum wind displacement. Later prop placement reads these
+reservations. Assembly and native verification both check new roads and
+buildings against them.
+
+Each tree has one foliage controller. Native verification checks
+the active shaders, textures, amplitudes, phases, bending parameters and
+clock updates. It compares imported triangle counts for every role and
+requires up to five matched, frozen-time views, sampling each source group
+first. The batch limit is 32 trees. The package and cumulative reviewed
+geometry limits below still apply. A missing owner, failed support check
+or exceeded budget blocks the batch for review.
+Expansion adds no planting and grants no new review or access approval.
+
+For later leaf sprays, preflight can also trace street-tree revisions
+through the anatomy and optional height-cap passes. It checks the installed
+vertex ranges, measured envelopes and unchanged mounts. Capped trees must
+retain the previous root vertices and horizontal leaf positions. The shared
+`natural_*` reports also own other batches. Those reports still block
+assembly until their other geometry and dependencies can be preserved.
 
 ## Plan against a parent
 
@@ -710,8 +740,9 @@ Its first supported scope is:
   expansions. Existing base geometry/collision/support stay unchanged.
 * Fully embedded `.gltf` visual-only assets with one flat, static, translation-only
   scene. GLB migration, animation/skins, collision/navigation import hints and
-  unknown descriptor/controller fields require a dedicated adapter. Signal and
-  foliage controllers are deliberately not stripped or silently accepted.
+  unknown descriptor/controller fields require a dedicated adapter. Signal
+  and foliage controllers require their respective intersection and
+  [planter vegetation](#inherited-planter-vegetation) checks.
   External texture/buffer dependencies also require review here: the native
   snapshot profile is broader than the strict portable export/install profile,
   and passing its inspection alone must not imply handoff support.
@@ -757,10 +788,9 @@ Synthetic fixture using the shared source-building and street-furniture kit:
   --suffix reviewed_job --reviewed
 ```
 
-These are invented, mocked-provider inputs, not real reconstruction or geographic
-coverage. This checkout has no local selection or private finished-map assets, so
-no selected-map migration is claimed. `tools.city_iterate` is still the selected
-finish workflow; this is a separate offline expansion adapter, not its replacement.
+These fixtures use synthetic provider inputs. They demonstrate the offline
+expansion adapter independently of any local selection. `tools.city_iterate`
+remains the selected-map finish workflow.
 
 ### Pipeline choices and static finish continuation
 

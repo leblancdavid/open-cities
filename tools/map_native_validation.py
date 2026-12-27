@@ -36,6 +36,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_street_life_preservation.py", "tools/city_street_life.py",
                     "tools/map_occupancy_preservation.py", "tools/city_occupancy.py", "tools/export_parked_cars.gd",
                     "tools/map_scenery_preservation.py",
+                    "tools/map_vegetation_preservation.py", "tools/city_vegetation.py",
+                    "tools/natural_tree_scale.py", "tools/natural_planting.py", "tools/natural_street_height.py",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
                    "tools/scenery_materials.py",
@@ -78,7 +80,7 @@ DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades
                  "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
                  "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections"),
                  "street_life": ("surfaces", "street-life layers"), "occupancy": ("surfaces", "parked vehicles"),
-                 "scenery": ("surfaces", "reviewed scenery ground")}
+                 "scenery": ("surfaces", "reviewed scenery ground"), "vegetation": ("native", "planter vegetation")}
 CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {
     "pedestrian": "pedestrian approaches", "riverfront": "riverfront landscaping"}
 
@@ -90,8 +92,7 @@ def layer_proof(expansion, field):
 def check_detail_layers(visuals, expansion):
     for field, (measure, label) in DETAIL_LAYERS.items():
         proof = layer_proof(expansion, field)
-        identity = ("scene" if field in ("typography", "frontage", "lamp_props", "furniture_extension",
-                                         "intersections", "street_life", "occupancy", "scenery") else "building_id")
+        identity = "building_id" if field in ("facade_relief", "window_shades", "urban_surfaces") else "scene"
         if proof and visuals.get(field) != {row[identity]: row[measure] for row in proof["bindings"]}:
             raise ValueError("Missing or changed native "+label+" evidence.")
 
@@ -234,19 +235,21 @@ def preservation(parent, candidate):
             any(bool(old.get(key)) != bool(city.get(key)) for key in ("pipeline", "terrain_sidewalks", "iteration"))):
         raise ValueError("Inherited finish contract reference changed.")
     if any(old.get(key) for key in FIELDS | {"visual_overrides", "visual_layers"}):
-        from tools.map_reviewed_preservation import inventory
+        from tools.map_expansion_build import policy
+        from tools.map_reviewed_preservation import check_additions, inventory
         if report.get("reviewed_preservation") != inventory(parent, old, before):
             raise ValueError("Reviewed preservation inventory is missing or changed.")
+        # Recheck final bytes against all inherited reservations, including
+        # wind-displaced crowns, even when the collision prefix is intact.
+        check_additions(report["reviewed_preservation"], after["road_collision_faces"][len(before["road_collision_faces"]):],
+                        after["buildings"][len(before["buildings"]):], policy()["minimum_building_clearance_m"])
         contracts = report["reviewed_preservation"].get("finish_contracts")
         if contracts:
             from tools.map_finish_preservation import check_preserved
             check_preserved(parent, candidate, old, city, before, after, contracts)
             paving = contracts.get("rendering_repairs", {}).get("paving_uv")
             if paving:
-                from tools.map_expansion_build import policy
-                from tools.map_paving_preservation import check_additions, check_asphalt_continuation
-                check_additions(paving, after["road_collision_faces"][len(before["road_collision_faces"]):],
-                                after["buildings"][len(before["buildings"]):], policy()["minimum_building_clearance_m"])
+                from tools.map_paving_preservation import check_asphalt_continuation
                 check_asphalt_continuation(candidate, city, report, paving)
     if old.get("scenery_finish"):
         prior = read_json(asset_path(parent, old["scenery_finish"]))["assignments"]

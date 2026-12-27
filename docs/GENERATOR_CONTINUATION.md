@@ -1,8 +1,76 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-15**, with inherited reviewed scenery preservation. This is the engineering handoff,
-not a claim that unattended worldwide reconstruction is complete. Update this
-file as capabilities and blockers change.
+Updated **2026-12-27**, with inherited planter vegetation and foliage wind.
+This guide tracks the current offline generator, verification results and
+remaining work toward worldwide reconstruction.
+
+## Inherited planter vegetation (after `4db5e19`)
+
+Reviewed expansion can preserve an archived batch of replacement planters
+and street wells. The [vegetation adapter](MAP_EXPANSION.md#inherited-planter-vegetation)
+checks original placements, terrain copies, exported sidewalk and soil
+support, material assignments and the installed wind controllers. Later
+placements reserve the full moving canopy. Native verification rechecks
+new paving and buildings against all inherited reservations, including
+when an edited candidate still has the original collision prefix.
+
+The focused Python regression passed 226 tests across 27 modules with
+no skips. Tests include a missing paving triangle under one base,
+duplicate visual owners, exceeded budgets and altered revision evidence.
+The initial and reordered synthetic expansions each retained two planter
+trees, three street wells and one bench. The five trees have 3,772
+triangles and 19 wind-driven surfaces. Both builds preserved all parent
+asset hashes and the road and ground collision prefixes. The material
+coverage stage found no roles needing review. New buildings remain
+blockouts.
+
+Godot 4.6.3 passed isolated import, integration, inherited visual and
+collision checks, ordinary driving and 35 m east-boundary drives in both
+directions. Each native run used one CPU core because of previous
+intermittent Windows import crashes. The initial north boundary and the
+repeat's south and west boundaries had no eligible seam route.
+Both sets of 13 matched views were reviewed.
+The five tree close-ups per expansion showed unchanged trees, bases and
+paving. Differences were confined to the distant horizon in three initial
+and two repeat close-ups. Both receipts passed freshness checks
+(`work/vegetation_preservation_native_20261227_v2/verification.json` and
+`work/vegetation_preservation_repeat_native_20261227_v2/verification.json`).
+Receipt-required installs into an isolated folder preserved every file
+in both packages. Installation rejected a missing camera, a rehashed
+camera change and a rehashed wind record that assigned motion to bark.
+
+The selected Reno package has 16 street wells, two former pedestrian
+planters and one city-finish planter. The audit traced 13 revision-11
+trees and six revision-12 height caps through 258 evidence files. The
+height caps kept the root vertices and horizontal leaf positions. The
+installed batch has 381,200 triangles, including the permanent bases.
+Loading the selected map twice in Godot confirmed 19 controllers, 59
+wind-driven surfaces and unchanged collision. Five frozen views repeated
+exactly. Integration and both 25 m road drives passed on the existing
+imports. These are checks of the selected parent only.
+
+The checked offline plan (`work/selected_vegetation_plan_20261227_v2.json`)
+cleared `vegetation` in the reviewed assembly preflight. The remaining
+11 unsupported contracts still block Reno expansion. No candidate was
+built or selected. The six skipped roads, incomplete multipolygon warning
+and roughly 0.48 m² gap in the archived park surface remain unresolved.
+
+**Remaining work.** The shared `natural_*` reports also cover the
+park trees and riverbank. The current park batch has 22 trees across two
+mapped sources. Its four bark and leaf ranges account for 3,237,378
+vertices in one scene. The riverbank has 64 clusters. Verify the shared
+reports against those installed ranges, support, materials and scene
+owners before admitting them through reviewed expansion.
+
+Resource limits remain independent. Three active glTF files (ground
+finish, riverbank and park trees) and nine archived files exceed the
+native 16 MiB JSON limit. Three of those twelve files also exceed the
+128 MiB resource limit.
+The 19 street scenes alone use 1,143,144 position vertices against a
+500,000 cumulative reviewed-vertex limit. The 2 GiB package budget has
+about 41 MiB left including the manifest. Large embedded scenes and
+archived revisions need bounded inspection, import and transfer tests.
+Keep the full evidence and the existing limits until those checks exist.
 
 ## Inherited reviewed scenery slice (after `7060c13`)
 
@@ -38,12 +106,6 @@ views; initial differences were in the distant background, and the repeat
 pairs were pixel-identical. Both receipts passed freshness checks
 (`work/scenery_preservation_native_20261215_v1/verification.json` and
 `work/scenery_preservation_repeat_native_20261215_v1/verification.json`).
-
-The next vegetation audit found 16 street wells, two former pedestrian
-planters and one city-finish planter. All 19 installed transforms and wind
-profiles match the pre-terrain archive. The installed scenes have later
-leaf-spray revisions, so their geometry, mount support and native shader
-ownership still need independent checks.
 
 ## Inherited occupancy slice (after `3fd6680`)
 
@@ -1695,6 +1757,7 @@ $Godot = (Resolve-Path ".tools\godot-4.6.3\Godot_v4.6.3-stable_win64_console.exe
 | Native gates/resources/routes | `tools/map_native_validation.py`, `tools/map_native_resources.py`, `tools/map_drive_routes.py`, `tests/godot_generator_drive.gd`, `tests/test_map_native_validation.py`, `tests/test_map_drive_routes.py`, `tests/export_native_glb_fixture.py` |
 | Required-verification handoff | `tools/map_handoff.py`, `tools/map_generator.py`, `tests/test_map_handoff.py` |
 | Static reviewed preservation | `tools/map_reviewed_preservation.py`, `tests/test_map_reviewed_preservation.py`, `tests/export_reviewed_expansion_fixture.py`, `tests/godot_generator_preservation.gd` |
+| Planter vegetation and wind | `tools/map_vegetation_preservation.py`, `tests/test_map_vegetation_preservation.py`, `game/foliage_wind.gd` |
 | Pipeline/static finish state | `tools/map_finish_preservation.py`, `tests/test_map_finish_preservation.py`, `tools/city_pipeline.py` |
 | Capability limits | `config/map_generator.json` |
 | Synthetic expansion fixtures | `tests/export_expansion_build_fixture.py`, `tests/export_expansion_job_fixture.py`, `tests/godot_expansion_build_smoke.gd` |

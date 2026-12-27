@@ -11,7 +11,7 @@ from pathlib import Path
 import shutil
 
 import numpy as np
-from shapely.geometry import LineString, Point, Polygon, shape
+from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import unary_union
 
 from tools.city_design import footprint, road_faces, street_design
@@ -105,6 +105,12 @@ def existing_prop_footprints(manifest_path, manifest, *, reserve_open_structures
             for item in read_json(asset_path(manifest_path, relative)).get(key, []):
                 if item.get("footprint"):
                     shapes.append(Polygon(item["footprint"]))
+    # Legacy vegetation reports describe only the ground mount. A reviewed
+    # expansion also publishes the installed, wind-displaced canopy bounds.
+    if manifest.get("vegetation") and manifest.get("expansion"):
+        report = read_json(asset_path(manifest_path, manifest["expansion"]))
+        contracts = report.get("reviewed_preservation", {}).get("finish_contracts", {})
+        shapes.extend(box(*tree["envelope"]) for tree in contracts.get("vegetation", {}).get("bindings", []))
     relative = manifest.get("intersections")
     if relative and relative in manifest["files"]:
         for junction in read_json(asset_path(manifest_path, relative)).get("junctions", []):

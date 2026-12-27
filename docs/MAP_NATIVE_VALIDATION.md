@@ -67,6 +67,15 @@ shadow coverage. Python preservation checks require exact inherited choice rows,
 frozen recipe/catalog snapshots, valid continuation lineage and explicit new-area
 reviews; a copied archive with a silently changed active state is insufficient.
 
+The verifier also checks added road collision faces and building footprints
+against the same reviewed reservations used during assembly. For
+[planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation), the
+native report lists triangle counts by role, the surfaces controlled by
+wind and the leaf-spray setting for each scene. The gate exercises the
+controller clock, checks textures and bending parameters, and requires
+static trunks and bases. The receipt includes matching `vegetation_` views
+from the parent and candidate.
+
 Each native process has a 240-second timeout. Runtime snapshots are bounded to
 10,000 files/512 MiB; each package is bounded to 8,192 assets/2 GiB. Drive search
 examines at most 64 sufficiently long candidate spans. Curved, short, obstructed

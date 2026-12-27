@@ -24,7 +24,10 @@ ROLES = ("stone", "soil", "bark", "leaf", "leaf_light", "leaf_dark", "ground_lea
 
 
 def load_profile(path):
-    cfg = read_json(path)
+    return validate_profile(read_json(path))
+
+
+def validate_profile(cfg):
     if not isinstance(cfg, dict) or cfg.get("schema_version") != 1:
         raise ValueError("Unsupported vegetation profile.")
     if not isinstance(cfg.get("variants"), list) or set(cfg["variants"]) != set(VARIANTS) or len(cfg["variants"]) != 3:
