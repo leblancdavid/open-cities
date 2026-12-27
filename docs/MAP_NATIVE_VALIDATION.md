@@ -76,6 +76,15 @@ controller clock, checks textures and bending parameters, and requires
 static trunks and bases. The receipt includes matching `vegetation_` views
 from the parent and candidate.
 
+For [shared natural planting](MAP_EXPANSION.md#inherited-natural-planting),
+Godot checks the static park and riverbank meshes for visible, textured
+surfaces, two-sided park foliage and absence of wind shaders and added
+collision. Physics rays check each tree and cluster anchor and each park
+root tip. The imported triangle totals by material role, anchor counts
+and root counts must match the independently measured batch. Up to six
+`natural_planting_` cameras sample mapped sources and bank kinds. Both
+images from each matched pair and the camera plan are required at handoff.
+
 Each native process has a 240-second timeout. Runtime snapshots are bounded to
 10,000 files/512 MiB; each package is bounded to 8,192 assets/2 GiB. Drive search
 examines at most 64 sufficiently long candidate spans. Curved, short, obstructed
@@ -163,11 +172,23 @@ path aliases, package scripts, Godot scenes/resources, extensions or unknown glT
 extras are accepted. Only the existing `inferred`/`surface_roles` extras are
 supported. Unsupported packages are rejected, not stripped or converted.
 
-Each resource is limited to 128 MiB and glTF JSON chunks/manifests to 16 MiB,
-within the package-wide limits above. GLB headers, chunk layout and embedded BIN
-lengths are checked before import. Godot still validates mesh/image semantics;
-this is a narrow trusted-source snapshot adapter, not a general hostile-file
-sandbox. Export/install policy is unchanged and still rejects GLB.
+### Large embedded scenes
+
+Each resource is limited to 128 MiB. Manifests, GLB JSON chunks and ordinary
+glTF documents are limited to 16 MiB. For larger flat triangle scenes from
+the offline exporter, `tools.embedded_geometry` memory-maps the original
+file, fingerprints its embedded buffers and parses up to 16 MiB of metadata.
+It accepts at most 64 buffers of up to 40 MiB decoded each. The index checks
+the payload format, declared lengths, accessor bounds and mesh layout.
+Geometry checks decode requested buffers after confirming their fingerprints.
+The snapshot and transfer copy the original bytes, including unused history.
+Inspection of a larger offline archive grants no exception to the native
+resource or package limits.
+
+GLB headers, chunk layout and embedded BIN lengths are checked before import.
+Godot still validates mesh and image semantics. This profile assumes trusted
+sources. Export and install reject general GLB; the inactive archived occupancy
+export has its own narrow evidence contract.
 
 Network-free native fixture:
 

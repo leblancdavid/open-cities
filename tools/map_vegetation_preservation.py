@@ -144,9 +144,9 @@ def revisions(city, pinned):
     return dict(steps=steps, reports=reports, live=live, anatomy=anatomy)
 
 
-def check_mesh_revision(previous, doc, revision):
-    """Each edit appended one position/normal/index buffer per tree role."""
-    roles = [i for i, node in enumerate(previous["nodes"]) if node["name"] in CROWN | {WOOD}]
+def check_mesh_revision(previous, doc, revision, changed=CROWN | {WOOD}, tinted=CROWN):
+    """Each edit appended one position/normal/index buffer per revised role."""
+    roles = [i for i, node in enumerate(previous["nodes"]) if node["name"] in changed]
     if (set(doc) != set(previous) or any(doc[k] != previous[k] for k in ("asset", "nodes", "scene", "scenes")) or
             any(doc[k][:len(previous[k])] != previous[k] for k in APPENDED) or
             len(doc["meshes"]) != len(previous["meshes"]) or len(doc["materials"]) != len(previous["materials"]) or
@@ -155,7 +155,7 @@ def check_mesh_revision(previous, doc, revision):
         raise ValueError("Revised tree lost its archived mesh lineage or changed the installed planter.")
     for i, before in enumerate(previous["materials"]):
         expected = before
-        if revision == 2 and before["name"] in CROWN:
+        if revision == 2 and before["name"] in tinted:
             pbr = before["pbrMetallicRoughness"]
             rgb = np.asarray(pbr["baseColorFactor"][:3])
             tint = (rgb*.80+rgb.mean()*.12).tolist()
@@ -171,7 +171,7 @@ def check_mesh_revision(previous, doc, revision):
                 any(doc["accessors"][start+j]["bufferView"] != first_view+j or
                     doc["bufferViews"][first_view+j]["buffer"] != buffer
                     for j in range(3))):
-            raise ValueError("Revised street tree does not use its appended geometry.")
+            raise ValueError("Revised planting does not use its appended geometry.")
 
 
 def check_height_cap(before, after, previous, detail):
@@ -279,7 +279,7 @@ def match_area(ring, expected):
     area = Polygon(ring)
     if (area.is_empty or not area.is_valid or not area.buffer(TOLERANCE).covers(expected) or
             not expected.buffer(TOLERANCE).covers(area)):
-        raise ValueError("Revised street-tree reservation differs from the installed geometry.")
+        raise ValueError("Revised planting reservation differs from the installed geometry.")
 
 
 def check_revised_geometry(geometry, offset, root, row, detail):

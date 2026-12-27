@@ -6,7 +6,8 @@ var texture_cache := {}
 const GLAZING_SHADER = preload("res://game/shaders/architectural_glazing.gdshader")
 const Wind = preload("res://game/foliage_wind.gd")
 const DETAIL_FIELDS := ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage",
-	"lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery", "vegetation"]
+	"lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery", "vegetation",
+	"natural_planting"]
 
 
 func _initialize() -> void:
@@ -122,6 +123,8 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.scenery = inspect_scenery_ground(world)
 	if world.city_manifest.has("vegetation"):
 		result.vegetation = inspect_vegetation(world)
+	if world.city_manifest.has("natural_planting"):
+		result.natural_planting = inspect_planting(world)
 	if world.city_manifest.has("lamp_props"):
 		result.lamp_props = inspect_lamps(world)
 	if world.city_manifest.has("furniture_extension"):
@@ -326,6 +329,64 @@ func inspect_vegetation(world: Node3D) -> Dictionary:
 		installed[entry.scene] = {"surfaces": styled_triangles(model), "wind_roles": roles, "leaf_sprays": sprays}
 	if installed.size() != world.foliage_controllers.size():
 		failures.append("Unaccounted foliage wind controller.")
+	return installed
+
+
+func check_ground_contact(world: Node3D, point: Vector3, height: float) -> void:
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * .5, point - Vector3.UP * .5)
+	query.exclude = [world.car.get_rid()]
+	var hit := world.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or absf(hit.position.y - height) >= .06:
+		failures.append("Missing native planting support at " + str(point))
+
+
+func inspect_planting(world: Node3D) -> Dictionary:
+	var city: Dictionary = world.city_manifest
+	var planting: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		world.CityPackage.asset_path(world.city_manifest_path, city.natural_planting)))
+	var anatomy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+		world.CityPackage.asset_path(world.city_manifest_path, city.natural_tree_anatomy)))
+	var roots := {}
+	for item: Dictionary in anatomy.objects:
+		if not item.street:
+			roots[item.identity] = item.roots
+	var installed := {}
+	for i in range(world.detail_layers.size()):
+		var entry: Dictionary = city.visual_layers[i]
+		if entry.scene not in planting.scenes.values() or entry.has("foliage_wind"):
+			continue
+		var model: Node3D = world.detail_layers[i]
+		var bank: bool = entry.attribution == "riverfront/ATTRIBUTION.md"
+		if installed.has(entry.scene) or not model.find_children("*", "CollisionObject3D", true, false).is_empty():
+			failures.append("Duplicated or colliding static planting layer: " + entry.scene)
+		var surfaces := {}
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			var role := str(mesh.name)
+			if bank and role == "Riverfront_meadow":
+				continue
+			if not bank and role != "Scenery_bark" and not role.begins_with("Scenery_leaf"):
+				continue
+			var material := mesh.get_active_material(0) as ShaderMaterial
+			if not mesh.is_visible_in_tree() or mesh.mesh.get_surface_count() != 1 or material == null or \
+					not material.get_shader_parameter("detail_map") is Texture2D or material.shader == Wind.WindShader or \
+					(role.begins_with("Scenery_leaf") and not material.shader.code.contains("cull_disabled")):
+				failures.append("Missing static planting surface or texture: " + role)
+				continue
+			surfaces[role] = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size()/3
+		var anchors := 0
+		var contacts := 0
+		var placements: Array = planting.clusters if bank else planting.trees
+		for item: Dictionary in placements:
+			if not bank and (item.source_id == null or planting.scenes[item.source_scene] != entry.scene):
+				continue
+			check_ground_contact(world, world.vec(item.position), item.support_y_m)
+			anchors += 1
+			if not bank:
+				for branch: Dictionary in roots[item.identity]:
+					var end: Vector3 = world.vec(branch.end)
+					check_ground_contact(world, end, end.y + .006)
+					contacts += 1
+		installed[entry.scene] = {"surfaces": surfaces, "anchors": anchors, "roots": contacts}
 	return installed
 
 

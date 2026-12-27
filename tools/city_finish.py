@@ -11,7 +11,7 @@ from pathlib import Path
 import shutil
 
 import numpy as np
-from shapely.geometry import LineString, Point, Polygon, box, shape
+from shapely.geometry import LineString, MultiPoint, Point, Polygon, box, shape
 from shapely.ops import unary_union
 
 from tools.city_design import footprint, road_faces, street_design
@@ -86,6 +86,17 @@ def prop_footprint(kind, p, tangent, outward):
                     [(-half_x, -half_z), (half_x, -half_z), (half_x, half_z), (-half_x, half_z)]])
 
 
+def park_tree_reservation(tree):
+    """Cover the whole tree, including separately tessellated roots and foliage."""
+    if not tree.get("ground_footprint") and not tree.get("canopy_footprint"):
+        return Polygon(tree["footprint"])
+    # The whole-tree outline is convex. Its rounded corners can fall just
+    # inside the separately buffered root outline. Include all three rings,
+    # with a small outward tolerance for intersections in the later union.
+    points = [p for key in ("footprint", "ground_footprint", "canopy_footprint") for p in tree.get(key, [])]
+    return MultiPoint(points).convex_hull.buffer(1e-8, join_style="mitre")
+
+
 def existing_prop_footprints(manifest_path, manifest, *, reserve_open_structures=True):
     """Use placement records rather than approximating whole batched mesh bounds."""
     paths = [("finish/report.json", "instances_data"), (manifest.get("pedestrian"), "planter_instances"),
@@ -103,7 +114,9 @@ def existing_prop_footprints(manifest_path, manifest, *, reserve_open_structures
     for relative, key in paths:
         if relative and relative in manifest["files"]:
             for item in read_json(asset_path(manifest_path, relative)).get(key, []):
-                if item.get("footprint"):
+                if key == "trees" and relative == manifest.get("occupancy") and item.get("footprint"):
+                    shapes.append(park_tree_reservation(item))
+                elif item.get("footprint"):
                     shapes.append(Polygon(item["footprint"]))
     # Legacy vegetation reports describe only the ground mount. A reviewed
     # expansion also publishes the installed, wind-displaced canopy bounds.

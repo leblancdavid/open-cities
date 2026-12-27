@@ -162,9 +162,10 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
                 block("pedestrian_preservation_required", str(error),
                       "Review archived entrance selections, installed paving and planter disposition.")
         from tools.map_riverfront_preservation import FIELD as RIVERFRONT, inventory as riverfront_inventory
+        owners = {}
         if RIVERFRONT in city:
             try:
-                riverfront_inventory(parent, city, data)
+                owners[RIVERFRONT] = riverfront_inventory(parent, city, data)
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("riverfront_preservation_required", str(error),
                       "Review archived approaches, bank scenery ownership, cluster geometry and support.")
@@ -176,27 +177,40 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
                 block("street_life_preservation_required", str(error),
                       "Review display pane ownership, installed overlays and the original paved street slots.")
         from tools.map_occupancy_preservation import FIELD as OCCUPANCY, inventory as occupancy_inventory
-        occupancy = None
         if OCCUPANCY in city:
             try:
-                occupancy = occupancy_inventory(parent, city, data)
+                owners[OCCUPANCY] = occupancy_inventory(parent, city, data)
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("occupancy_preservation_required", str(error),
                       "Review archived vehicle exports, mapped lots, paired stripes and tire support.")
         from tools.map_scenery_preservation import FIELD as SCENERY, inventory as scenery_inventory
         if SCENERY in city:
             try:
-                scenery_inventory(parent, city, data, occupancy)
+                owners[SCENERY] = scenery_inventory(parent, city, data, owners.get(OCCUPANCY))
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("scenery_preservation_required", str(error),
                       "Review the original approved mapped selections, material roles and terrain-supported ground treatments.")
         from tools.map_vegetation_preservation import FIELD as VEGETATION, inventory as vegetation_inventory
         if VEGETATION in city:
             try:
-                vegetation_inventory(parent, city, data)
+                owners[VEGETATION] = vegetation_inventory(parent, city, data)
             except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("vegetation_preservation_required", str(error),
                       "Review the archived planter batch, tree revisions, sidewalk support and wind controller bindings.")
+        from tools import map_natural_preservation as natural
+        if natural.FIELDS.intersection(city):
+            try:
+                natural.inventory(parent, city, data, owners)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("natural_planting_preservation_required", str(error),
+                      "Review the complete revision archive, static tree and bank geometry, materials and support.")
+        if city.get("visual_overrides") or city.get("visual_layers"):
+            from tools.map_reviewed_preservation import budget_blockers
+            try:
+                blockers.extend(budget_blockers(parent, city))
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("reviewed_budget_inspection_required", str(error),
+                      "Review unsupported asset metadata before counting inherited geometry.")
     from tools import map_source_baseline as baseline
     if not baseline.generator_owned(parent, city):
         try:

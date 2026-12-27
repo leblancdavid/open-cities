@@ -16,7 +16,10 @@ SCHEMA_VERSION = 1
 
 
 def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    # Historical mesh batches can be much larger than their active geometry.
+    # Hash the original file in bounded chunks during every copy and recheck.
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def asset_path(manifest, relative):
@@ -218,9 +221,10 @@ def validate(manifest):
         from tools.scenery_materials import validate_report
         validate_report(read_json(asset_path(manifest, relative)), data)
     # Every external glTF dependency must be present and hashed too.
+    from tools.embedded_geometry import inspection_metadata
     for relative in data["files"]:
         if Path(relative).suffix == ".gltf":
-            gltf = read_json(asset_path(manifest, relative))
+            gltf = inspection_metadata(asset_path(manifest, relative))
             for entry in gltf.get("buffers", []) + gltf.get("images", []):
                 uri = entry.get("uri", "")
                 if uri and not uri.startswith("data:"):

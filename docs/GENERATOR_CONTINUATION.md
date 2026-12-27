@@ -1,8 +1,141 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with inherited planter vegetation and foliage wind.
+Updated **2026-12-27**, with inherited park trees and riverbank planting.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Inherited natural planting (after `a9ba4e0`)
+
+The [shared natural planting adapter](MAP_EXPANSION.md#inherited-natural-planting)
+checks the revision archive through anatomy and optional street height
+adjustment. It combines independent evidence from the scenery, parked
+vehicle, planter and riverfront checks. It retains inferred placements
+within the original mapped park or woodland and the reviewed bank. New
+roads and buildings must clear their reservations. The checks preserve
+the original revision files without rerunning the planting passes.
+Four root outlines in the selected map extend fractionally past the
+separately rounded whole-tree outlines. Later placement and expansion
+now reserve a convex outline around all three recorded rings: the tree,
+its canopy and its roots. All 22 trees and 64 bank clusters fit their
+reservations. Their installed geometry and positions are unchanged.
+
+The [embedded geometry reader](MAP_NATIVE_VALIDATION.md#large-embedded-scenes)
+indexes the exporter's large glTF histories. This permits inspection of
+appended meshes with up to 16 MiB of metadata and individually bounded
+buffers. The native importer and installer still receive the original
+files. A successful offline inspection alone cannot authorize import.
+In a separate Windows Python process, holding all 12 large scene indexes
+and reading their 110 meshes one at a time raised peak private commit by
+about 77 MiB over the initial process. Peak working set reached 418 MiB
+including mapped pages. This measures the reader only; full validation,
+assembly and Godot import need separate memory measurements.
+
+**Regression.** All 987 discovered Python tests across 126 modules passed
+with zero skips. The 12 final batches used the same framework fingerprint,
+and their test IDs matched discovery exactly. Earlier runs that overlapped
+source edits are excluded. The local summary is
+`work/natural_summary_20261227_final.json`.
+
+**Synthetic expansion.** The initial build and a second expansion with
+reversed source order kept identical planting records for a park tree,
+a woodland tree, 12 roots, six bank clusters and one street tree. Each
+retained 92 planting evidence files, 123,108 natural triangles and 469,489
+reviewed position vertices across all six visual instances. The standalone
+[fixture export](MAP_EXPANSION.md#inherited-natural-planting) reproduced
+both planting inventories and identical `additions.gltf` bytes. New capture
+timestamps changed the source cache hashes, expansion paths and resulting
+mesh name prefixes. Each build added one building blockout and one road
+record, retained every parent asset hash and kept the terrain overlap
+and collision prefixes. Refreshed coverage shows one unfinished building,
+then two. Both material audits passed.
+
+Godot 4.6.3 passed isolated import, integration, inherited mesh, collision
+and planting checks, 25 m road drives and 35 m east-boundary drives in
+both directions. Each verification process used one CPU core following
+intermittent Windows import crashes. There was no eligible drive across
+the initial north boundary or the repeat's south and west boundaries.
+Review covered 21 frozen camera pairs per expansion. In the five planting
+close-ups, the initial differences were confined to distant terrain and
+road surfaces. No pixels changed within the projected triangles of the
+sampled trees, grass, shrub or stones. All five repeat close-ups matched
+across the entire frame. The 20 cameras shared between the first result
+and the next baseline also matched exactly.
+
+Both receipt-required installs preserved every byte (165 and 185 assets,
+plus their manifests). Rechecking the two installed packages against
+their exact parents validated all 57 artifacts in each receipt:
+`work/natural_preservation_{first,repeat}_native_20261227_v2/verification.json`.
+Installation rejected both superseded receipts, a missing image, a
+retargeted camera, a missing root contact and changed bank material counts.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains
+selected. No reload is needed.
+
+The map has 22 trees across two mapped park sources, 145 park roots,
+64 bank clusters (25 stone, 22 shrub and 17 grass) and 19 wind-controlled
+street trees. The shared history includes 297 pinned
+files and 1,525,046 installed natural triangles. Revision 5 reported
+203,212 triangles. The measured 209,188 include 5,976 retained grass and
+flower triangles. The current budget counts all of them. Earlier clearance
+and support limits remain recorded, including one tree whose requested
+crown size crossed a mapped boundary.
+
+On the existing local imports, Godot matched 1,581 inherited meshes,
+50 building colliders, 176 reviewed instances and 59 wind-controlled
+surfaces. Both static planting batches passed all anchor and root-tip
+contact checks. Integration and both directions of the 25 m road drive
+passed. After one timeout during concurrent work, a separate rerun
+reproduced the native measurements and all five frozen views exactly.
+The material audit retained 1,010 assignments with no outstanding material
+review. These checks cover only the selected parent. No expanded Reno
+candidate was built or selected. Six historical road skips, one incomplete
+multipolygon and approximately 0.48 m² of uncovered park tessellation remain.
+
+**Remaining work.** The checked plan
+(`work/selected_natural_plan_20261227_v3.json`) recognizes all 11 shared
+`natural_*` fields. The reviewed assembly preflight reports two budget
+violations:
+
+* Three of the twelve indexed glTF scenes exceed 128 MiB. Two are archived;
+  the active park scene is 389,243,354 bytes. Before supporting larger
+  scenes, demonstrate bounded cold import, snapshot and byte-exact handoff
+  for both active and archived assets. The largest decoded buffer is
+  34,177,080 bytes.
+* The 176 active reviewed instances have 5,744,644 position vertices
+  against the cumulative 500,000 limit. The park trees alone own 3,237,378
+  vertices. Test larger batches with complete per-instance accounting
+  and bounded memory before changing that limit.
+
+The parent is 2,104,127,324 bytes including its manifest. The 2 GiB
+package limit leaves 41.35 MiB for another revision. Serializing just
+the current map, base scene, planting evidence, refreshed coverage
+(JSON and SVG) and material audit takes about 43.79 MiB. This estimate
+excludes the source cache, new geometry and other preservation reports.
+Plan for the complete package before assembly. If the combined scene
+grows past 16 MiB, the current index's 128-node and 2,048-accessor
+bounds also need review: the base already has 1,061 nodes and 3,196
+accessors. Keep every inherited asset.
+
+Separate checks found three compatibility issues beyond this preflight.
+Each needs its own evidence checks and synthetic repeat-expansion tests:
+
+* `map_iteration_preservation` rejects the historical street-height
+  build. Its source hash matches the height report and its map hash
+  still matches the active map. Retain the framework inventory and
+  require fresh review of any expansion.
+* `map_finish_preservation` rejects the `landscape` profile. The
+  archived and active water footprints both reproduce the exact 256 × 256
+  shoreline image and bounds. Preserve the water shader, animation clock
+  and historical backdrop setting locally. This profile predates the
+  explicit `backdrop` field.
+* One building override has `front_edge_world` and `collision_policy`
+  fields outside the reviewed descriptor allowlist. Its original approval
+  refers to a map from before traffic enrichment. In a diagnostic copy
+  of the archived flat map, omitting only `traffic_controls` and the
+  65 roads' `traffic` fields reproduced that hash using the original
+  Windows JSON formatting. The installed replacement scene and preview
+  hashes also match the approval. Preserve the enriched roads and verify
+  the historical collision, camera and terrain bindings independently.
 
 ## Inherited planter vegetation (after `4db5e19`)
 
@@ -50,27 +183,10 @@ exactly. Integration and both 25 m road drives passed on the existing
 imports. These are checks of the selected parent only.
 
 The checked offline plan (`work/selected_vegetation_plan_20261227_v2.json`)
-cleared `vegetation` in the reviewed assembly preflight. The remaining
-11 unsupported contracts still block Reno expansion. No candidate was
+cleared `vegetation` in the reviewed assembly preflight. At that point,
+11 unsupported contracts still blocked Reno expansion. No candidate was
 built or selected. The six skipped roads, incomplete multipolygon warning
 and roughly 0.48 m² gap in the archived park surface remain unresolved.
-
-**Remaining work.** The shared `natural_*` reports also cover the
-park trees and riverbank. The current park batch has 22 trees across two
-mapped sources. Its four bark and leaf ranges account for 3,237,378
-vertices in one scene. The riverbank has 64 clusters. Verify the shared
-reports against those installed ranges, support, materials and scene
-owners before admitting them through reviewed expansion.
-
-Resource limits remain independent. Three active glTF files (ground
-finish, riverbank and park trees) and nine archived files exceed the
-native 16 MiB JSON limit. Three of those twelve files also exceed the
-128 MiB resource limit.
-The 19 street scenes alone use 1,143,144 position vertices against a
-500,000 cumulative reviewed-vertex limit. The 2 GiB package budget has
-about 41 MiB left including the manifest. Large embedded scenes and
-archived revisions need bounded inspection, import and transfer tests.
-Keep the full evidence and the existing limits until those checks exist.
 
 ## Inherited reviewed scenery slice (after `7060c13`)
 

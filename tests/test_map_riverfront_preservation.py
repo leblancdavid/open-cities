@@ -15,7 +15,7 @@ from tools.city_package import asset_path, validate
 from tools.reconstruct import read_json, write_json
 
 
-def flat_finish(parent, output):
+def flat_finish(parent, output, *, spacing=3.4):
     city = validate(parent)
     data = read_json(asset_path(parent, city["map"]))
     site = data["buildings"][0]
@@ -29,7 +29,7 @@ def flat_finish(parent, output):
     plan = parent.parent/"riverfront_plan.json"
     write_json(plan, dict(schema_version=1, road_ids=road_ids,
         connections=[dict(building_id=site["id"], road_id=road, kind="pedestrian", width_m=3)],
-        riverfront=dict(bounds_xz=limits, maximum_clusters=6, spacing_m=3.4, bank_width_m=8)))
+        riverfront=dict(bounds_xz=limits, maximum_clusters=6, spacing_m=spacing, bank_width_m=8)))
     city_riverfront.run(parent, plan, output, acknowledge=True)
 
 

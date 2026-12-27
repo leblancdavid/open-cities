@@ -7,6 +7,7 @@ import struct
 import tempfile
 
 from tools.city_package import asset_path, digest, validate
+from tools.embedded_geometry import EmbeddedGeometry
 from tools.reconstruct import read_json
 
 MAX_RESOURCE_BYTES = 128 * 1024**2
@@ -47,7 +48,11 @@ def gltf_document(path):
     """Read only glTF 2.0 JSON and the optional bounded GLB BIN chunk."""
     if path.suffix.lower() != ".glb":
         if path.stat().st_size > MAX_JSON_BYTES:
-            raise ValueError("Native glTF JSON exceeds its byte budget.")
+            # The offline exporter's append-only mesh buffers are independently
+            # bounded. Only the indexed metadata enters the dependency scan.
+            if path.stat().st_size > MAX_RESOURCE_BYTES:
+                raise ValueError("Native glTF exceeds its resource byte budget.")
+            return EmbeddedGeometry(path, MAX_JSON_BYTES).doc, None
         return read_json(path), None
     raw = path.read_bytes()
     if len(raw) < 20 or struct.unpack_from("<4sII", raw) != (b"glTF", 2, len(raw)):

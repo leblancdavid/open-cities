@@ -137,7 +137,7 @@ class VegetationPreservationTests(unittest.TestCase):
         copied = copy.deepcopy(city)
         copied["natural_props"] = "natural_props/report.json"
         codes = {r["code"] for r in map_expansion_build.parent_blockers(case.parent, copied, data, True)}
-        self.assertTrue({"unsupported_parent_contracts", "vegetation_preservation_required"} <= codes)
+        self.assertTrue({"natural_planting_preservation_required", "vegetation_preservation_required"} <= codes)
         paving = vegetation.scene_geometry(asset_path(case.parent, vegetation.street_owner(city)["scene"]))
         paving["sidewalk", 0] += np.array([0, .005, 0])
         with patch.object(vegetation, "scene_geometry", return_value=paving):
@@ -311,10 +311,12 @@ class VegetationPreservationTests(unittest.TestCase):
                    canopy_min_y_m=3.17, kit_version=12)
         detail = dict(height_after_m=3.3, maximum_street_height_m=3.4)
         vegetation.check_revised_geometry(meshes, root, root, row, detail)
-        for changed in (dict(geometry_ranges={}), dict(position=root+[.1, 0, 0]),
-                        dict(canopy_footprint=box(3, 6, 5, 8).exterior.coords), dict(canopy_min_y_m=3.2)):
+        for changed in (dict(geometry_ranges={}), dict(position=root+[.1, 0, 0]), dict(canopy_min_y_m=3.2)):
             with self.assertRaisesRegex(ValueError, "Revised street-tree"):
                 vegetation.check_revised_geometry(meshes, root, root, dict(row, **changed), detail)
+        with self.assertRaisesRegex(ValueError, "Revised planting reservation"):
+            outside = dict(row, canopy_footprint=box(3, 6, 5, 8).exterior.coords)
+            vegetation.check_revised_geometry(meshes, root, root, outside, detail)
         leaves[2, 1] += .15
         with self.assertRaisesRegex(ValueError, "height changed"):
             vegetation.check_revised_geometry(meshes, root, root, row, detail)

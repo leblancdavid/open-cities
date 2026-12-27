@@ -299,9 +299,56 @@ Expansion adds no planting and grants no new review or access approval.
 For later leaf sprays, preflight can also trace street-tree revisions
 through the anatomy and optional height-cap passes. It checks the installed
 vertex ranges, measured envelopes and unchanged mounts. Capped trees must
-retain the previous root vertices and horizontal leaf positions. The shared
-`natural_*` reports also own other batches. Those reports still block
-assembly until their other geometry and dependencies can be preserved.
+retain the previous root vertices and horizontal leaf positions.
+
+### Inherited natural planting
+
+`inherited_natural_planting_expansion_v1` covers the shared `natural_*`
+reports in `--preserve-reviewed` mode. It requires the full sequence from
+variation (revision 2) through anatomy (11), optionally followed by street
+height adjustment (12). The scenery, occupancy, riverfront and planter
+checks must all pass. A partial archive or missing owner blocks the batch.
+The original mapped areas and reviewed bank are source evidence. Individual
+tree locations, silhouettes and bank arrangements remain inferred artwork.
+
+* The verifier follows each original layer through its archived scene
+  changes. It checks original solid identities, appended buffers, retained
+  surfaces, material recipes, triangle totals and placement records. One
+  historical bulk report format counted only edited triangles and labelled
+  every bank cluster revision 5. The difference must equal the retained
+  grass and flower triangles. The full measured batch counts against limits.
+* Each mapped tree must own a disjoint range of bark and leaf vertices.
+  The ranges must cover the complete batch. Anatomy must retain the earlier
+  foliage and root vertices. Root samples must agree with both terrain
+  support and exported ground. Each bank triangle must belong to one
+  cluster with the original seed, kind and supported earth mount.
+* Expansion retains the installed assets, canopy and root reservations,
+  bank footprints and street wind controllers. It adds no planting or
+  collision. It records `reviewed_preservation.finish_contracts.natural_planting`
+  and repeats these checks on the candidate. Historical approval never
+  carries over. [Native checks](MAP_NATIVE_VALIDATION.md) cover the
+  imported surfaces, ground contact and matched views.
+
+Offline inspection allows up to 128 trees, 96 bank clusters, two million
+natural triangles per revision and 2 GiB of evidence. Other owners can
+have stricter limits. Inspection can index a generated scene up to 384 MiB;
+the native resource limit is still 128 MiB. The plan lists oversized
+resources and excess reviewed vertices independently. Preserve the complete
+archive and resolve those limits before attempting assembly.
+
+To reproduce a network-free expansion with a park, woodland, riverbank,
+wind-controlled planter and two parked cars, use a fresh suffix. The
+fixture runs the real revision producers once to create its parent. The
+second expansion reverses the synthetic source order and adds a building.
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_natural_expansion_fixture --godot $Godot --suffix sample
+$Map = "work\natural_expansion_sample"
+.\.venv\Scripts\python.exe -m tools.map_generator verify --godot $Godot `
+  --parent "$Map\parent\city.json" --package "$Map\first\city.json" --output "$Map\check_first"
+.\.venv\Scripts\python.exe -m tools.map_generator verify --godot $Godot `
+  --parent "$Map\first\city.json" --package "$Map\repeat\city.json" --output "$Map\check_repeat"
+```
 
 ## Plan against a parent
 
@@ -755,8 +802,11 @@ Its first supported scope is:
   with a 0.25 m footprint margin. New paving/buildings must also clear those
   envelopes by the existing 3 m clearance, including inside acquisition buffers.
   Out-of-support assets and conflicts block, not move, shrink or drop content.
-* At most 256 instances, 500,000 cumulative instance vertices and 16 MiB per
-  reviewed scene, within the native data-only resource/package budgets.
+* At most 256 instances and 500,000 cumulative position vertices, counting
+  every instance. The 16 MiB scene limit applies to metadata for the
+  [indexed embedded format](MAP_NATIVE_VALIDATION.md#large-embedded-scenes)
+  and to the whole file for other reviewed glTF layouts. The native
+  resource and package limits apply to archived files too.
 
 The expansion report's `reviewed_preservation` subrecord identifies this explicit
 extension to the default blockout capability. It freezes descriptor/material

@@ -56,7 +56,9 @@ def approved_scene_sources(evidence, pinned, scenery):
 
 def ground_meshes(path, roles=GROUND_ROLES):
     """Decode only the selected bounded ground buffers, never an unrelated tree mesh."""
-    doc = read_json(path)
+    from tools.embedded_geometry import EmbeddedGeometry, MAX_METADATA_BYTES
+    packed = EmbeddedGeometry(path) if path.stat().st_size > MAX_METADATA_BYTES else None
+    doc = packed.doc if packed else read_json(path)
     geometry, materials = {}, []
     buffers = [None]*len(doc["buffers"])
     for node in doc["nodes"]:
@@ -72,6 +74,9 @@ def ground_meshes(path, roles=GROUND_ROLES):
             spec = doc["accessors"][identity]
             buffer = doc["bufferViews"][spec["bufferView"]]["buffer"]
             if buffers[buffer] is None:
+                if packed:
+                    buffers[buffer] = packed.buffer(buffer, 8388608)
+                    continue
                 reference = doc["buffers"][buffer]
                 uri = reference["uri"]
                 if not uri.startswith("data:application/octet-stream;base64,") or reference["byteLength"] > 8388608:

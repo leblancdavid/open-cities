@@ -427,8 +427,8 @@ def transfer_profile(manifest):
                     type(buffers[0].get("byteLength")) is not int or
                     not 0 <= len(binary)-buffers[0]["byteLength"] <= 3):
                 raise ValueError("Unsupported embedded occupancy archive.")
-        if path.suffix == ".gltf":
-            gltf = read_json(path)
+        if path.suffix.lower() == ".gltf":
+            gltf, _ = gltf_document(path)
             if gltf.get("asset", {}).get("version") != "2.0":
                 raise ValueError("Import requires glTF 2.0.")
             # The importer accepts only generated embedded scenes.

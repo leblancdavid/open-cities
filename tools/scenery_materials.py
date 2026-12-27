@@ -120,6 +120,8 @@ def validate_report(report, city):
 
 
 def audit(city_path, retrofit=False, inherited_scenes=None, preserve_inherited=False, preserved_targets=None):
+    from tools.embedded_geometry import inspection_metadata
+
     city = validate(city_path)
     if inherited_scenes is None:
         inherited_scenes = set(city["files"])
@@ -146,7 +148,8 @@ def audit(city_path, retrofit=False, inherited_scenes=None, preserve_inherited=F
         if (scope, scene) in visited:
             continue
         visited.add((scope, scene))
-        gltf = gltf_data(asset_path(city_path, scene))
+        path = asset_path(city_path, scene)
+        gltf = inspection_metadata(path) if path.suffix == ".gltf" else gltf_data(path)
         generator = gltf.get("asset", {}).get("generator", "")
         owned = generator.startswith("Open Corners") or (
             "Godot" in generator and all(re.fullmatch(r"ParkedCars_\d+", n.get("name", ""))

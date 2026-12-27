@@ -37,6 +37,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                     "tools/map_occupancy_preservation.py", "tools/city_occupancy.py", "tools/export_parked_cars.gd",
                     "tools/map_scenery_preservation.py",
                     "tools/map_vegetation_preservation.py", "tools/city_vegetation.py",
+                    "tools/map_natural_preservation.py", "tools/embedded_geometry.py", "tools/natural_props.py",
+                    "tools/natural_bulk.py", "config/natural_planting.json",
                     "tools/natural_tree_scale.py", "tools/natural_planting.py", "tools/natural_street_height.py",
                     "tools/city_intersections.py", "tools/gltf_mesh.py", "tools/sign_lettering.py",
                     "tools/regularized_building.py", "config/scenery_materials.json",
@@ -80,7 +82,8 @@ DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades
                  "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
                  "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections"),
                  "street_life": ("surfaces", "street-life layers"), "occupancy": ("surfaces", "parked vehicles"),
-                 "scenery": ("surfaces", "reviewed scenery ground"), "vegetation": ("native", "planter vegetation")}
+                 "scenery": ("surfaces", "reviewed scenery ground"), "vegetation": ("native", "planter vegetation"),
+                 "natural_planting": ("native", "park trees and bank clusters")}
 CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {
     "pedestrian": "pedestrian approaches", "riverfront": "riverfront landscaping"}
 

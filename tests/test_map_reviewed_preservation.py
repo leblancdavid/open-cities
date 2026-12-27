@@ -59,6 +59,47 @@ class ReviewedInventoryTests(unittest.TestCase):
         write_json(self.parent, city)
         self.assertEqual(self.inventory()["instances"], first["instances"])
 
+    def test_planning_counts_repeated_instances_and_archived_bytes_separately(self):
+        city = validate(self.parent)
+        data = read_json(asset_path(self.parent, city["map"]))
+        original = self.inventory()["vertices"]
+        extra = dict(city["visual_layers"][0], anchor_id="other", translation=[-35, 0, -20])
+        city["visual_layers"].append(extra)
+        write_json(self.parent, city)
+        repeated = self.inventory()["vertices"]
+        self.assertGreater(repeated, original)
+        size = self.parent.stat().st_size+sum(asset_path(self.parent, key).stat().st_size for key in city["files"])
+        with patch.object(reviewed, "policy", return_value=dict(reviewed.policy(), maximum_vertices=original)), \
+                patch("tools.map_native_resources.MAX_PACKAGE_BYTES", size-1):
+            failed = {row["code"]: row for row in assembly.parent_blockers(self.parent, city, data, True)}
+            vertices = failed["reviewed_vertex_budget_exceeded"]
+            self.assertEqual(vertices["position_vertices"], repeated)
+            self.assertEqual(vertices["maximum_vertices"], original)
+            resources = failed["native_resource_budget_exceeded"]
+            self.assertEqual(resources["package_bytes"], size)
+            self.assertEqual(resources["resources"], {})
+        self.assertEqual(reviewed.budget_blockers(self.parent, city), [])
+
+    def test_incomplete_natural_history_blocks_planning_and_assembly(self):
+        city = validate(self.parent)
+        data = read_json(asset_path(self.parent, city["map"]))
+        # An orphaned revision must be recognized even without the active
+        # planting field. Preserve the unrelated reviewed layers for review.
+        relative = "natural_tree_anatomy/report.json"
+        write_json(self.parent.parent / relative, dict(revision=11))
+        city["files"][relative] = digest(self.parent.parent / relative)
+        city["natural_tree_anatomy"] = relative
+        write_json(self.parent, city)
+        before = generator.tree_hashes(self.parent.parent)
+        plan = assembly.preflight.plan(self.parent, fixtures.NEW_BOUNDS)
+        self.assertEqual(plan["assembly_preflight"]["status"], "blocked")
+        issue, = plan["assembly_preflight"]["blockers"]
+        self.assertEqual(issue["code"], "natural_planting_preservation_required")
+        self.assertIn("revision archive", issue["required_action"])
+        with self.assertRaisesRegex(ValueError, "complete"):
+            assembly.eligible(self.parent, city, data, preserve_reviewed=True)
+        self.assertEqual(generator.tree_hashes(self.parent.parent), before)
+
     def test_outside_ground_dynamic_controller_and_missing_building_association_block(self):
         original = read_json(self.parent)
         for kind in ("outside", "controller", "association", "source_target"):

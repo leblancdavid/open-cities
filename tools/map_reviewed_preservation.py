@@ -6,7 +6,9 @@ from shapely.geometry import Polygon, box, shape
 from shapely.strtree import STRtree
 
 from tools.city_elevation import accessor, load_scene, node_offsets
+from tools.city_finish import park_tree_reservation
 from tools.city_package import asset_path
+from tools.embedded_geometry import EmbeddedGeometry
 from tools.map_generator import signature, transfer_profile
 from tools.map_native_resources import inspect_package
 from tools.reconstruct import ROOT, read_json
@@ -24,11 +26,51 @@ def policy():
     return value
 
 
+def budget_blockers(parent, city):
+    """Expose size gates during planning, including historical bytes and repeated instances."""
+    from tools.map_native_resources import MAX_JSON_BYTES, MAX_PACKAGE_BYTES, MAX_RESOURCE_BYTES
+
+    limits = policy()
+    issues = []
+    sizes = {key: asset_path(parent, key).stat().st_size for key in city["files"]}
+    oversized = {key: size for key, size in sizes.items() if size > MAX_RESOURCE_BYTES}
+    total = sum(sizes.values())+parent.stat().st_size
+    if oversized or total > MAX_PACKAGE_BYTES:
+        issues.append(dict(code="native_resource_budget_exceeded", resources=oversized,
+                           package_bytes=total, maximum_package_bytes=MAX_PACKAGE_BYTES,
+                           maximum_resource_bytes=MAX_RESOURCE_BYTES,
+                           reason="Inherited resources exceed the native snapshot budget.",
+                           required_action="Verify bounded import, snapshot and byte-exact transfer for the full archive."))
+    counts, vertices = {}, 0
+    for entry in city["visual_overrides"]+city.get("visual_layers", []):
+        scene = entry["scene"]
+        if scene not in counts:
+            path = asset_path(parent, scene)
+            if path.suffix != ".gltf":
+                continue  # Other formats are assessed separately at migration.
+            doc = EmbeddedGeometry(path).doc if sizes[scene] > MAX_JSON_BYTES else read_json(path)
+            counts[scene] = sum(doc["accessors"][primitive["attributes"]["POSITION"]]["count"]
+                                for node in doc["nodes"] if "mesh" in node
+                                for primitive in doc["meshes"][node["mesh"]]["primitives"])
+        vertices += counts[scene]
+    if vertices > limits["maximum_vertices"]:
+        issues.append(dict(code="reviewed_vertex_budget_exceeded", position_vertices=vertices,
+                           maximum_vertices=limits["maximum_vertices"],
+                           reason="Inherited glTF instances exceed the cumulative reviewed vertex budget.",
+                           required_action="Verify bounded handling of larger batches without dropping inherited geometry."))
+    return issues
+
+
 def visual_bounds(path, limits):
     """Use shared geometry decoding, never mutate or regularize an inherited asset."""
-    if path.suffix != ".gltf" or path.stat().st_size > limits["maximum_scene_bytes"]:
+    if path.suffix != ".gltf":
         raise ValueError("Reviewed migration supports bounded embedded .gltf scenes only; other resources require review.")
-    gltf, buffers = load_scene(path)
+    packed = None
+    if path.stat().st_size > limits["maximum_scene_bytes"]:
+        packed = EmbeddedGeometry(path, limits["maximum_scene_bytes"])
+        gltf = packed.doc
+    else:
+        gltf, buffers = load_scene(path)
     if (gltf.get("animations") or gltf.get("skins") or gltf.get("cameras") or
             gltf.get("scene", 0) != 0 or len(gltf.get("scenes", [])) != 1 or
             gltf["scenes"][0].get("nodes") != list(range(len(gltf.get("nodes", []))))):
@@ -55,6 +97,10 @@ def visual_bounds(path, limits):
             count += spec["count"]
             if count > limits["maximum_vertices"]:
                 raise ValueError("Reviewed geometry exceeds its vertex budget.")
+            if packed:
+                index = gltf["bufferViews"][spec["bufferView"]]["buffer"]
+                buffers = [None]*len(gltf["buffers"])
+                buffers[index] = packed.buffer(index)
             positions = accessor(gltf, buffers, primitive["attributes"]["POSITION"]) + offsets[i]
             if not np.isfinite(positions).all():
                 raise ValueError("Reviewed geometry has non-finite positions.")
@@ -181,6 +227,9 @@ def check_additions(record, road_faces, buildings, clearance):
     for selection in record.get("finish_contracts", {}).get("scenery", {}).get("selections", []):
         if len(tree.query(shape(selection["area"]).buffer(clearance), predicate="intersects")):
             raise ValueError("New geometry conflicts with an inherited reviewed scenery selection.")
+    for row in record.get("finish_contracts", {}).get("natural_planting", {}).get("trees", []):
+        if len(tree.query(park_tree_reservation(row).buffer(clearance), predicate="intersects")):
+            raise ValueError("New geometry conflicts with an inherited park tree: "+row["identity"])
     for entry in record["instances"]:
         if entry["scene"] in (paving.get("scene"), occupancy.get("scene")):
             continue

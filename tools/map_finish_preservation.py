@@ -25,6 +25,7 @@ from tools.map_street_life_preservation import FIELD as STREET_LIFE, inventory a
 from tools.map_occupancy_preservation import FIELD as OCCUPANCY, inventory as occupancy_inventory
 from tools.map_scenery_preservation import FIELD as SCENERY, inventory as scenery_inventory
 from tools.map_vegetation_preservation import FIELD as VEGETATION, inventory as vegetation_inventory
+from tools import map_natural_preservation as natural
 from tools.reconstruct import ROOT, read_json
 from tools.terrain_elevation import load_city_state, state_record
 
@@ -34,7 +35,7 @@ FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped
              "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS, GROUND_FINISH, FACADE_RELIEF,
               WINDOW_SHADES, URBAN_SURFACES, FRONTAGE, LAMP_PROPS, BICYCLE_RACKS, INTERSECTIONS, PEDESTRIAN,
               RIVERFRONT, STREET_LIFE, OCCUPANCY, SCENERY, VEGETATION}
-           | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | LETTERING_FIELDS)
+           | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | LETTERING_FIELDS | natural.FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
 
@@ -238,6 +239,8 @@ def inventory(parent, city, data):
         result[SCENERY] = scenery_inventory(parent, city, data, result.get(OCCUPANCY))
     if VEGETATION in city:
         result[VEGETATION] = vegetation_inventory(parent, city, data)
+    if natural.FIELDS.intersection(city):
+        result[natural.FIELD] = natural.inventory(parent, city, data, result)
     if city.get("iteration"):
         from tools.map_iteration_preservation import inventory as iteration_inventory
         result["iteration"] = iteration_inventory(parent, city, data)
@@ -415,19 +418,29 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited intersection controller, crossing or fixture support changed.")
     if PEDESTRIAN in contracts and pedestrian_inventory(candidate, city, after) != contracts[PEDESTRIAN]:
         raise ValueError("Inherited pedestrian routes, visual aprons or planter disposition changed.")
-    if RIVERFRONT in contracts and riverfront_inventory(candidate, city, after) != contracts[RIVERFRONT]:
-        raise ValueError("Inherited riverfront landscaping or approach paving changed.")
+    owners = {}
+    if RIVERFRONT in contracts:
+        owners[RIVERFRONT] = riverfront_inventory(candidate, city, after)
+        if owners[RIVERFRONT] != contracts[RIVERFRONT]:
+            raise ValueError("Inherited riverfront landscaping or approach paving changed.")
     if STREET_LIFE in contracts and street_life_inventory(candidate, city, after) != contracts[STREET_LIFE]:
         raise ValueError("Inherited storefront displays or street treatments changed.")
-    occupancy = None
     if OCCUPANCY in contracts:
-        occupancy = occupancy_inventory(candidate, city, after)
-        if occupancy != contracts[OCCUPANCY]:
+        owners[OCCUPANCY] = occupancy_inventory(candidate, city, after)
+        if owners[OCCUPANCY] != contracts[OCCUPANCY]:
             raise ValueError("Inherited parked vehicles, striped stalls or occupancy scenery ownership changed.")
-    if SCENERY in contracts and scenery_inventory(candidate, city, after, occupancy) != contracts[SCENERY]:
-        raise ValueError("Inherited reviewed scenery selections, active materials or support changed.")
-    if VEGETATION in contracts and vegetation_inventory(candidate, city, after) != contracts[VEGETATION]:
-        raise ValueError("Inherited planter placement, canopy, support or foliage wind changed.")
+    if SCENERY in contracts:
+        owners[SCENERY] = scenery_inventory(candidate, city, after, owners.get(OCCUPANCY))
+        if owners[SCENERY] != contracts[SCENERY]:
+            raise ValueError("Inherited reviewed scenery selections, active materials or support changed.")
+    if VEGETATION in contracts:
+        owners[VEGETATION] = vegetation_inventory(candidate, city, after)
+        if owners[VEGETATION] != contracts[VEGETATION]:
+            raise ValueError("Inherited planter placement, canopy, support or foliage wind changed.")
+    if natural.FIELD in contracts or natural.FIELDS.intersection(city):
+        if (any(old.get(k) != city.get(k) for k in natural.FIELDS) or
+                natural.inventory(candidate, city, after, owners) != contracts.get(natural.FIELD)):
+            raise ValueError("Inherited natural revisions, park trees or bank clusters changed.")
     if RENDERING_REPAIRS in contracts:
         from tools.map_rendering_preservation import check_support
         if rendering_inventory(candidate, city, after) != contracts[RENDERING_REPAIRS]:

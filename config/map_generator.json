@@ -1,6 +1,22 @@
 {
   "schema_version": 1,
     "capabilities": {
+    "inherited_natural_planting_expansion_v1": {
+      "owner": "tools/map_natural_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 33554432,
+      "maximum_history_bytes": 2147483648,
+      "maximum_trees": 128,
+      "maximum_clusters": 96,
+      "maximum_triangles": 2000000,
+      "capture_budget": 6,
+      "limits": [
+        "Requires a complete shared revision history from variation through anatomy, optionally with the street height cap.",
+        "Requires independently verified occupancy, mapped scenery, riverfront and planter batches. Preserves the installed visual geometry and support without planting or historical approval.",
+        "Offline history inspection permits bounded embedded batches. Native resource, package and cumulative reviewed vertex limits remain separate gates."
+      ]
+    },
     "inherited_planter_vegetation_expansion_v1": {
       "owner": "tools/map_vegetation_preservation.py",
       "status": "available_with_review_limits",
@@ -13,7 +29,7 @@
       "capture_budget": 5,
       "limits": [
         "Retains archived planter replacements and street wells on verified sidewalk support, with their original foliage controllers.",
-        "Checks later street-tree spray geometry independently. Shared natural revision reports, park trees and bank assets still need their own expansion contracts.",
+        "Checks later street-tree spray geometry independently. Shared revisions, park trees and banks also require the natural planting preservation contract.",
         "No new planting, collision, historical approval or placement replay."
       ]
     },

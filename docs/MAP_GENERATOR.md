@@ -31,8 +31,10 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
   OSM/DEM capture, resumable source-cache export and `validate-expansion-cache`.
 * Offline `assemble-expansion` for supported generator-owned at-grade blockouts:
   additive base geometry, immutable inherited assets/collision and repeat expansion.
-  Explicit `--preserve-reviewed` additionally supports bounded static embedded-glTF
-  building overrides/scenery layers; other finished-map contracts still require review.
+  Explicit `--preserve-reviewed` also supports bounded building overrides,
+  scenery layers, [planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation)
+  and [shared natural planting](MAP_EXPANSION.md#inherited-natural-planting)
+  when their individual preservation checks pass.
 * Resumable `expand` jobs coordinate capture, cache export and limited assembly;
   `resume`, `status` and `export` support the same job directory.
 * `export --job ... --output ...` performs handoff only, without generation-stage execution.
@@ -120,8 +122,9 @@ scenery stage.
 
 The cached manifest must supply attribution, license, source URL and a fixed
 `origin_lon_lat`. Elevation and its declared tile dependencies must be local,
-valid and hash-consistent. Terrain inheritance requests are explicitly rejected:
-this coordinator does not yet preserve reviewed assets during expansion.
+valid and hash-consistent. Fresh runs reject terrain inheritance requests.
+Use the [parent-aware expansion commands](MAP_EXPANSION.md) to carry forward
+reviewed assets and the original terrain state.
 The initial aggregate cached-input budget is 128 MiB.
 
 ## Acquire a new bounded area
@@ -242,6 +245,9 @@ The initial transfer profile accepts JSON/GeoJSON, Markdown, PNG, coverage SVG a
 glTF 2.0, retaining only known `inferred`/`surface_roles` extras and rejecting
 extensions, external glTF dependencies, scripts, invalid hashes and escaping
 paths. It is deliberately narrower than the general runtime package format.
+Large embedded histories must fit the
+[indexed geometry profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes).
+The installer copies original bytes after inspection.
 This is directory transfer, not arbitrary archive extraction or a general
 untrusted-asset sandbox. Only import sources you trust; manifests are integrity
 records, not authenticated signatures.
