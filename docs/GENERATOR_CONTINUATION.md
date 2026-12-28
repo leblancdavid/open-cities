@@ -1,8 +1,92 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with reviewed expansion of bridge rail publications.
+Updated **2026-12-27**, with checks for archived maps across repeated expansions.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Checking archived maps (after `62c4d59`)
+
+A synthetic edit moved a newly added road into both inherited ID lists
+and reduced the reported addition count. Native comparison with the
+immediate parent caught the edit, but the standalone history check
+accepted it. For street-height and bridge rail publications, the offline
+check now uses the [archived maps](ITERATION_EXPANSION_STATE.md#repeated-expansion-and-later-publication)
+to determine the boundary between old and new features at each step.
+It checks ground and road collision counts and shares the native
+verifier's ordered comparison of inherited records.
+
+The acquisition recorded the parent map hash before assembly. Checking
+that record also catches an edit that moved a road from the first
+expansion to the second by rewriting the intermediate map and both
+sets of reports. This requires no new package files or geometry changes.
+The checks establish internal consistency. They do not authenticate
+unsigned packages.
+
+**History checks.** Fifteen existing synthetic packages passed, including
+street-height trees, a bridge over a pond and two bridges with angled
+approaches. The validator rejected 83 changes to active records, 81
+changes across earlier and current reports, and 44 malformed or altered
+map comparisons. The cases included moving roads and buildings between
+expansions, changing collision vertices and replacing the counts object
+with a scalar. Parent preflight flags a failed history for review.
+
+The two-bridge publication and two coordinator expansions passed Godot
+4.6.3 verification. Their 44 fixed-camera images and drive reports
+matched the previous version. Replaying each frozen cache reproduced
+the entire corresponding package. Both verified exports of the second
+expansion used one native attempt.
+
+**Across framework versions.** The third two-bridge expansion and the
+second pond expansion used frozen acquisitions from the previous version.
+Both rejected stale plans and receipts. With explicit replanning, the
+geometry, overlapping elevation and support, coverage, bridge drives
+and all 68 images matched. The 89 and 219 files matched after verified
+installation.
+
+The coordinator then expanded the two-bridge map a fourth time, with
+the synthetic inputs in reverse order. It extended the elevation grid
+east and west and added two buildings, two road continuations and
+12,820 triangles. All four acquisitions still agreed with their
+respective parent maps. The package kept one original build manifest.
+All 110 files matched on replay and verified installation. The 738
+support rays, four bridge drives, four seam drives and two ordinary
+drives passed. The seven shared cameras reproduced the third expansion's
+images exactly. Bridge drive distances differed by less than 0.02 mm.
+
+All 243 tests in 26 affected Python modules passed without skips. The
+full suite was not run. Promotion and verified installation rejected 42
+changes to native evidence. Six earlier verification receipts also
+failed the freshness check. See `work/rail_history_20261227_v3/`.
+
+A clean checkout with Git's LF line endings passed 49 of those tests
+and reproduced all six synthetic and both local history checks. The
+line endings changed the framework and verifier hashes. The CLI refused
+the previous plan and receipt, then rebuilt the fourth expansion with
+`--replan`. Fresh native verification passed all ten checks and reproduced
+all 16 images. The verified installation matched all 110 package files.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains
+selected. A cold Godot import exited with Windows access violation
+`0xC0000005`. A fresh isolated run with the same executable, package
+and 157 runtime files passed all ten standard checks. Both ordinary
+drives and the four fixed-camera images matched the prior run. Verified
+installation preserved all 765 files.
+
+The archived source replay matched 242 features, 36,292 support samples,
+65 roads, 572 bridge collision faces and 173 water triangles. None of
+the 801 expansion caches inspected matched the selected parent or
+requested bounds. The coordinator froze all 765 files and paused at
+`awaiting_download` before acquisition or assembly. The current-area
+estimate leaves 9,937,286 bytes under 2 GiB before new geometry, terrain,
+source files and report growth. Expanded-area capacity remains unproven.
+
+The isolated rail preview retained the 176 reviewed instances, 50
+building colliders and lighting. All 22 fixed-rate images matched the
+previous run. The source and preview both missed one support ray on
+each of the same two bridges. The other four bridges passed eight drives.
+Promotion refused both the old receipt and the failed run. No collision
+or selection changed. The [support findings and baseline warnings](#bridge-rail-publications-after-aa25320)
+still apply.
 
 ## Bridge rail publications (after `aa25320`)
 

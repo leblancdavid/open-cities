@@ -7,6 +7,7 @@ import re
 import shutil
 
 from tools.city_package import asset_path, digest
+from tools.map_expansion import PREFIX_FIELDS, check_map_prefix
 from tools.map_generator import atomic_json, signature
 from tools.reconstruct import ROOT, matches_written_json, read_json
 from tools.terrain_elevation import state_record
@@ -226,7 +227,41 @@ def height_history(path, build, build_hash, relative):
                 historical_verification_reused=False, review_required=True)
 
 
-def publication_link(path, city, relative, report, proof, data):
+def archived_map(path, city, relative, active):
+    """Check each archived frame against the active map, one decoded archive at a time."""
+    from tools.map_constrained_preservation import FIELDS
+    from tools.map_native_resources import MAX_RESOURCE_BYTES
+    from tools.map_rendering_preservation import hashed_asset
+
+    archived = read_json(hashed_asset(path, city, relative, MAX_RESOURCE_BYTES))
+    check_map_prefix(archived, active)
+    if any(archived.get(key) != active.get(key) for key in (*FIELDS, "building_passages", "spawn", "spawn_yaw",
+                                                           "georeference", "config")):
+        raise ValueError("Publication changed inherited structures, water or map frame.")
+    return archived
+
+
+def prefix_sizes(data):
+    return {key: len(data.get(key, [])) for key in PREFIX_FIELDS}
+
+
+def check_captured_parent(path, city, prefix, expansion):
+    """The acquisition captured the parent map before either assembly report was written."""
+    source = prefix+"/sources/"
+    cache = document(path, city, source+"expansion_cache.json")
+    plan = document(path, city, source+"parent-preflight.json")
+    parent = plan.get("parent")
+    if (cache.get("kind") != "MAP_GENERATOR_EXPANSION_CACHE" or
+            plan.get("kind") != "MAP_GENERATOR_EXPANSION_PLAN" or not isinstance(parent, dict) or
+            not isinstance(cache.get("files"), dict) or
+            cache["files"].get("parent-preflight.json") != city["files"][source+"parent-preflight.json"] or
+            parent.get("map_sha256") != expansion["inherited_map_sha256"] or
+            any(not parent.get(key) or parent[key] != record.get("parent_"+key)
+                for key in ("manifest_sha256", "files_sha256") for record in (cache, expansion))):
+        raise ValueError("Publication parent map or inventory differs from the archived acquisition.")
+
+
+def publication_link(path, city, relative, report, proof, active, previous, *, latest):
     """Bind each state to the assembly that captured the preceding iteration."""
     from tools.map_expansion_build import expansion_key
     from tools.map_native_resources import MAX_RESOURCE_BYTES
@@ -245,32 +280,42 @@ def publication_link(path, city, relative, report, proof, data):
             expansion.get("source_cache_sha256") != city["files"].get(prefix+"/sources/expansion_cache.json") or
             expansion.get("visual_review") != "pending" or expansion.get("native_validation") != "not_run" or
             expansion.get("selection_changed") is not False or expansion.get("review_required") is not True or
-            prefix != "expansions/"+key or (data is not None and
+            expansion.get("inherited_collision_prefixes_preserved") is not True or
+            expansion.get("inherited_assets_preserved") is not True or
+            prefix != "expansions/"+key or (latest and
             (city.get("expansion") != prefix+"/report.json" or city["map"] != prefix+"/map.json")) or
             signature(contracts["iteration"]) != signature(inherited) or
             ("bridge_finish_sha256" in proof and signature(contracts.get("bridge_finish")) != proof["bridge_finish_sha256"]) or
             expansion.get("inherited_map_sha256") != prior["source_map_sha256"] or
             (prior["kind"] == "CITY_ITERATION_BUILD" and parent != proof["build_manifest_sha256"])):
         raise ValueError("Publication lost its expansion parent, map or assembly evidence.")
-    # A later expansion can recheck earlier states without reading any
-    # installed predecessor. Process one archived map at a time.
+    check_captured_parent(path, city, prefix, expansion)
     frame = dict(map=prefix+"/map.json", files=city["files"])
-    if data is None:
-        data = read_json(hashed_asset(path, city, frame["map"], MAX_RESOURCE_BYTES))
-    # Assembly appends new records. Neither copy of the old inventory can
-    # authorize treating one of those records as an inherited feature.
-    for rows, count, field in (("roads", "added_road_records", "inherited_road_ids"),
-                               ("buildings", "added_buildings", "inherited_building_ids")):
-        added = expansion["counts"][count]
-        if (type(added) is not int or not 0 <= added <= len(data[rows]) or
-                inherited[field] != sorted(row["id"] for row in data[rows][:len(data[rows])-added])):
+    data = active if latest else archived_map(path, city, frame["map"], active)
+    # All frames are prefixes of the same active arrays. Use their actual
+    # lengths, even when both inventory reports and the claimed counts agree.
+    sizes = prefix_sizes(data)
+    if any(sizes[key] < previous[key] for key in PREFIX_FIELDS):
+        raise ValueError("Publication shortened an inherited map prefix.")
+    counts = expansion.get("counts")
+    if not isinstance(counts, dict):
+        raise ValueError("Publication requires assembly counts for the inherited map prefix.")
+    for rows, count in (("roads", "added_road_records"), ("buildings", "added_buildings"),
+                        ("ground_collision_faces", "added_ground_faces"), ("road_collision_faces", "added_road_faces")):
+        added = counts.get(count)
+        if type(added) is not int or added != sizes[rows]-previous[rows]:
+            raise ValueError("Publication counts differ from the inherited map prefix: "+rows)
+    for rows, field in (("roads", "inherited_road_ids"), ("buildings", "inherited_building_ids")):
+        ids = [row["id"] for row in data[rows]]
+        if len(ids) != len(set(ids)) or inherited[field] != sorted(ids[:previous[rows]]):
             raise ValueError("Publication feature inventory differs from the inherited map prefix.")
     elevation = read_json(hashed_asset(path, city, data["terrain"]["source"], MAX_RESOURCE_BYTES))
     if signature(report) != signature(state_report(parent, prior, frame, data, elevation, inherited)):
         raise ValueError("Publication continuation changed the map, terrain, feature IDs or review state.")
+    return sizes
 
 
-def history(path, city, relative, seen=(), *, data=None):
+def history(path, city, relative, seen=(), *, data):
     if relative in seen or len(seen) >= policy()["maximum_chain_depth"]:
         raise ValueError("Iteration history is cyclic or exceeds its depth budget.")
     report = document(path, city, relative)
@@ -284,10 +329,13 @@ def history(path, city, relative, seen=(), *, data=None):
         if mode in ("street_height", "bridge_finish"):
             build, build_hash = publication_manifest(path, city, seen)
             if mode == "street_height":
-                return files, {mode: height_history(path, build, build_hash, relative)}
-            from tools.map_bridge_publication import history as bridge_history
-            return files, {mode: bridge_history(path, build, build_hash, relative, report)}
-        return files, {}
+                proof = height_history(path, build, build_hash, relative)
+            else:
+                from tools.map_bridge_publication import history as bridge_history
+                proof = bridge_history(path, build, build_hash, relative, report)
+            original = archived_map(path, build, build["map"], data) if seen else data
+            return files, {mode: proof}, prefix_sizes(original)
+        return files, {}, None
     if (report.get("kind") != KIND or report.get("capability") != CAPABILITY or
             report.get("enabled") != {} or report.get("verification") != "pending" or
             report.get("visual_review") != "pending" or report.get("review_required") is not True or
@@ -298,19 +346,19 @@ def history(path, city, relative, seen=(), *, data=None):
     if (not isinstance(prior, str) or city["files"].get(prior) != inherited.get("report_sha256") or
             inherited.get("framework_files_sha256") != signature(files)):
         raise ValueError("Iteration continuation changed historical framework inventory or report binding.")
-    old_files, publication = history(path, city, prior, (*seen, relative))
+    old_files, publication, sizes = history(path, city, prior, (*seen, relative), data=data)
     recorded = {key: inherited[key] for key in ("street_height", "bridge_finish") if key in inherited}
     if old_files != files or signature(recorded) != signature(publication):
         raise ValueError("Iteration continuation changed the historical framework or publication evidence.")
     for proof in publication.values():
-        publication_link(path, city, relative, report, proof, data)
-    return files, publication
+        sizes = publication_link(path, city, relative, report, proof, data, sizes, latest=not seen)
+    return files, publication, sizes
 
 
 def inventory(path, city, data):
     relative = city["iteration"]
     report = document(path, city, relative)
-    files, proofs = history(path, city, relative, data=data)
+    files, proofs, _ = history(path, city, relative, data=data)
     passage_build = report["kind"] == "CITY_ITERATION_BUILD" and scoped_mode(report) == "building_passages"
     if not passage_build and report.get("source_map_sha256") != city["files"][city["map"]]:
         raise ValueError("Iteration report map frame is stale; migrate it explicitly.")

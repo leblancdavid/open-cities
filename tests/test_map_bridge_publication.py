@@ -1,5 +1,6 @@
 """Preserve the selected-map history of a scoped bridge finish."""
 import copy
+from contextlib import ExitStack
 from pathlib import Path
 import shutil
 import subprocess
@@ -51,6 +52,40 @@ class BridgePublicationTests(unittest.TestCase):
         cls.city = validate(cls.path)
         cls.source = selected_manifest(cls.case.folder)
 
+    def check_archived_boundary(self, child, current, first):
+        # Move a road from the first expansion into the second. Both map
+        # prefixes, counts, inventories and report links now agree, but the
+        # acquisition captured the original first map before the second build.
+        with ExitStack() as stack:
+            def edit(name):
+                return stack.enter_context(altered(child, name))
+
+            data, save = edit(first["map"])
+            moved = data["roads"].pop()["id"]
+            save()
+            changed = digest(asset_path(child, first["map"]))
+            earlier, save = edit(first["iteration"])
+            earlier["added_road_ids"].remove(moved)
+            earlier["source_map_sha256"] = changed
+            save()
+            report, save = edit(first["expansion"])
+            report["counts"]["added_road_records"] -= 1
+            save()
+            later, save = edit(current["iteration"])
+            inherited = later["inherited_iteration"]
+            inherited["report_sha256"] = digest(asset_path(child, first["iteration"]))
+            inherited["inherited_road_ids"].remove(moved)
+            later["added_road_ids"] = sorted([*later["added_road_ids"], moved])
+            save()
+            report, save = edit(current["expansion"])
+            report["counts"]["added_road_records"] += 1
+            report["inherited_map_sha256"] = changed
+            native.layer_proof(report, "iteration").update(inherited)
+            save()
+            validate(child)
+            with self.assertRaisesRegex(ValueError, "archived acquisition"):
+                inventory(child)
+
     def test_preserves_a_publication_across_two_expansions_without_a_live_selection(self):
         proof = inventory(self.path)["bridge_finish"]
         self.assertEqual(proof["build_manifest_sha256"], digest(self.path))
@@ -83,28 +118,63 @@ class BridgePublicationTests(unittest.TestCase):
                 self.assertEqual(state["enabled"], {})
                 self.assertTrue(state["added_road_ids"])
                 native.preservation(parent, child)
+                # Moving the first appended road across the boundary must fail
+                # even if both inventories AND the assembly count agree.
+                data = read_json(asset_path(child, current["map"]))
+                first_new = data["roads"][-report["counts"]["added_road_records"]]["id"]
+                with altered(child, current["iteration"]) as (doc, save):
+                    doc["added_road_ids"].remove(first_new)
+                    inherited = doc["inherited_iteration"]
+                    inherited["inherited_road_ids"] = sorted([*inherited["inherited_road_ids"], first_new])
+                    save()
+                    with altered(child, current["expansion"]) as (expansion, update):
+                        native.layer_proof(expansion, "iteration").update(inherited)
+                        update()
+                        with self.assertRaisesRegex(ValueError, "map prefix"):
+                            inventory(child)
+                        expansion["counts"]["added_road_records"] -= 1
+                        update()
+                        with self.assertRaisesRegex(ValueError, "map prefix"):
+                            inventory(child)
+                if label == "first":
+                    first_map = data
+                    first = current
                 parent = child
         self.assertEqual(selected_manifest(self.case.folder), self.source)
+        self.check_archived_boundary(child, current, first)
+        preflight = first["expansion"].removesuffix("report.json")+"sources/parent-preflight.json"
         for key, change in (
                 (archives[0], lambda doc: doc.update(name="unrelated")),
                 (current["iteration"], lambda doc: doc.update(visual_review="approved")),
                 (current["iteration"], lambda doc: doc["inherited_iteration"].pop("bridge_finish")),
+                (preflight, lambda doc: doc.update(network_used=True)),
+                (first["expansion"], lambda doc: doc["counts"].update(added_road_faces=0)),
+                (first["expansion"], lambda doc: doc.update(inherited_collision_prefixes_preserved=False)),
+                (first["expansion"], lambda doc: doc.update(counts=[])),
+                (current["expansion"], lambda doc: doc.update(parent_files_sha256="0"*64)),
+                (current["expansion"], lambda doc: doc["counts"].update(added_ground_faces=True)),
                 (current["expansion"], lambda doc: native.layer_proof(doc, "bridge_finish").update(retained=1))):
             with self.subTest(key=key), altered(child, key) as (doc, save):
                 change(doc)
                 save()
                 with self.assertRaises(ValueError):
                     inventory(child)
-        with altered(child, current["iteration"]) as (doc, save):
-            # A consistent edit of both reports must still agree with the map prefix.
-            doc["inherited_iteration"]["inherited_road_ids"].append(doc["added_road_ids"].pop())
-            doc["inherited_iteration"]["inherited_road_ids"].sort()
-            save()
-            with altered(child, current["expansion"]) as (expansion, update):
-                native.layer_proof(expansion, "iteration").update(doc["inherited_iteration"])
-                update()
-                with self.assertRaisesRegex(ValueError, "map prefix"):
-                    inventory(child)
+        # The first extension is now inherited too. Rehash the current map
+        # and state while keeping IDs and counts intact.
+        for field in ("roads", "road_collision_faces", "ground_collision_faces", "bridge_collision_faces"):
+            with self.subTest(field=field), altered(child, current["map"]) as (data, save):
+                row = data[field][len(first_map[field])-1]
+                if field == "roads":
+                    row["width_m"] += 1
+                else:
+                    row[0][1] += .1
+                save()
+                with altered(child, current["iteration"]) as (doc, update):
+                    doc["source_map_sha256"] = digest(asset_path(child, current["map"]))
+                    update()
+                    with self.assertRaisesRegex(ValueError, "prefix changed|inherited structures"):
+                        inventory(child)
+        self.assertEqual(inventory(child)["bridge_finish"], proof)
 
     def test_rejects_incomplete_changed_and_mixed_publications(self):
         for key, change in (

@@ -17,6 +17,17 @@ CAPABILITY = "parent_preservation_preflight_v1"
 SOURCE_LAYOUT = "sources/source_layout.geojson"
 SOURCE_MANIFEST = "sources/source_manifest.json"
 METADATA_TAGS = {"osm_version", "osm_timestamp", "geometry_note"}
+PREFIX_FIELDS = ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces", "skipped")
+
+
+def check_map_prefix(before, after):
+    """Expansion appends records; the inherited rows keep their order and contents."""
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        raise ValueError("Inherited map/collision prefix requires two map objects.")
+    for key in PREFIX_FIELDS:
+        rows, current = before.get(key, []), after.get(key, [])
+        if not isinstance(rows, list) or not isinstance(current, list) or current[:len(rows)] != rows:
+            raise ValueError("Inherited map/collision prefix changed: "+key)
 
 
 def source_paths(city):

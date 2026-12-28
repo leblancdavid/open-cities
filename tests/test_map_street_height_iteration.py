@@ -153,6 +153,17 @@ class StreetHeightIterationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Historical"):
             city_iterate.promote(path, receipt, True, self.case.folder)
         self.assertEqual(selected_manifest(self.case.folder), self.anatomy)
+        with altered(path, city["iteration"]) as (doc, save):
+            inherited = doc["inherited_iteration"]
+            inherited["inherited_building_ids"].append(doc["added_building_ids"].pop())
+            inherited["inherited_building_ids"].sort()
+            save()
+            with altered(path, city["expansion"]) as (expansion, update):
+                native.layer_proof(expansion, "iteration").update(inherited)
+                expansion["counts"]["added_buildings"] -= 1
+                update()
+                with self.assertRaisesRegex(ValueError, "map prefix"):
+                    inventory(path)
         for relative, edit in (
                 (archives[0], lambda doc: doc.update(name="unrelated build")),
                 (city["iteration"], lambda doc: doc.update(source_city_sha256="0"*64)),

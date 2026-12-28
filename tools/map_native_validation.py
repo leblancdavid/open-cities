@@ -215,9 +215,8 @@ def preservation(parent, candidate):
                                     report.get("constrained_preservation"))
     elif report.get("constrained_preservation"):
         raise ValueError("Unexpected inherited constrained-support preservation inventory.")
-    for key in ("buildings", "roads", "traffic_controls", "ground_collision_faces", "road_collision_faces", "skipped"):
-        if after.get(key, [])[:len(before.get(key, []))] != before.get(key, []):
-            raise ValueError("Inherited map/collision prefix changed: "+key)
+    from tools.map_expansion import check_map_prefix
+    check_map_prefix(before, after)
     from tools import map_legacy_roofs as legacy_roofs
     legacy = legacy_roofs.inventory(parent, old, before)
     if report.get("legacy_roof_preservation") != legacy:

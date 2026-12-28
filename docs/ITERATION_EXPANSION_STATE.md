@@ -84,6 +84,23 @@ material and matched-camera checks.
 
 ## Repeated expansion and later publication
 
+For street-height and bridge rail publications, the offline check reads
+the original map and each intermediate map from the package. Every
+archived road, building, traffic control, skipped record and ground or
+road collision face must still appear in the same order at the start of
+the active array. Water, bridge geometry, building passages, spawn and
+the coordinate frame must stay unchanged.
+
+The check keeps only the array lengths between steps. It derives each
+expansion's road, building and collision counts from adjacent maps and
+checks the inherited IDs against the actual boundary. Each acquisition's
+hashed `parent-preflight.json` independently records its input map,
+manifest and file inventory. This catches a rewritten intermediate map
+even when both adjacent reports agree on the changed counts and IDs.
+Explicit replanning can use a newer framework with the same frozen input.
+If the check fails, restore the intact parent or rebuild from the last
+verified package and its corresponding acquisition.
+
 History is bounded to 32 links, 4,096 framework entries and 16 MiB per report.
 Cycles, altered inventory/lineage, stale map/support frames, approval claims and
 budget exhaustion block rather than dropping records.
