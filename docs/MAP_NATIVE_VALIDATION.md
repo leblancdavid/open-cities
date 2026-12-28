@@ -102,6 +102,13 @@ camera and frozen PNG, with both images required on expansion. A missing
 camera, incomplete support batch or altered drive record prevents verified
 handoff.
 
+Standalone packages with `bridge_finish` also require `bridge_drive.json`,
+including on older road layouts without approach joins. Each new rail layer
+needs its `bridge_` close-up. The [selected-map workflow](MAP_ITERATION.md)
+runs the same support and drive test when it applies coping. It captures
+both the original and finished rails before running the support test so
+that the images remain available if an approach needs review.
+
 For [inherited rail coping](MAP_EXPANSION.md#inherited-bridge-rail-coping),
 `inherited_visuals.json` records the imported triangle count, detail
 texture and shader strength for each coping scene. For

@@ -69,7 +69,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                   "tools/terrain_shading.py",
                   "tools/city_sidewalk_expansion.py", "tools/sidewalk_expansion_publication.py",
                   "tools/sidewalk_publication_iteration.py", "tools/city_iterate.py",
-                  "tools/map_iteration_preservation.py",
+                  "tools/map_iteration_preservation.py", "tools/map_bridge_publication.py",
+                  "tools/mapillary_discover.py", "config/mapillary.json",
                   "config/placement_support.json",
                   "config/map_generator.json", "config/terrain.json", "tools/building_passages.py")
 
@@ -517,14 +518,25 @@ def check_inherited_visuals(visuals, old, city, expansion, inherited_map):
     check_rendering_repairs(visuals, expansion, inherited_map)
 
 
-def bridge_gate(data, expansion):
+def bridge_gate(data, expansion, *, has_coping=False):
     from tools.bridge_approaches import inventory as approach_joins
 
     if expansion is None:
-        return "bridge_drive" if approach_joins(data) else None
+        return "bridge_drive" if approach_joins(data) or has_coping else None
     if expansion.get("constrained_preservation") and any(r.get("is_bridge") for r in data["roads"]):
         return "inherited_bridge_drive"
     return None
+
+
+def run_bridge_drive(run, label, uri, output, data):
+    from tools.map_constrained_preservation import check_bridge_drive
+
+    path = output/(label+".json")
+    run(label, ["--headless", "--fixed-fps", "60", "--script",
+                "res://tests/godot_constrained_preservation.gd", "--", uri, str(path)])
+    if not path.is_file():
+        raise ValueError("Missing native bridge drive report: "+str(path))
+    return check_bridge_drive(read_json(path), data)
 
 
 def candidate_data(candidate, city):
@@ -647,13 +659,9 @@ def verify(candidate, godot, output, parent=None, root=ROOT):
                     "--headless", "--fixed-fps", "60", "--script", "res://tests/godot_fixture_support_smoke.gd",
                     "--", uri, "preserve_racks"]), expansion)
         bridge_map = inherited_map if parent else candidate_map
-        label = bridge_gate(bridge_map, expansion)
+        label = bridge_gate(bridge_map, expansion, has_coping=bool(city.get("bridge_finish")))
         if label:
-            from tools.map_constrained_preservation import check_bridge_drive
-            path = output/(label+".json")
-            run(label, ["--headless", "--fixed-fps", "60", "--script",
-                        "res://tests/godot_constrained_preservation.gd", "--", uri, str(path)])
-            receipt[label] = check_bridge_drive(read_json(path), bridge_map)
+            receipt[label] = run_bridge_drive(run, label, uri, output, bridge_map)
         if parent:
             if (any(expansion.get(key) for key in ("constrained_preservation", "source_baseline", "traffic_preservation",
                                                    "legacy_roof_preservation", "blocked_passage_preservation")) or
@@ -754,7 +762,7 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         if not valid_seam_coverage(routes, receipt.get("seam_drive", {})):
             raise ValueError("Missing, stale or failed native seam coverage.")
     bridge_map = inherited_map if parent else candidate_map
-    label = bridge_gate(bridge_map, expansion)
+    label = bridge_gate(bridge_map, expansion, has_coping=bool(city.get("bridge_finish")))
     if label:
         from tools.map_constrained_preservation import check_bridge_drive
         required.add(label)
@@ -766,7 +774,13 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
         check_bridge_drive(bridge_drive, bridge_map)
         from tools.bridge_approaches import review_views as join_views
         views = join_views(bridge_map)
-        if views:
+        if not parent and city.get("bridge_finish"):
+            from tools.city_bridge_finish import review_views
+            coping = review_views(read_json(asset_path(candidate, city["bridge_finish"])))
+            if not coping:
+                raise ValueError("Missing bridge rail close-ups.")
+            check_matched_views(receipt_path, receipt, views+coping, "bridge_", "bridge", paired=False)
+        elif views:
             check_matched_views(receipt_path, receipt, views, "bridge_join_", "bridge approach", paired=bool(parent))
     if (receipt.get("kind") != "MAP_GENERATOR_NATIVE_VERIFICATION" or receipt.get("passed") is not True or
             receipt.get("candidate_sha256") != digest(candidate) or

@@ -47,6 +47,9 @@ class IterationStateExpansionTests(unittest.TestCase):
         self.assertEqual(report["kind"], state.KIND)
         self.assertEqual(report["framework_files"], original["framework_files"])
         self.assertEqual(report["framework_sha256"], original["framework_sha256"])
+        self.assertEqual(set(report["inherited_iteration"]), {
+            "capability", "report", "report_sha256", "framework_files_sha256",
+            "inherited_building_ids", "inherited_road_ids"})
         self.assertEqual(report["enabled"], {})
         self.assertEqual(report["verification"], "pending")
         self.assertEqual(report["visual_review"], "pending")

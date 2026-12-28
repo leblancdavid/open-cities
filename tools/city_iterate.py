@@ -35,20 +35,26 @@ def runtime_state(root=ROOT):
 
 
 def plan(city_path, root=ROOT):
-    from tools.city_coverage import inventory, spatial_report
+    from tools.city_coverage import inventory
     city = validate(city_path)
     data = read_json(asset_path(city_path, city["map"]))
     records, _ = inventory(city_path, city, data)
-    coverage = spatial_report(data, records)
     signature, files = framework_state(root)
     previous = read_json(asset_path(city_path, city["iteration"])) if city.get("iteration") else {}
-    old = previous.get("framework_files", {})
+    return plan_from_inventory(data, records, digest(city_path), digest(asset_path(city_path, city["map"])),
+                               signature, files, previous.get("framework_files", {}), root)
+
+
+def plan_from_inventory(data, records, source_hash, map_hash, signature, files, old, root=ROOT):
+    """Build the offline review plan from current or archived framework inputs."""
+    from tools.city_coverage import spatial_report
+    coverage = spatial_report(data, records)
     changed = sorted(k for k in set(files) | set(old) if files.get(k) != old.get(k)) if old else []
     queue = [dict(feature_id=r["id"], status="geometry_review_required", reason=r["reason"],
                   imagery="not_visually_reviewed", texture="not_approved_from_imagery")
              for r in records if r["status"] == "blockout"]
-    result = dict(schema_version=1, kind="CITY_ITERATION_PLAN", source_city_sha256=digest(city_path),
-        source_map_sha256=digest(asset_path(city_path, city["map"])), framework_sha256=signature,
+    result = dict(schema_version=1, kind="CITY_ITERATION_PLAN", source_city_sha256=source_hash,
+        source_map_sha256=map_hash, framework_sha256=signature,
         framework_files=files, changed_framework_files=changed, initial_framework_inventory=not bool(old),
         coverage=coverage["counts"], review_queue=queue, network_used=False,
         policy="Framework changes trigger review, not replacement of reviewed assets. "
@@ -313,6 +319,33 @@ def reviewed_tree_layer_migration(city_path, city, original, run):
     return True
 
 
+def bridge_evidence(root, output, views):
+    """Bind the bridge support report and both sides of every rail close-up."""
+    from PIL import Image
+
+    plan = output/"views.json"
+    if (not views or not plan.is_file() or
+            [v for v in read_json(plan) if v["name"].startswith("bridge_")] != views):
+        raise ValueError("Missing or changed bridge finish camera plan.")
+    names = ["views.json", "bridge_drive.json"]
+    names.extend(f"{side}/{view['name']}.png" for side in ("baseline", "candidate") for view in views)
+    scripts = ("godot_constrained_preservation.gd", "godot_city_elevation_capture.gd")
+    if any(not (output/name).is_file() for name in names) or any(not (root/"tests"/s).is_file() for s in scripts):
+        raise ValueError("Missing bridge verification artifacts or test scripts.")
+    sizes = set()
+    for name in names:
+        if name.endswith(".png"):
+            with Image.open(output/name) as image:
+                if image.format != "PNG" or min(image.size) < 64:
+                    raise ValueError("Invalid bridge close-up.")
+                sizes.add(image.size)
+                image.verify()
+    if len(sizes) != 1:
+        raise ValueError("Bridge captures have different dimensions.")
+    return dict(artifacts={name: digest(output/name) for name in names},
+                scripts={name: digest(root/"tests"/name) for name in scripts})
+
+
 def verification(city_path, godot, output, root=ROOT):
     city_path, output, godot = Path(city_path).resolve(), Path(output).resolve(), Path(godot).resolve()
     city = validate(city_path)
@@ -498,7 +531,8 @@ def verification(city_path, godot, output, root=ROOT):
         if bridge_finish:
             from tools.city_bridge_finish import review_views as bridge_views
             report = read_json(asset_path(city_path, city["bridge_finish"]))
-            views.extend(bridge_views(report))
+            closeups = bridge_views(report)
+            views.extend(closeups)
         if mapped_open_roofs:
             from tools.city_open_roofs import review_views as roof_views
             report = read_json(asset_path(city_path, city["mapped_open_roofs"]))
@@ -543,9 +577,15 @@ def verification(city_path, godot, output, root=ROOT):
                                   position=[high[0]+30, max(roof+20, target[1]+40), high[2]+35], fov=65))
         write_json(output / "views.json", views)
         for label, path in (("baseline", source), ("candidate", city_path)):
-            run_godot(label, ["--rendering-method", "gl_compatibility", "--resolution", "1000x750",
+            run_godot(label, ["--fixed-fps", "60", "--rendering-method", "gl_compatibility",
+                "--windowed", "--resolution", "1000x750",
                 "--script", "tests/godot_city_elevation_capture.gd", "--",
                 "res://"+path.relative_to(root).as_posix(), str(output / "views.json"), str(output / label)])
+        # Keep the paired images available for diagnosis even if an approach fails.
+        if bridge_finish:
+            from tools.map_native_validation import run_bridge_drive
+            run_bridge_drive(run_godot, "bridge_drive", uri, output, data)
+            receipt["bridge_evidence"] = bridge_evidence(root, output, closeups)
         if receipt["runtime_sha256"] != runtime_state(root):
             raise ValueError("Shared runtime/material inputs changed during verification; verify again.")
         receipt["passed"] = True
@@ -637,9 +677,16 @@ def promote(city_path, receipt_path, reviewed=False, root=ROOT, keep_selection=F
     if city.get("graded_wayfinding") and not any(
             c.get("check") == "graded_wayfinding_support" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native graded wayfinding support verification is missing.")
-    if run.get("enabled", {}).get("bridge_finish") and not any(
-            c.get("check") == "bridge_finish_integration" and c["passed"] for c in receipt["checks"]):
-        raise ValueError("Native bridge finish verification is missing.")
+    if run.get("enabled", {}).get("bridge_finish"):
+        from tools.city_bridge_finish import review_views
+        from tools.map_constrained_preservation import check_bridge_drive
+        output = Path(receipt_path).parent
+        views = review_views(read_json(asset_path(city_path, city["bridge_finish"])))
+        if (not {"bridge_finish_integration", "bridge_drive"} <= {c.get("check") for c in receipt["checks"]} or
+                receipt.get("framework_sha256") != framework_state(root)[0] or
+                receipt.get("bridge_evidence") != bridge_evidence(root, output, views)):
+            raise ValueError("Missing or stale native bridge finish verification.")
+        check_bridge_drive(read_json(output/"bridge_drive.json"), read_json(asset_path(city_path, city["map"])))
     if run.get("enabled", {}).get("mapped_open_roofs") and not any(
             c.get("check") == "open_roof_integration" and c["passed"] for c in receipt["checks"]):
         raise ValueError("Native open-roof visual integration verification is missing.")

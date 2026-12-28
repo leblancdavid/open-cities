@@ -40,9 +40,10 @@ previous iteration. Changes indicate what to review, **not authorization to
 regenerate protected assets**. Existing procedural geometry remains pinned:
 a new generator version needs an explicit tested migration adapter, not a blind
 rerun. If another task promotes a map, rebuild from that newer selection.
-Offline generator changes are tracked for the next build, but cannot invalidate
-native verification of immutable already-built data. Changes to game scripts,
-material recipes/textures or project render settings do invalidate that receipt.
+Changes to game scripts, material recipes, textures or project render settings
+invalidate the receipt. Most iterations track offline generator changes for
+the next build. Bridge finishes also require the verification framework to
+match at promotion. Rerun verification after a framework change.
 
 `--street-props` runs the shared lamp adapter only if no inherited fixture report
 exists. It does not duplicate fixtures or place props on inferred new aprons.
@@ -165,7 +166,18 @@ before stable-path promotion.
 
 Use `--bridge-finish` to add material detail to existing bridge rails. The
 candidate captures each eligible bridge, preserves the existing barriers and
-uses the same native verification and stable-path publishing.
+uses the same stable-path publishing. A single complete pass on an initial
+generator blockout or a supported street-height build can retain its
+[publication history](ITERATION_EXPANSION_STATE.md#bridge-rail-publications)
+through explicit reviewed expansion.
+
+Both a scoped finish and a scenery batch that adds coping run the
+[bridge support and drive check](CONSTRAINED_EXPANSION.md#verification-and-review)
+after capturing paired views at a fixed 60 FPS. Inspect `bridge_drive.json`
+for missed rays, shape issues and deferred IDs. Failed support leaves the
+images available for diagnosis and blocks promotion. Promotion rechecks the
+drive records, camera plan, both images for every new rail layer and the
+capture and drive scripts. Older receipts need fresh verification.
 
 ### Covered-road retrofit
 

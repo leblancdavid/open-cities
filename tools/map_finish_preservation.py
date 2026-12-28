@@ -58,6 +58,10 @@ def missing_finish_reports(parent, city):
     if BRIDGE_FINISH not in city and any(layer["scene"].startswith("bridge_finish/")
                                          for layer in city.get("visual_layers", [])):
         missing.add(BRIDGE_FINISH)
+    bridge = city.get(BRIDGE_FINISH)
+    if isinstance(bridge, str) and bridge.startswith("bridge_finish/") and not city.get("iteration"):
+        if "iteration/"+bridge.removeprefix("bridge_finish/") in city["files"]:
+            missing.add("iteration")
     if city.get("scenery_finish") and not {BRIDGE_FINISH, GROUND_FINISH} <= city.keys():
         assignments = read_json(asset_path(parent, city["scenery_finish"]))["assignments"]
         if BRIDGE_FINISH not in city and any(row["mesh"] == COPING_NODE for row in assignments):

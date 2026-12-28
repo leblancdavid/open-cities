@@ -187,7 +187,7 @@ Skipped, deferred or multi-pass batches need review. Restore missing
 reports from the original package before retrying. These checks retain
 existing details; they do not add rails, alter collision or authorize
 new bridge construction. A separate `city_iterate` publication must also
-pass the [iteration history checks](ITERATION_EXPANSION_STATE.md).
+pass the [bridge publication history checks](ITERATION_EXPANSION_STATE.md#bridge-rail-publications).
 
 The expansion report records both inventories in
 `reviewed_preservation.finish_contracts`. Each expansion needs fresh

@@ -1,8 +1,145 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with reviewed expansion of textured ground and bridge rails.
+Updated **2026-12-27**, with reviewed expansion of bridge rail publications.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Bridge rail publications (after `aa25320`)
+
+`--preserve-reviewed` now understands a scoped `city_iterate build --bridge-finish`
+on an initial generator blockout or a supported street-height publication.
+It rechecks the original selected manifest, input to the material audit,
+historical plan and refreshed coverage. The first expansion archives the
+original publication once. Further expansions recheck each assembly's
+inherited map prefix, terrain state and added IDs. New geography remains
+unassessed. See [publication history](ITERATION_EXPANSION_STATE.md#bridge-rail-publications)
+for the supported predecessors and synthetic fixtures.
+
+**Verification.** Both a scoped rail finish and a scenery batch that adds
+coping must pass the [native bridge test](CONSTRAINED_EXPANSION.md#verification-and-review).
+The iteration workflow captures both sides first so failures leave a
+complete set of images for diagnosis. Promotion rechecks the support
+report, both drive directions, framework, scripts, camera plan and paired
+PNGs. Standalone generator verification also checks coping on legacy
+bridges without approach joins. Rerun verification for old receipts.
+
+**Two-bridge fixture.** The scoped build and the scenery batch produced
+identical drive reports and six identical PNGs. Only the rail finish
+applied in the batch. Fourteen other stages reported missing candidates,
+support, regional settings or separate review. The batch still requires
+review for historical expansion. The scoped publication passed promotion
+at the original path in an isolated test project. Expanding from that
+path reproduced the first candidate byte for byte.
+
+Both coordinator expansions reproduced every file on frozen-cache replay.
+They added 7,331 and 3,614 triangles, keeping 226 coping triangles and
+two angled joins. Godot 4.6.3 passed all 738 rays, four bridge drives
+and two ordinary drives on each of the three packages. Each expansion
+also passed four seam drives. The 25, 47 and 68 files matched after
+verified installation. Two verified exports of the second expansion
+used one native attempt.
+
+The five and seven cameras shared with the preceding package reproduced
+identical PNGs. Within each expansion less than 0.08% of pixels changed
+in each join or coping close-up. The overview shows a boundary between
+the original plain land and the textured additions. The two-bridge
+fixture still has one building for review. Evidence is under
+`work/rail_history_20261227_v1/`.
+
+A third expansion test rejected a synthetic building on a slope inside
+the archived support grid. The original 68 files stayed intact. A wider
+fixture extended the DEM and placed its new building beyond that grid.
+The coordinator added 8,715 triangles, including two road continuations,
+and retained one exact original publication. All 89 files matched on
+replay and verified installation. All 738 support rays, four bridge
+drives, four seam drives and two ordinary drives passed.
+The seven shared cameras reproduced the prior candidate images exactly.
+Reverse drive distances differed from the original by less than 0.3 mm.
+Changing processor affinity also produced submillimetre variation on
+the same package. Two reruns of each of the last two packages with the
+original affinity reproduced their respective drive reports exactly.
+
+**Legacy bridge.** A second fixture adds a bridge over a pond after the
+tree anatomy and street-height passes. The 176-file parent had no opt-in
+approach joins. Coping alone triggered the bridge test. The parent passed
+all 369 support rays, two bridge drives and two ordinary drives.
+Two expansions added a building and a road continuation each, with 6,266
+and 2,738 new triangles. Both kept the six existing visual layers, two
+capped tree scenes, original terrain samples and bridge collision. The
+material audits and updated spatial coverage passed. Each expansion
+passed 369 support rays, two bridge drives, two ordinary drives and two
+seam drives. Verified installation matched all 198 and 219 files.
+
+Each expansion had 26 matched camera pairs. On the first, the bridge,
+shoreline, street trees and parking lot overview matched the baseline
+exactly. The two close-ups of parked cars changed by about 0.06% of
+pixels. On the second, all 25 shared cameras reproduced the previous
+candidate exactly. Within that expansion 21 pairs were identical. The
+bridge close-up changed only at the distant map edge.
+
+**Evidence checks.** Promotion and verified installation rejected 103
+changes to receipts, support and drive reports, scripts, cameras, images
+and check results. Three generator receipts from the previous verifier
+also failed. Rehashing 25 edits to historical reports or the archived
+publication failed the history check. These checks detect stale or
+inconsistent records. The receipts are unsigned.
+
+All 243 tests in the 26 affected Python modules passed with no skips.
+The full suite was not run for this change. A clean checkout of the
+staged code with no local selection validated all seven synthetic
+histories and both local packages. Line-ending conversion changed the framework
+and verifier fingerprints, so a different checkout needs fresh receipts.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains selected.
+The standard ten native checks passed, including two ordinary drives.
+The four fixed-camera PNGs and the drive report matched the preceding
+run. Verified installation retained all 765 files. The iteration plan
+found 116 changed framework files and five buildings for review.
+
+The selected map and `cities/_rail_finish_review_20261227_v1/city.json`
+both passed the parent contract checks for `--preserve-reviewed`.
+General expansion still blocks on the reviewed layers. The preview
+retains six street-height scene bindings beneath six coping layers.
+Rebuilding from an isolated copy of the selection changed only the
+iteration report and its manifest hash. All 576 coping triangles, the
+material audit, refreshed coverage, map and collision remained identical.
+The preview retained all 176 reviewed instances and added six. Only
+`bridge_finish` and `iteration` differed in the preservation contracts.
+
+The isolated rebuild preserved 1,581 inherited meshes and the lighting.
+All eleven fixed-camera pairs matched the previous fixed-rate captures.
+The new bridge check failed on the same two approaches in the selection
+and the preview. Four other bridges passed eight drives. Both the old
+receipt and the new failed receipt were refused at promotion. The rail
+preview remains unselected. Gameplay is unchanged. No reload is needed.
+
+An independent footprint test compared 2,214 probe positions with all
+14,776 mapped road collision triangles. The two failing rays fall about
+3.5 cm and 1.2 cm outside the nearest triangle in horizontal projection.
+Both misses persist at source precision and after float32 conversion.
+See `work/rail_history_20261227_v1/road_footprint.json` and
+`exact_support_gaps.json`. Keep the 369-ray requirement. Repair needs
+complete source evidence for both approaches and explicit approval to
+change inherited collision. The rail finish changes no collision.
+
+**Acquisition and capacity.** Offline source replay matched 242 archived
+features and 36,292 terrain support samples. All 65 roads, 572 bridge
+collision faces and 173 water triangles passed the constrained replay.
+None of the 665 expansion caches inspected matched either parent or the
+requested bounds. The coordinator froze all 765 selected files and
+stopped at `awaiting_download`, with zero acquisition or assembly attempts.
+No expanded local candidate was built. Source acquisition requires
+authorization, and the bridge support issues still need review.
+
+The current-area estimates leave 9,937,286 bytes for
+the selection and 4,174,744 bytes for the preview under the 2 GiB limit.
+These exclude new geometry, expanded terrain, raw source data, cache
+files, attribution and report growth. See
+`work/height_capacity_20261227_bridge_history_v1/cost.json` and
+`work/height_capacity_20261227_bridge_history_preview_v1/cost.json`.
+Only the completed staged package can establish that the new area fits.
+The six historical road omissions, incomplete multipolygon, roughly
+0.48 m² gap in the park surface and one tree crown restriction remain.
 
 ## Bridge rail coping and base materials (after `bca2543`)
 
@@ -84,8 +221,9 @@ restriction remain.
 Six bridge layers add 576 triangles. The original 1,010 assignments remain
 intact, and the refreshed material and spatial reports cover all six new
 layers. All inherited files, map, base scene, overrides and presentation
-remain unchanged. The scoped bridge iteration requires a separate history
-adapter to preserve the preceding street-height publication. The preview
+remain unchanged. The scoped bridge iteration originally blocked expansion.
+The [publication adapter](ITERATION_EXPANSION_STATE.md#bridge-rail-publications)
+now preserves the preceding street-height publication. The preview
 remains unselected. The expansion coordinator froze all 765 original files
 and stopped before acquisition. No expanded local package was built.
 

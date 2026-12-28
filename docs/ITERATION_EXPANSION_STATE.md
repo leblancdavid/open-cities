@@ -3,9 +3,9 @@
 `iteration_state_expansion_v1` extends the existing offline
 `assemble-expansion --preserve-reviewed` path for a **bounded typed input**:
 scoped sidewalk publications, passage retrofits with an archived source manifest,
-street-height publications with a verifiable anatomy predecessor, or historical
-state produced by this adapter. Other build modes and fixture roots remain
-unsupported.
+street-height publications with a verifiable anatomy predecessor, scoped bridge
+rail finishes, or historical state produced by this adapter. Other build modes
+and fixture roots remain unsupported.
 
 The parent must independently pass the generator-owned or source-backed DEM
 expansion checks. Inherited water and bridges require the constrained terrain
@@ -58,6 +58,30 @@ parent and expansion namespace, terrain state and added feature IDs. The
 validator needs neither the old selected directory nor a rerun of the tree
 generators. The recorded retained count covers the capped scenes only.
 
+## Bridge rail publications
+
+A `city_iterate build --bridge-finish` can be the first iteration on a
+generator blockout, or follow a verified [street-height publication](#street-height-publications).
+The shared [coping checks](MAP_EXPANSION.md#inherited-bridge-rail-coping)
+still apply to every bridge. Mixed iterations, partial batches and other
+predecessors require review.
+
+The verifier removes only the recorded additions in memory. It checks
+the exact manifest used for the material audit and the original selected
+manifest, including file order. The old assignments must all survive.
+If a street-height publication preceded the rails, its own history must
+still reproduce the earlier anatomy manifest and layer substitutions.
+
+The historical framework inventory and the original map must reproduce the
+review queue, offline imagery plan, coverage counts and framework changes.
+The refreshed coverage JSON and SVG must describe the published layers.
+The first expansion archives the bridge build manifest once. Subsequent
+expansions check its hash and the original bridge inventory in each
+assembly report. The proof is stored under
+`reviewed_preservation.finish_contracts.iteration.bridge_finish`.
+All expansion receipts still require the separate native bridge support,
+material and matched-camera checks.
+
 ## Repeated expansion and later publication
 
 History is bounded to 32 links, 4,096 framework entries and 16 MiB per report.
@@ -96,6 +120,16 @@ inherited landscape, use:
 
 Under `work/natural_expansion_height_review`, verify `first` against `parent`
 and `repeat` against `first`. Both require fresh receipts.
+
+For the same history with a bridge over the fixture pond, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_natural_expansion_fixture `
+  --bridge-finish --suffix rail_review --godot $Godot
+```
+
+Under `work/natural_expansion_rail_review`, verify both expansions in order.
+The receipts should include two bridge drives and 369 support rays each.
 
 The first actual native fixture, `work/iteration_state_fixture_state_v1/`,
 passed with a current receipt under `work/native/verification.json`.

@@ -97,6 +97,8 @@ class BridgeFinishPreservationTests(unittest.TestCase):
         data = read_map(caps)
         city = validate(caps)
         self.assertNotIn("ground_finish", city)
+        self.assertIsNone(native.bridge_gate(data, None))
+        self.assertEqual(native.bridge_gate(data, None, has_coping=True), "bridge_drive")
         self.assertEqual(assembly.parent_blockers(caps, city, data, True), [])
         self.assertEqual(finish.inventory(caps, city, data)["bridge_finish"]["retained"], 1)
 
