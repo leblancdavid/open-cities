@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from tests.test_sidewalk_publication_iteration import project_fixture
 from tests.test_map_sidewalk_preservation import capture
+from tests.test_map_street_height_iteration import altered, inventory
 from tools import city_iterate, city_sidewalk_expansion as planner
 from tools import map_expansion_build as assembly, map_iteration_preservation as state
 from tools import map_native_validation as native
@@ -76,6 +77,36 @@ class IterationStateExpansionTests(unittest.TestCase):
         self.assertEqual(selected_manifest(self.root), self.source)
         self.assertFalse((self.root / "work/no_verify").exists())
 
+    def test_sidewalk_history_checks_the_actual_published_map_and_new_road_boundary(self):
+        city = validate(self.candidate)
+        original = inventory(self.candidate)
+        with altered(self.candidate, city["iteration"]) as (doc, save):
+            inherited = doc["inherited_iteration"]
+            inherited["inherited_road_ids"].append(doc["added_road_ids"].pop())
+            inherited["inherited_road_ids"].sort()
+            save()
+            with altered(self.candidate, city["expansion"]) as (report, update):
+                native.layer_proof(report, "iteration").update(inherited)
+                report["counts"]["added_road_records"] -= 1
+                update()
+                changed = validate(self.candidate)
+                with self.assertRaisesRegex(ValueError, "map prefix: roads"):
+                    inventory(self.candidate)
+                data = read_json(asset_path(self.candidate, city["map"]))
+                blockers = assembly.parent_blockers(self.candidate, changed, data, preserve_reviewed=True)
+                self.assertIn("iteration_preservation_required", {row["code"] for row in blockers})
+        parent = validate(self.parent)
+        for field in ("map", "terrain_sidewalks"):
+            with self.subTest(field=field), altered(self.candidate, parent[field]) as (doc, save):
+                if field == "map":
+                    doc["roads"].pop()
+                else:
+                    doc["expansion_publication"]["plan_sha256"] = "0"*64
+                save()
+                with self.assertRaisesRegex(ValueError, "Historical sidewalk publication"):
+                    inventory(self.candidate)
+        self.assertEqual(inventory(self.candidate), original)
+
     def test_changed_framework_lineage_frame_or_approval_claim_fails(self):
         for kind in ("framework", "lineage", "map", "terrain", "approval", "mode"):
             with self.subTest(kind=kind):
@@ -124,6 +155,21 @@ class IterationStateExpansionTests(unittest.TestCase):
                          validate(self.candidate)["visual_layers"])
         self.assertTrue(read_json(asset_path(current, city["iteration"]))["enabled"]["publish_expansion_sidewalks"])
         native.preservation(self.parent, current)
+        # Publishing again must not reset the historical depth budget.
+        cache = capture(self.case, current, THIRD, "after_republication")
+        following = self.root / "cities/after_republication"
+        assembly.build(current, cache, following, preserve_reviewed=True)
+        native.preservation(current, following / "city.json")
+        with patch.object(state, "policy", return_value=dict(state.policy(), maximum_chain_depth=3)):
+            inventory(current)
+            with self.assertRaisesRegex(ValueError, "depth budget"):
+                inventory(following / "city.json")
+        first = validate(self.candidate)
+        with altered(following / "city.json", first["expansion"]) as (report, save):
+            report["counts"]["added_ground_faces"] += 1
+            save()
+            with self.assertRaisesRegex(ValueError, "Historical sidewalk publication"):
+                inventory(following / "city.json")
 
     def test_history_budgets_block_atomically_and_legacy_modes_stay_unsupported(self):
         limits = state.policy()

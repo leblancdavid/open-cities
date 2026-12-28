@@ -29,7 +29,6 @@ def uri_path(uri, root):
 
 def metadata(path, city, baseline, publication):
     """Permit exactly one hashed iteration record, not arbitrary extra fields/assets."""
-    policy()
     if baseline.get("iteration"):
         from tools.map_iteration_preservation import inventory, KIND
         prior = read_json(asset_path(path, baseline["iteration"]))
@@ -37,10 +36,17 @@ def metadata(path, city, baseline, publication):
             raise ValueError("Only historical iteration state can precede a new scoped publication record.")
         inventory(path, baseline, read_json(asset_path(path, baseline["map"])))
     relative = city["iteration"]
-    expected = "iteration/"+publication["source_city_sha256"][:16]+"/report.json"
-    if relative != expected or relative not in city["files"]:
+    if relative not in city["files"]:
         raise ValueError("Unexpected publication iteration record.")
-    run = read_json(asset_path(path, relative))
+    return check_record(path, relative, read_json(asset_path(path, relative)), baseline, publication)
+
+
+def check_record(path, relative, run, baseline, publication):
+    """Check one publication. The caller owns traversal of any preceding history."""
+    policy()
+    expected = "iteration/"+publication["source_city_sha256"][:16]+"/report.json"
+    if relative != expected:
+        raise ValueError("Unexpected publication iteration record.")
     enabled = run.get("enabled", {})
     if (run.get("kind") != "CITY_ITERATION_BUILD" or not isinstance(enabled, dict) or
             enabled.get("publish_expansion_sidewalks") is not True or

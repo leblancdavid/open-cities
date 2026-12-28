@@ -1,8 +1,87 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with checks for archived maps across repeated expansions.
+Updated **2026-12-27**, with repeated expansion checks for sidewalk publications
+and building passage retrofits.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Sidewalk and passage history (after `e5994da`)
+
+`--preserve-reviewed` now checks the [archived map at every step](ITERATION_EXPANSION_STATE.md#repeated-expansion-and-later-publication)
+for all four supported publication modes. A sidewalk publication keeps the
+map it was built on. A passage retrofit creates a new map, so the next
+expansion must inherit the completed retrofit. Publishing sidewalks again
+keeps the earlier history within the same 32-link limit.
+
+**Regression cases.** In seven synthetic expansions, moving a new road
+into both inherited inventories and reducing the addition count used to
+pass offline preflight. All seven now fail both offline and with the
+immediate parent present. The unchanged packages replayed byte for byte.
+Another 231 checks rejected edits to maps, collision, counts, publication
+records and acquisition history. Twenty earlier street-height and bridge
+packages still passed. Rechecking the fourth bridge expansion in Godot
+reproduced its 16 images, 738 successful support rays and four bridge drives.
+
+**Godot 4.6.3.** The first sidewalk expansion and both expansions of
+each passage type passed 47 checks in total, including eight drives
+through mapped spans or split buildings, ten ordinary drives and 14
+drives across terrain boundaries. The two short sidewalk extensions
+still require review. The west road stopped 7.87 m before the old edge,
+and the east road extended only 3.26 m beyond it. The drive needs 8 m
+beyond the edge. Verified installation refused both packages. Separate
+captures allowed comparison even for those cases. All 92 images taken
+at identical camera positions matched the earlier builds.
+
+**Publishing more tiles.** A wider test used a previous framework's
+26-tile sidewalk publication and reversed the order of the synthetic
+source data. Both new road records had safe placements. The second
+publication added ten tiles, skipped four conflicts and deferred none.
+It passed 13 checks, including drives in both directions across the east
+and west edges. The next expansion retained all 36 tiles and their three
+original producer reports. Godot checked 4,320 vertices. Only the west
+edge had a qualifying drive on this step. Both verified exports
+used one native run. All 153 files matched on replay and installation.
+The test terrain still shows speckling and the clearance gaps remain.
+
+Expanding the installed package again extended the support grid from
+151 × 151 to 151 × 241 samples. This fifth history link added two
+buildings and two road continuations. It retained all 36 tiles, and
+the five shared cameras matched the previous candidate. Godot hit the
+same intermittent import failure described below. A fresh import passed
+all ten checks, including both drive directions on both edges. Replay
+and verified installation reproduced all 178 files.
+
+An isolated copy rejected 60 promotion attempts with missing review,
+stale selection, historical approval or changed evidence. It accepted
+the reviewed sidewalk publication. The following expansion still required
+its own verification and visual review.
+
+**Python and CLI.** All 256 tests in 27 affected Python modules passed
+without skips in 949.9 seconds. The full suite was not run.
+A clean Git checkout passed 23 focused tests and read all 22 original
+and rebuilt sidewalk and passage histories. The CLI rejected stale plans
+and receipts for both passage types and the wider sidewalk example.
+Explicit replanning from the frozen caches passed 27 native checks and
+reproduced all 40 images. Evidence: `work/state_boundaries_20261227/`.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` remains
+selected. The initial Godot import exited with `0xC0000005`. A fresh
+isolated import passed all ten standard checks with the same executable,
+runtime and package. Both ordinary drives, all four camera images and
+all 765 installed files matched. The separate bridge check reproduced
+the two inherited support failures described in the [bridge findings](#bridge-rail-publications-after-aa25320).
+The other four bridges passed eight drives. The rail preview remains unselected.
+
+Offline replay using the archived source layout and elevation tile retained
+all 36,292 support samples and reproduced the constrained road and water
+records. Four passage openings and six pedestrian bridges still need review.
+None of the 1,057 expansion caches inspected matched the selected parent or
+requested bounds. The coordinator froze all 765 files and stopped at
+`awaiting_download` with zero acquisition or assembly attempts. Expanded
+source acquisition still needs authorization. The current-area estimate
+leaves 9,937,286 bytes under 2 GiB before adding expanded sources, terrain
+and geometry. The expanded package size remains unknown. See
+`work/rail_history_20261227_state_v1/` for the local checks.
 
 ## Checking archived maps (after `62c4d59`)
 

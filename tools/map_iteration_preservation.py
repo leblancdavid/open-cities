@@ -87,6 +87,36 @@ def passage_history(path, city, relative, report):
             old_files.get(old_map) != map_hash or city["files"].get(old_map) != map_hash):
         raise ValueError("Historical passage iteration source map frame changed.")
     uri_path(report.get("source_selection"), Path(path).resolve().parent)
+    # The iteration records its input. Expansion inherits the completed retrofit.
+    return prefix+"/map.json"
+
+
+def sidewalk_history(path, city, relative, report):
+    """A sidewalk publication retains the map and archives its expanded source."""
+    from tools.sidewalk_publication_iteration import check_record
+
+    source = report.get("source_city_sha256")
+    if not isinstance(source, str) or not re.fullmatch("[0-9a-f]{64}", source):
+        raise ValueError("Historical sidewalk publication lost its source hash.")
+    prefix = "sidewalk_expansions/"+source[:16]
+    archive, surface = prefix+"/source_city.json", prefix+"/report.json"
+    baseline = document(path, city, archive)
+    publication = document(path, city, surface).get("expansion_publication")
+    files, prior = baseline.get("files"), baseline.get("terrain_sidewalks")
+    plan = prefix+"/plan.json"
+    if (city["files"][archive] != source or not isinstance(files, dict) or
+            not files.items() <= city["files"].items() or not city.get("terrain_sidewalks") or
+            not isinstance(baseline.get("map"), str) or baseline["map"] not in files or
+            not isinstance(prior, str) or prior not in files or plan not in city["files"] or
+            not isinstance(publication, dict) or publication.get("source_city") != archive or
+            publication.get("source_city_sha256") != source or
+            publication.get("source_report") != prior or publication.get("source_report_sha256") != files[prior] or
+            publication.get("plan") != plan or publication.get("plan_sha256") != city["files"][plan]):
+        raise ValueError("Historical sidewalk publication lost its archived source or map.")
+    if relative == city["iteration"] and (city["terrain_sidewalks"] != surface or city["map"] != baseline["map"]):
+        raise ValueError("Sidewalk publication changed the active report or map.")
+    check_record(path, relative, report, baseline, publication)
+    return baseline
 
 
 def tree_build(path, city, folder):
@@ -261,7 +291,7 @@ def check_captured_parent(path, city, prefix, expansion):
         raise ValueError("Publication parent map or inventory differs from the archived acquisition.")
 
 
-def publication_link(path, city, relative, report, proof, active, previous, *, latest):
+def publication_link(path, city, relative, report, publication, active, boundary, *, latest):
     """Bind each state to the assembly that captured the preceding iteration."""
     from tools.map_expansion_build import expansion_key
     from tools.map_native_resources import MAX_RESOURCE_BYTES
@@ -273,21 +303,24 @@ def publication_link(path, city, relative, report, proof, active, previous, *, l
     expansion = document(path, city, prefix+"/report.json")
     inherited = report["inherited_iteration"]
     prior = document(path, city, inherited["report"])
-    parent = expansion["parent_manifest_sha256"]
-    key = expansion_key(parent, expansion["source_cache_sha256"], expansion["framework_sha256"])
-    contracts = expansion["reviewed_preservation"]["finish_contracts"]
+    previous_hash, previous = boundary
+    proof = publication.get("bridge_finish") or publication.get("street_height")
+    parent = expansion.get("parent_manifest_sha256")
+    key = expansion_key(parent, expansion.get("source_cache_sha256"), expansion.get("framework_sha256"))
+    reviewed = expansion.get("reviewed_preservation")
+    contracts = reviewed.get("finish_contracts") if isinstance(reviewed, dict) else None
     if (expansion.get("kind") != "MAP_GENERATOR_BLOCKOUT_EXPANSION" or
             expansion.get("source_cache_sha256") != city["files"].get(prefix+"/sources/expansion_cache.json") or
             expansion.get("visual_review") != "pending" or expansion.get("native_validation") != "not_run" or
             expansion.get("selection_changed") is not False or expansion.get("review_required") is not True or
             expansion.get("inherited_collision_prefixes_preserved") is not True or
             expansion.get("inherited_assets_preserved") is not True or
-            prefix != "expansions/"+key or (latest and
+            prefix != "expansions/"+key or (relative == city["iteration"] and
             (city.get("expansion") != prefix+"/report.json" or city["map"] != prefix+"/map.json")) or
-            signature(contracts["iteration"]) != signature(inherited) or
-            ("bridge_finish_sha256" in proof and signature(contracts.get("bridge_finish")) != proof["bridge_finish_sha256"]) or
-            expansion.get("inherited_map_sha256") != prior["source_map_sha256"] or
-            (prior["kind"] == "CITY_ITERATION_BUILD" and parent != proof["build_manifest_sha256"])):
+            not isinstance(contracts, dict) or signature(contracts.get("iteration")) != signature(inherited) or
+            ("bridge_finish" in publication and signature(contracts.get("bridge_finish")) != proof["bridge_finish_sha256"]) or
+            expansion.get("inherited_map_sha256") != previous_hash or
+            (proof and prior["kind"] == "CITY_ITERATION_BUILD" and parent != proof["build_manifest_sha256"])):
         raise ValueError("Publication lost its expansion parent, map or assembly evidence.")
     check_captured_parent(path, city, prefix, expansion)
     frame = dict(map=prefix+"/map.json", files=city["files"])
@@ -307,12 +340,12 @@ def publication_link(path, city, relative, report, proof, active, previous, *, l
             raise ValueError("Publication counts differ from the inherited map prefix: "+rows)
     for rows, field in (("roads", "inherited_road_ids"), ("buildings", "inherited_building_ids")):
         ids = [row["id"] for row in data[rows]]
-        if len(ids) != len(set(ids)) or inherited[field] != sorted(ids[:previous[rows]]):
+        if len(ids) != len(set(ids)) or inherited.get(field) != sorted(ids[:previous[rows]]):
             raise ValueError("Publication feature inventory differs from the inherited map prefix.")
     elevation = read_json(hashed_asset(path, city, data["terrain"]["source"], MAX_RESOURCE_BYTES))
     if signature(report) != signature(state_report(parent, prior, frame, data, elevation, inherited)):
         raise ValueError("Publication continuation changed the map, terrain, feature IDs or review state.")
-    return sizes
+    return city["files"][frame["map"]], sizes
 
 
 def history(path, city, relative, seen=(), *, data):
@@ -324,18 +357,36 @@ def history(path, city, relative, seen=(), *, data):
     files = framework(report)
     if report.get("kind") == "CITY_ITERATION_BUILD":
         mode = scoped_mode(report)
+        publication = {}
         if mode == "building_passages":
-            passage_history(path, city, relative, report)
-        if mode in ("street_height", "bridge_finish"):
+            from tools.city_building_passages import inherited_passage_entries
+            original_map = passage_history(path, city, relative, report)
+            if not inherited_passage_entries(path, city, data):
+                raise ValueError("Historical passage iteration does not describe the active retrofit.")
+        elif mode == "publish_expansion_sidewalks":
+            baseline = sidewalk_history(path, city, relative, report)
+            original_map = baseline["map"]
+            if baseline.get("iteration"):
+                # A later publication can change the framework and sidewalk
+                # layers. Follow its input with the same depth and map budgets.
+                prior = baseline["iteration"]
+                if document(path, baseline, prior).get("kind") != KIND:
+                    raise ValueError("Sidewalk publication requires its original expanded iteration state.")
+                _, _, boundary = history(path, baseline, prior, (*seen, relative), data=data)
+                return files, publication, boundary
+        else:
             build, build_hash = publication_manifest(path, city, seen)
+            original_map = build["map"]
             if mode == "street_height":
                 proof = height_history(path, build, build_hash, relative)
             else:
                 from tools.map_bridge_publication import history as bridge_history
                 proof = bridge_history(path, build, build_hash, relative, report)
-            original = archived_map(path, build, build["map"], data) if seen else data
-            return files, {mode: proof}, prefix_sizes(original)
-        return files, {}, None
+            publication[mode] = proof
+        if not seen and original_map != city["map"]:
+            raise ValueError("Historical publication changed the active map.")
+        original = archived_map(path, city, original_map, data) if seen else data
+        return files, publication, (city["files"][original_map], prefix_sizes(original))
     if (report.get("kind") != KIND or report.get("capability") != CAPABILITY or
             report.get("enabled") != {} or report.get("verification") != "pending" or
             report.get("visual_review") != "pending" or report.get("review_required") is not True or
@@ -346,42 +397,19 @@ def history(path, city, relative, seen=(), *, data):
     if (not isinstance(prior, str) or city["files"].get(prior) != inherited.get("report_sha256") or
             inherited.get("framework_files_sha256") != signature(files)):
         raise ValueError("Iteration continuation changed historical framework inventory or report binding.")
-    old_files, publication, sizes = history(path, city, prior, (*seen, relative), data=data)
+    old_files, publication, boundary = history(path, city, prior, (*seen, relative), data=data)
     recorded = {key: inherited[key] for key in ("street_height", "bridge_finish") if key in inherited}
     if old_files != files or signature(recorded) != signature(publication):
         raise ValueError("Iteration continuation changed the historical framework or publication evidence.")
-    for proof in publication.values():
-        sizes = publication_link(path, city, relative, report, proof, data, sizes, latest=not seen)
-    return files, publication, sizes
+    boundary = publication_link(path, city, relative, report, publication, data, boundary, latest=not seen)
+    return files, publication, boundary
 
 
 def inventory(path, city, data):
     relative = city["iteration"]
-    report = document(path, city, relative)
-    files, proofs, _ = history(path, city, relative, data=data)
-    passage_build = report["kind"] == "CITY_ITERATION_BUILD" and scoped_mode(report) == "building_passages"
-    if not passage_build and report.get("source_map_sha256") != city["files"][city["map"]]:
+    files, proofs, (map_hash, _) = history(path, city, relative, data=data)
+    if map_hash != city["files"][city["map"]]:
         raise ValueError("Iteration report map frame is stale; migrate it explicitly.")
-    if passage_build:
-        from tools.city_building_passages import inherited_passage_entries
-        if (city["map"] != city["building_passages"].removesuffix("report.json")+"map.json" or
-                not inherited_passage_entries(path, city, data)):
-            raise ValueError("Historical passage iteration does not describe the active retrofit.")
-    elif report["kind"] == "CITY_ITERATION_BUILD" and not proofs:
-        from tools.sidewalk_publication_iteration import metadata
-        if not city.get("terrain_sidewalks"):
-            raise ValueError("Historical publication iteration lost its sidewalk report.")
-        surface = document(path, city, city["terrain_sidewalks"])
-        publication = surface.get("expansion_publication")
-        if not isinstance(publication, dict):
-            raise ValueError("Iteration build must match its original scoped publication, not a generic old report.")
-        baseline = document(path, city, publication["source_city"])
-        metadata(path, city, baseline, publication)
-    elif report["kind"] == KIND and not proofs:
-        elevation = read_json(asset_path(path, data["terrain"]["source"]))
-        if (report.get("map") != city["map"] or
-                report.get("terrain_state") != state_record(elevation, data["terrain"]["support_grid"])):
-            raise ValueError("Historical iteration terrain/map frame changed.")
     return dict(capability=CAPABILITY, report=relative, report_sha256=city["files"][relative],
                 framework_files_sha256=signature(files),
                 **proofs,

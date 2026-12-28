@@ -84,14 +84,14 @@ material and matched-camera checks.
 
 ## Repeated expansion and later publication
 
-For street-height and bridge rail publications, the offline check reads
-the original map and each intermediate map from the package. Every
+For all four supported publication modes, the offline check reads
+the published map and each intermediate map from the package. Every
 archived road, building, traffic control, skipped record and ground or
 road collision face must still appear in the same order at the start of
 the active array. Water, bridge geometry, building passages, spawn and
 the coordinate frame must stay unchanged.
 
-The check keeps only the array lengths between steps. It derives each
+The check keeps the map hash and array lengths between steps. It derives each
 expansion's road, building and collision counts from adjacent maps and
 checks the inherited IDs against the actual boundary. Each acquisition's
 hashed `parent-preflight.json` independently records its input map,
@@ -100,6 +100,22 @@ even when both adjacent reports agree on the changed counts and IDs.
 Explicit replanning can use a newer framework with the same frozen input.
 If the check fails, restore the intact parent or rebuild from the last
 verified package and its corresponding acquisition.
+
+The starting map depends on what the publication did:
+
+* A sidewalk publication retains the expanded source map. Its archived
+  `source_city.json` must agree with the original sidewalk report, plan
+  and iteration record. If the source itself carries historical iteration
+  state, the check follows that state under the same depth limit. A second
+  publication can change the framework inventory and add tiles without
+  resetting the history of roads or collision.
+* A building passage retrofit changes the map. The iteration's source hash
+  refers to the map **before** the retrofit. The first expansion must instead
+  match the completed `building_passages/<revision>/map.json`, including
+  the road through the building, the overhead structure and any split wings.
+  Both the input and the completed retrofit remain in the package.
+* Street-height and bridge rail builds retain the source map. The archived
+  build manifest identifies that map and the original layer descriptors.
 
 History is bounded to 32 links, 4,096 framework entries and 16 MiB per report.
 Cycles, altered inventory/lineage, stale map/support frames, approval claims and

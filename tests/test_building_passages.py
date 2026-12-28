@@ -10,6 +10,7 @@ from shapely.geometry import Point, Polygon
 
 from tests import test_map_expansion_acquisition as acquisition
 from tests.test_map_sidewalk_preservation import BOUNDS, capture
+from tests.test_map_street_height_iteration import altered, inventory
 from tests.test_terrain_elevation import fixture
 from tools.building_passages import apply
 from tools.city_building_passages import build, inherited_passage_entries, recover_source_archive, verify_preservation
@@ -332,6 +333,20 @@ class BuildingPassageTests(unittest.TestCase):
         second = case.folder/"expanded_passage_iteration_again"
         expansion.build(candidate, next_cache, second, preserve_reviewed=True)
         native.preservation(candidate, second/"city.json")
+        # The build records its pre-retrofit input, but the first expansion
+        # must inherit the completed passage and its new collision.
+        self.assertNotEqual(old_report["source_map_sha256"], old["files"][old["map"]])
+        with altered(second/"city.json", city["expansion"]) as (report, save):
+            self.assertEqual(report["inherited_map_sha256"], old["files"][old["map"]])
+            report["inherited_map_sha256"] = old_report["source_map_sha256"]
+            save()
+            with self.assertRaisesRegex(ValueError, "expansion parent"):
+                inventory(second/"city.json")
+        with altered(second/"city.json", old["map"]) as (data, save):
+            data["road_collision_faces"][-1][0][1] += .1
+            save()
+            with self.assertRaisesRegex(ValueError, "prefix changed: road_collision_faces"):
+                inventory(second/"city.json")
 
         path = asset_path(case.parent, old["iteration"])
         old_report["source_map_sha256"] = "0"*64
@@ -363,6 +378,11 @@ class BuildingPassageTests(unittest.TestCase):
         second = case.folder/"expanded_split_passages_again"
         expansion.build(candidate, next_cache, second, preserve_reviewed=True)
         native.preservation(candidate, second/"city.json")
+        with altered(second/"city.json", city["expansion"]) as (report, save):
+            report["counts"]["added_buildings"] -= 1
+            save()
+            with self.assertRaisesRegex(ValueError, "map prefix: buildings"):
+                inventory(second/"city.json")
 
         map_path = asset_path(candidate, city["map"])
         wing = next(row for row in current["buildings"] if row["id"] == "osm/way/303")
