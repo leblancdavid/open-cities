@@ -32,7 +32,9 @@ see [GENERATOR_CONTINUATION.md](GENERATOR_CONTINUATION.md).
 * Offline `assemble-expansion` for supported generator-owned at-grade blockouts:
   additive base geometry, immutable inherited assets/collision and repeat expansion.
   Explicit `--preserve-reviewed` also supports bounded building overrides,
-  scenery layers, [planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation)
+  scenery layers, [bridge rail coping](MAP_EXPANSION.md#inherited-bridge-rail-coping),
+  [base ground materials](MAP_EXPANSION.md#inherited-base-ground-materials),
+  [planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation)
   and [shared natural planting](MAP_EXPANSION.md#inherited-natural-planting)
   when their individual preservation checks pass. Large generated visual
   batches and archives have a [separate import profile](MAP_NATIVE_VALIDATION.md#large-embedded-scenes).

@@ -39,11 +39,16 @@ def hashed_asset(parent, city, relative, maximum_bytes):
     return path
 
 
-def check_active_scene(parent, city, archived, limits):
-    from tools.map_expansion_build import check_exporter_scene
+def indexed_scene(parent, city, relative, limits):
+    """Read the shared exporter's triangle batches without copying the scene's encoded buffers."""
+    from tools.embedded_geometry import EmbeddedGeometry
 
-    active = read_json(hashed_asset(parent, city, city["scene"], limits["maximum_scene_bytes"]))
-    check_exporter_scene(active)
+    bounds = read_json(ROOT/"config/map_generator.json")["capabilities"]["indexed_expansion_base_v1"]
+    return EmbeddedGeometry(hashed_asset(parent, city, relative, limits["maximum_scene_bytes"]),
+                            mesh_limit=bounds["maximum_meshes"], accessor_limit=bounds["maximum_accessors"])
+
+
+def check_scene_prefix(city, archived, active):
     if (any(active[key][:len(archived[key])] != archived[key]
             for key in ("nodes", "meshes", "materials", *APPENDED)) or
             any(node.get("mesh", -1) < len(archived["meshes"]) for node in active["nodes"][len(archived["nodes"]):]) or
@@ -52,6 +57,14 @@ def check_active_scene(parent, city, archived, limits):
     targets = {name for entry in city["visual_overrides"] for name in entry["original_visual_names"]}
     if any(is_ground(name) for name in targets):
         raise ValueError("Terrain repair output is hidden by a ground replacement.")
+
+
+def check_active_scene(parent, city, archived, limits):
+    from tools.map_expansion_build import check_exporter_scene
+
+    active = read_json(hashed_asset(parent, city, city["scene"], limits["maximum_scene_bytes"]))
+    check_exporter_scene(active)
+    check_scene_prefix(city, archived, active)
 
 
 def normal_archive(parent, city, *, require_active=True):

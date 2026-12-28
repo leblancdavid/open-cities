@@ -1,8 +1,93 @@
 # Map generator: status and continuation guide
 
-Updated **2026-12-27**, with opt-in paving at angled bridge approaches.
+Updated **2026-12-27**, with reviewed expansion of textured ground and bridge rails.
 This guide tracks the current offline generator, verification results and
 remaining work toward worldwide reconstruction.
+
+## Bridge rail coping and base materials (after `bca2543`)
+
+The `scenery` fixture from the previous milestone now expands twice with
+`--preserve-reviewed`. [Bridge rail coping](MAP_EXPANSION.md#inherited-bridge-rail-coping)
+must match the original mapped bridge, both rail strips, visible support,
+local mesh, layer and brushed metal selection. The [ground material check](MAP_EXPANSION.md#inherited-base-ground-materials)
+replays the shared policy against the original audit and verifies the
+active land, bank and road batches. New non-paving passes pin their input
+audit. Older ones need a unique matching audit. Existing no-op and paving
+reports still follow their own rules.
+
+**Repeated expansion.** The standalone exporter and coordinator agreed
+on the two finish inventories, added geometry, collision and overlapping
+terrain. Both builds retained 226 coping triangles, three changed base
+surfaces and two angled joins. The first added 7,331 triangles, the second
+3,614. Frozen-cache replay reproduced each package byte for byte. Both
+verified exports of the repeat build used one native attempt. The original
+unpinned scenery package also expanded twice. Its old verification receipt
+was rejected. Fresh verification reproduced all 44 images and the same
+drive reports as the pinned builds.
+
+Godot 4.6.3 passed 738 support rays, four bridge drives and two ordinary
+drives on each package. Both expansions passed four seam drives apiece,
+covering east and west in both directions. The fixture has no north or
+south route.
+All 32, 55 and 78 files matched after verified installation. Each expansion
+recorded the active textures and shader strengths, the 110 and 116 coping
+triangles, and 11 pairs of frozen images. The five cameras shared with
+the first baseline and ten shared with the repeat baseline produced
+identical PNGs. Within each expansion fewer than 0.3% of pixels changed
+in any of the five finish close-ups. The overview shows a visible boundary:
+added land uses `soil_dry` while inherited land keeps `soil_ground_v2`.
+New roads use `asphalt_fine`. The historical pass does not restyle the
+new area. See `work/rails_20261227_v1/{first,repeat}_review/`.
+
+The fixture retains a grounded building for review. Its pipeline deferred
+legacy street and scenery work, terrain and foundation review and automatic
+entrance associations. Bicycle racks and urban surfaces were disabled.
+Building surface detail and glazing were inapplicable. All three scenery
+material audits passed.
+
+**Limits and regression.** All 390 tests in 43 affected modules passed
+without skips. Test IDs matched discovery. Verified installation rejected
+74 altered receipts across the two expansions. Eleven additional edits
+to the ground pass or its rehashed coverage also failed verification.
+
+In a second coordinate frame, a tight eight-bridge fixture failed the
+constrained terrain check where protected support crossed the map edge.
+On a wider fixture with a separate northern road, eight rotated bridges
+passed preflight, including two with reversed one-way travel. Reversing
+the rail and road record order retained the same inventory. Godot passed
+2,952 support rays and 16 bridge drives. A ninth bridge was deferred.
+Rerunning the kit retained eight and added the ninth. Both the partial
+and multi-pass inventories still require review for expansion.
+
+**Selected map.** `cities/reno_street_height_v3/city.json` has a historical
+no-op ground report, a separate earlier paving pass and no rail coping.
+The ten standard Godot checks passed, including two ordinary drives.
+All 765 files matched after isolated installation. The four standard views
+and 21 supplemental views matched their references. The separate bridge
+test reproduced the same two unsupported positions in 2,214 rays. Native
+readback retained 1,581 meshes, 176 reviewed instances, 50 building
+colliders and lighting. The iteration plan found 115 framework changes
+and five buildings for review. Reviewed preflight found no parent contract
+blockers. General expansion remains blocked by the reviewed assets.
+
+Offline replay matched 242 archived features and all 36,292 overlapping
+support samples. None of 612 local expansion caches matched the selected
+parent or requested bounds. The estimated 9,937,286 bytes remaining
+under the 2 GiB package limit exclude added geometry and source growth.
+See `work/height_capacity_20261227_rails_v1/cost.json` and
+`work/height_source_probe_20261227_rails_v1/report.json`. The six road
+omissions, incomplete multipolygon, 0.48 m² park gap and one crown
+restriction remain.
+
+**Local preview.** A separate `city_iterate build --bridge-finish` created
+`cities/_rail_finish_review_20261227_v1/city.json` from that exact selection.
+Six bridge layers add 576 triangles. The original 1,010 assignments remain
+intact, and the refreshed material and spatial reports cover all six new
+layers. All inherited files, map, base scene, overrides and presentation
+remain unchanged. The scoped bridge iteration requires a separate history
+adapter to preserve the preceding street-height publication. The preview
+remains unselected. The expansion coordinator froze all 765 original files
+and stopped before acquisition. No expanded local package was built.
 
 ## Angled bridge approaches (after `6d9661d`)
 
@@ -50,15 +135,13 @@ A straight-only opt-in import passed all 738 rays and four drives without
 adding faces. Both compatibility tests needed a fresh Godot import after
 the editor exited during font import on Windows.
 
-**Scenery limit.** A separate `scenery` import passed the material audit
+**Scenery baseline.** A separate `scenery` import passed the material audit
 and native checks with two rail coping layers and textured road joins.
 It retained one grounded building for review. Bicycle racks and urban
 surfaces were disabled. The pipeline report lists the remaining deferred
-terrain and finish work. Expansion of this richer parent still stops at
-`bridge_finish` and three ground material changes (land, banks and roads).
-The next preservation work should bind the coping to the exported rails
-and verify the before/after material assignments against the original
-coverage report. See `scenery/limits.json` under the same evidence folder.
+terrain and finish work. At this revision `bridge_finish` and three ground
+material changes blocked expansion. See `scenery/limits.json` under the
+same evidence folder. The newer rail and ground checks cover both cases.
 
 **Selected map.** `cities/reno_street_height_v3/city.json` remains selected.
 Its active source lacks node IDs for all 65 modeled roads. A read-only

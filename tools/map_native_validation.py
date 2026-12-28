@@ -22,7 +22,8 @@ VERIFIER_FILES = ("tools/map_native_validation.py", "tools/map_native_resources.
                    "tools/map_terrain_migration_archive.py",
                    "tools/map_rendering_preservation.py",
                    "tools/map_paving_preservation.py", "tools/paving_uv.py", "tools/ground_finish.py",
-                   "tools/map_ground_finish_archive.py",
+                   "tools/map_ground_finish_archive.py", "tools/map_base_material_preservation.py",
+                   "tools/map_bridge_finish_preservation.py", "tools/city_bridge_finish.py", "config/ground_finish.json",
                     "tools/map_facade_relief_preservation.py", "tools/city_facade_relief.py",
                     "tools/map_window_shade_preservation.py", "tools/city_building_details.py",
                     "tools/map_urban_surface_preservation.py",
@@ -81,6 +82,7 @@ def check_glazing_visuals(visuals, expansion):
 
 
 DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades": ("surfaces", "window shades"),
+                 "bridge_finish": ("native", "bridge rail coping"),
                  "urban_surfaces": ("triangles", "urban aprons"), "typography": ("triangles", "lettering"),
                  "frontage": ("surfaces", "frontage"), "lamp_props": ("surfaces", "unlit lamps"),
                  "furniture_extension": ("triangles", "bicycle racks"), "intersections": ("native", "intersections"),
@@ -89,6 +91,7 @@ DETAIL_LAYERS = {"facade_relief": ("triangles", "facade relief"), "window_shades
                  "natural_planting": ("native", "park trees and bank clusters"),
                  "approved_overrides": ("native", "approved building overrides")}
 CAPTURE_FIELDS = {field: label for field, (_, label) in DETAIL_LAYERS.items()} | {
+    "ground_finish": "base ground materials",
     "pedestrian": "pedestrian approaches", "riverfront": "riverfront landscaping", "landscape": "landscape"}
 
 
@@ -97,6 +100,9 @@ def layer_proof(expansion, field):
 
 
 def check_detail_layers(visuals, expansion):
+    ground = layer_proof(expansion, "ground_finish").get("native")
+    if ground and signature(visuals.get("ground_finish")) != signature(ground):
+        raise ValueError("Missing or changed native base ground material evidence.")
     landscape = layer_proof(expansion, "landscape")
     if landscape and signature(visuals.get("landscape")) != signature(landscape["native"]):
         raise ValueError("Missing or changed native landscape evidence.")
@@ -167,13 +173,15 @@ def runtime_files(root):
 
 
 def preservation(parent, candidate):
-    from tools.map_finish_preservation import FIELDS, GROUND_FIELDS, ROAD_PAINT_FIELDS
+    from tools.map_finish_preservation import FIELDS, GROUND_FIELDS, ROAD_PAINT_FIELDS, missing_finish_reports
     from tools.map_design_preservation import FIELDS as DESIGN_FIELDS
     from tools.map_terrain_migration_archive import FIELD as TERRAIN_MIGRATION
     from tools.map_rendering_preservation import FIELD as RENDERING_REPAIRS
     from tools.map_typography_preservation import FIELDS as LETTERING_FIELDS
 
     old, city = validate(parent), validate(candidate)
+    if missing_finish_reports(parent, old) or missing_finish_reports(candidate, city):
+        raise ValueError("Active scenery lost its owning finish report.")
     if city.get("terrain_sidewalks"):
         active = read_json(asset_path(candidate, city["terrain_sidewalks"]))
         if "expansion_publication" in active:
@@ -338,7 +346,7 @@ def capture_plan(candidate, city, expansion):
     if city.get("street_life") and not (expansion and layer_proof(expansion, "street_life")):
         from tools.city_street_life import review_views as storefront_views
         views.extend(storefront_views(read_json(asset_path(candidate, city["street_life"]))))
-    if city.get("bridge_finish"):
+    if city.get("bridge_finish") and not (expansion and layer_proof(expansion, "bridge_finish")):
         from tools.city_bridge_finish import review_views as bridge_views
         views.extend(bridge_views(read_json(asset_path(candidate, city["bridge_finish"]))))
     if city.get("lamp_props") and not expansion:
@@ -784,6 +792,8 @@ def check(candidate, godot, receipt_path, parent=None, root=ROOT):
             check_matched_views(receipt_path, receipt, capture_views(city), "legacy_design_", "historical design")
         for field, label in CAPTURE_FIELDS.items():
             proof = layer_proof(expansion, field)
+            if field == "ground_finish" and not proof.get("native"):
+                continue  # Historical no-op passes have no visible targets.
             if proof:
                 check_matched_views(receipt_path, receipt, proof["capture_views"], field+"_", label)
         if layer_proof(expansion, "lamp_props"):

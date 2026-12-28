@@ -491,6 +491,15 @@ Rerunning the scenery batch preserves existing coping and can finish up to
 eight additional bridges within the cumulative 5,000-triangle budget.
 Reports distinguish bridges with missing or unsupported rails from bridges
 deferred by a budget; rerun the resulting candidate to continue per-pass work.
+Reviewed expansion can keep [one complete coping batch](MAP_EXPANSION.md#inherited-bridge-rail-coping)
+when its original rail support and material evidence still match. Deferred
+or multi-pass batches and unsupported iteration histories need review.
+
+Non-paving ground finish reports pin the path and hash of the input
+material audit. Reviewed expansion replays the policy for eligible
+[base ground materials](MAP_EXPANSION.md#inherited-base-ground-materials)
+to verify the recorded changes. The new geography gets its own material
+audit, with the original assignments retained on inherited meshes.
 
 The final scenery-material stage adds metric-scale material detail to registered
 props, ground, foliage, signs, optics and structural surfaces without changing

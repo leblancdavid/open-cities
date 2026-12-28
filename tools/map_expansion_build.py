@@ -40,7 +40,7 @@ def policy():
 def parent_blockers(parent, city, data, preserve_reviewed=False):
     """Collect the assembly parent gates; no generation or preservation approval."""
     from tools.city_building_passages import inherited_passage_entries
-    from tools.map_finish_preservation import FIELDS
+    from tools.map_finish_preservation import FIELDS, missing_finish_reports
     blockers = []
 
     def block(code, reason, action, **details):
@@ -69,6 +69,9 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
               "Unsupported parent finish/runtime contracts require migration: " + ", ".join(unsupported),
               "Implement and test preservation adapters for these contracts; do not remove their metadata or assets.",
                contracts=unsupported)
+    for field in missing_finish_reports(parent, city):
+        block("missing_finish_report", "Active scenery has no owning report: "+field,
+              "Restore the original hashed finish report and its source evidence.", field=field)
     if city.get("traffic_data") and preserve_reviewed:
         from tools.map_traffic_preservation import inventory as traffic_inventory
         try:
@@ -101,10 +104,17 @@ def parent_blockers(parent, city, data, preserve_reviewed=False):
         from tools.map_ground_finish_archive import FIELD as GROUND_FINISH, inventory as ground_finish_inventory
         if GROUND_FINISH in city:
             try:
-                ground_finish_inventory(parent, city)
-            except (ValueError, KeyError, TypeError, OSError) as error:
+                ground_finish_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
                 block("ground_finish_archive_required", str(error),
-                      "Keep the current material plan; review any ground finish that cannot prove it changed nothing.")
+                      "Check the before/after audits, original base mesh and active materials; preserve later finishes.")
+        from tools.map_bridge_finish_preservation import FIELD as BRIDGE_FINISH, inventory as bridge_finish_inventory
+        if BRIDGE_FINISH in city:
+            try:
+                bridge_finish_inventory(parent, city, data)
+            except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
+                block("bridge_finish_preservation_required", str(error),
+                      "Review the complete coping batch, rail supports, layer placements and material assignments.")
         from tools.map_facade_relief_preservation import FIELD as FACADE_RELIEF, inventory as facade_inventory
         if FACADE_RELIEF in city:
             try:

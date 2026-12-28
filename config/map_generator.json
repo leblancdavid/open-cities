@@ -214,6 +214,20 @@
         "No trim is placed in added areas, and no historical approval or window-shade contract is imported."
       ]
     },
+    "inherited_base_ground_materials_v1": {
+      "owner": "tools/map_base_material_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_json_bytes": 16777216,
+      "maximum_scene_bytes": 134217728,
+      "maximum_surface_faces": 500000,
+      "maximum_legacy_coverage_reports": 64,
+      "limits": [
+        "Preserve the shared material changes on the original visible land, banks and mapped roads through explicit reviewed expansion.",
+        "Verify the complete before/after coverage, original mesh ownership, active selections and native shaders. Changes to layers, overrides or paving require separate review.",
+        "No material retrofit on the added geography or transfer of historical approval."
+      ]
+    },
     "historical_noop_ground_finish_v1": {
       "owner": "tools/map_ground_finish_archive.py",
       "status": "available_with_review_limits",
@@ -374,6 +388,19 @@
         "Native precision acceptance requires bounded coordinate conversion, existing-edge locality and the same area budget after conversion.",
         "Expansion reserves both authored and native inherited footprints before adding geometry; exact old scene and collision arrays remain immutable.",
         "This does not migrate ownership, finish/controllers, boundary constraints or changed sources; native preservation/driving/review remain required."
+      ]
+    },
+    "inherited_bridge_rail_finish_v1": {
+      "owner": "tools/map_bridge_finish_preservation.py",
+      "status": "available_with_review_limits",
+      "automatic_selection": false,
+      "maximum_scene_bytes": 134217728,
+      "maximum_json_bytes": 16777216,
+      "maximum_rail_faces": 200000,
+      "limits": [
+        "Retain one complete batch of shared rail coping within the original eight-bridge, 512-segment per bridge and 5000-triangle kit limits.",
+        "Check every source, exported rail inset, local mesh, placement, material and matched native view. Incomplete or multi-pass reports require review.",
+        "No new bridge details, collision, structural approval or access decisions."
       ]
     },
     "inferred_bridge_approach_joins_v1": {

@@ -14,7 +14,7 @@ from tools.city_finish import gltf_triangles
 from tools.city_package import asset_path, digest, validate
 from tools.city_pipeline import copy_package
 from tools.placement_surfaces import TriangleSurface
-from tools.reconstruct import export_gltf, read_json, write_json
+from tools.reconstruct import gltf_document, read_json, write_json
 from tools.scenery_materials import audit
 
 
@@ -116,6 +116,26 @@ def coping(rail, surface):
     return parts, inset, support["support_sha256"]
 
 
+def coping_geometry(identity, group, surface):
+    """Qualify the whole bridge before emitting or verifying any one segment."""
+    results = [coping(rail, surface) for rail in sorted(group, key=lambda rail: rail["vertices"])]
+    parts = [face for faces, _, _ in results for face in faces]
+    if not parts:
+        raise ValueError("No coping faces on the qualified rail inset.")
+    points = np.asarray([p for _, face, _, _ in parts for p in face])
+    region = unary_union([area for _, area, _ in results])
+    return dict(source_feature_id=identity, anchor_id=identity+"/rail-coping",
+                kit="bridge_rail", kit_version=1, basis="inferred_finish_on_inherited_rail_geometry",
+                segments=len(results), geometry=mapping(region), bounds_min=points.min(axis=0).tolist(),
+                bounds_max=points.max(axis=0).tolist(), support_sha256=[support for _, _, support in results]), parts
+
+
+def coping_document(record, parts):
+    origin = np.array(record["bounds_min"])
+    local = [(name, (np.asarray(face)-origin).tolist(), color, inferred) for name, face, color, inferred in parts]
+    return gltf_document(local, batch_prefixes={"sidewalk_": COPING_NODE})
+
+
 def build(city_path, output):
     city_path, output = (Path(p).resolve() for p in (city_path, output))
     city = validate(city_path)
@@ -155,25 +175,15 @@ def build(city_path, output):
             continue
         # Preserve a coherent coping style: leave the whole bridge unmodified if a rail is irregular.
         try:
-            results = [coping(rail, surface) for rail in sorted(group, key=lambda rail: rail["vertices"])]
+            placement, parts = coping_geometry(identity, group, surface)
         except ValueError as error:
             skipped.append(dict(source_feature_id=identity, reason=str(error)))
-            continue
-        parts = [face for faces, _, _ in results for face in faces]
-        if not parts:
-            skipped.append(dict(source_feature_id=identity, reason="No coping faces on the qualified rail inset."))
             continue
         if used+len(parts) > MAX_TRIANGLES:
             deferred.append(dict(source_feature_id=identity, reason="Cumulative triangle budget reached; review package capacity."))
             continue
         used += len(parts)
-        points = np.asarray([p for _, face, _, _ in parts for p in face])
-        low, high = points.min(axis=0), points.max(axis=0)
-        region = unary_union([area for _, area, _ in results])
-        placements.append(dict(source_feature_id=identity, anchor_id=identity+"/rail-coping",
-            kit="bridge_rail", kit_version=1, basis="inferred_finish_on_inherited_rail_geometry",
-            segments=len(results), geometry=mapping(region), bounds_min=low.tolist(), bounds_max=high.tolist(),
-            support_sha256=[support for _, _, support in results]))
+        placements.append(placement)
         geometry.append(parts)
     counts.update(added_bridges=len(placements), deferred_count=len(deferred))
     if not placements:
@@ -192,12 +202,9 @@ def build(city_path, output):
             "No surveyed details or structural/collision changes.\n", encoding="utf-8")
         for index, (record, parts) in enumerate(zip(placements, geometry)):
             scene = f"{prefix}/bridge_{index}.gltf"
-            origin = np.array(record["bounds_min"])
-            local = [(name, (np.asarray(face)-origin).tolist(), color, inferred)
-                     for name, face, color, inferred in parts]
-            export_gltf(local, staged / scene, batch_prefixes={"sidewalk_": COPING_NODE})
+            write_json(staged / scene, coping_document(record, parts))
             record["scene"] = scene
-            city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit, translation=origin.tolist()))
+            city.setdefault("visual_layers", []).append(dict(scene=scene, attribution=credit, translation=record["bounds_min"]))
         summary = dict(schema_version=1, kind="BRIDGE_RAIL_COPING", source_city_sha256=source_hash,
                        previous_report=city.get("bridge_finish"), placements=retained+placements,
                        skipped=skipped, deferred=deferred, triangles=used, collision_changed=False, **counts)

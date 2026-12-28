@@ -12,6 +12,7 @@ from tools.map_design_preservation import FIELDS as DESIGN_FIELDS, inventory as 
 from tools.map_terrain_migration_archive import FIELD as TERRAIN_MIGRATION, inventory as terrain_migration_inventory
 from tools.map_rendering_preservation import FIELD as RENDERING_REPAIRS, inventory as rendering_inventory
 from tools.map_ground_finish_archive import FIELD as GROUND_FINISH, inventory as ground_finish_inventory
+from tools.map_bridge_finish_preservation import FIELD as BRIDGE_FINISH, inventory as bridge_finish_inventory
 from tools.map_facade_relief_preservation import FIELD as FACADE_RELIEF, inventory as facade_inventory
 from tools.map_window_shade_preservation import FIELD as WINDOW_SHADES, inventory as shade_inventory
 from tools.map_urban_surface_preservation import FIELD as URBAN_SURFACES, inventory as urban_inventory
@@ -37,7 +38,7 @@ GROUND_FIELDS = {contract[0] for contract in GROUND_FINISHES.values()}
 FIELDS = ({"pipeline", "presentation", "terrain_sidewalks", "iteration", "mapped_woodland", "inspection_views",
              "mapped_open_roofs", "glazing", TERRAIN_MIGRATION, RENDERING_REPAIRS, GROUND_FINISH, FACADE_RELIEF,
               WINDOW_SHADES, URBAN_SURFACES, FRONTAGE, LAMP_PROPS, BICYCLE_RACKS, INTERSECTIONS, PEDESTRIAN,
-              RIVERFRONT, STREET_LIFE, OCCUPANCY, SCENERY, VEGETATION}
+              RIVERFRONT, STREET_LIFE, OCCUPANCY, SCENERY, VEGETATION, BRIDGE_FINISH}
            | GROUND_FIELDS | ROAD_PAINT_FIELDS | DESIGN_FIELDS | LETTERING_FIELDS | natural.FIELDS)
 NEW_AREA_REASON = "Expansion source blockout only; no new pipeline template/material/placement choice has been generated."
 
@@ -47,6 +48,24 @@ def policy():
     if value["status"] != "available_with_review_limits" or value["automatic_selection"] is not False:
         raise ValueError("Finish-state preservation requires its review-limited capability.")
     return value
+
+
+def missing_finish_reports(parent, city):
+    """A live layer or material assignment still needs its owner after a path rebase."""
+    from tools.city_bridge_finish import COPING_NODE
+
+    missing = set()
+    if BRIDGE_FINISH not in city and any(layer["scene"].startswith("bridge_finish/")
+                                         for layer in city.get("visual_layers", [])):
+        missing.add(BRIDGE_FINISH)
+    if city.get("scenery_finish") and not {BRIDGE_FINISH, GROUND_FINISH} <= city.keys():
+        assignments = read_json(asset_path(parent, city["scenery_finish"]))["assignments"]
+        if BRIDGE_FINISH not in city and any(row["mesh"] == COPING_NODE for row in assignments):
+            missing.add(BRIDGE_FINISH)
+        if GROUND_FINISH not in city and (city["scenery_finish"].startswith("ground_finish/") or
+                any(row.get("basis") == "explicit_ground_finish_policy_v1" for row in assignments)):
+            missing.add(GROUND_FINISH)
+    return sorted(missing)
 
 
 def document(parent, city, relative, limits):
@@ -232,9 +251,11 @@ def inventory(parent, city, data):
     if RENDERING_REPAIRS in city:
         result[RENDERING_REPAIRS] = rendering_inventory(parent, city, data)
     if GROUND_FINISH in city:
-        ground_finish = ground_finish_inventory(parent, city)
+        ground_finish = ground_finish_inventory(parent, city, data)
         if ground_finish:
             result[GROUND_FINISH] = ground_finish
+    if BRIDGE_FINISH in city:
+        result[BRIDGE_FINISH] = bridge_finish_inventory(parent, city, data)
     if FACADE_RELIEF in city:
         result[FACADE_RELIEF] = facade_inventory(parent, city, data)
     if WINDOW_SHADES in city:
@@ -423,8 +444,10 @@ def check_preserved(parent, candidate, old, city, before, after, contracts):
         raise ValueError("Inherited historical design passes or camera inventory changed.")
     if TERRAIN_MIGRATION in contracts and terrain_migration_inventory(candidate, city, after) != contracts[TERRAIN_MIGRATION]:
         raise ValueError("Inherited terrain migration archive changed.")
-    if GROUND_FINISH in contracts and ground_finish_inventory(candidate, city) != contracts[GROUND_FINISH]:
+    if GROUND_FINISH in contracts and ground_finish_inventory(candidate, city, after) != contracts[GROUND_FINISH]:
         raise ValueError("Inherited historical ground finish archive changed.")
+    if BRIDGE_FINISH in contracts and bridge_finish_inventory(candidate, city, after) != contracts[BRIDGE_FINISH]:
+        raise ValueError("Inherited bridge rail coping or support changed.")
     if FACADE_RELIEF in contracts and facade_inventory(candidate, city, after) != contracts[FACADE_RELIEF]:
         raise ValueError("Inherited facade relief, shell or trim material binding changed.")
     if WINDOW_SHADES in contracts and shade_inventory(candidate, city, after) != contracts[WINDOW_SHADES]:

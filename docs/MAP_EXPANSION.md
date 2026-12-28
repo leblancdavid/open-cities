@@ -155,6 +155,47 @@ audit for older passes, apart from the producer's bookkeeping fields. Any
 later active coverage still follows the usual inherited-material checks.
 Expansion does not rerun ground finish or use its report as approval.
 
+### Inherited base ground materials
+
+`--preserve-reviewed` also accepts an `INFERRED_GROUND_FINISH_V1` pass
+that changed only the original visible `inferred_land`, `inferred_banks`
+and `mapped_roads` batches. The pass must cover every such batch present
+in the original scene. New non-paving reports pin the input coverage path
+and hash. For older reports, exactly one content-addressed audit must
+reproduce the result within the 64-report search limit.
+
+The verifier replays the shared material policy on a copy of that audit
+and compares the entire output and list of changes. It checks the original
+scene against the beginning of the combined scene, compares land and road
+faces with collision at float32 precision and checks the active material
+assignments. The limit is 500,000 faces per target. Added batches receive
+the usual `scenery_materials` classification. The historical pass makes
+no changes to them. Replacements, changed layer materials, partial records
+and other ground profiles need review. Paving has its own contract above.
+
+### Inherited bridge rail coping
+
+`--preserve-reviewed` can keep one complete `bridge_finish` batch on
+inherited road bridges. Each bridge needs a unique mapped way, both rail
+strips and a visible exported rail mesh. The verifier derives the rail
+outlines from the mapped road, fits the shared inset to the actual mesh
+and compares each local glTF, layer translation, support record and metal
+assignment with the original. The batch may contain up to eight bridges,
+512 rail segments per bridge and 5,000 coping triangles in total.
+
+Skipped, deferred or multi-pass batches need review. Restore missing
+reports from the original package before retrying. These checks retain
+existing details; they do not add rails, alter collision or authorize
+new bridge construction. A separate `city_iterate` publication must also
+pass the [iteration history checks](ITERATION_EXPANSION_STATE.md).
+
+The expansion report records both inventories in
+`reviewed_preservation.finish_contracts`. Each expansion needs fresh
+[native evidence](MAP_NATIVE_VALIDATION.md), including matched views of
+each retained coping layer and each changed base surface. The
+[offline fixture](CONSTRAINED_EXPANSION.md#angled-bridge-approaches-on-new-imports)
+exercises both contracts through a second expansion with reordered inputs.
+
 ### Inherited façade relief
 
 Reviewed expansion can retain static shared low-rise trim. The archived

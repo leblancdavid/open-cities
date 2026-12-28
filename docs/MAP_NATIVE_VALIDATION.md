@@ -102,6 +102,17 @@ camera and frozen PNG, with both images required on expansion. A missing
 camera, incomplete support batch or altered drive record prevents verified
 handoff.
 
+For [inherited rail coping](MAP_EXPANSION.md#inherited-bridge-rail-coping),
+`inherited_visuals.json` records the imported triangle count, detail
+texture and shader strength for each coping scene. For
+[base ground materials](MAP_EXPANSION.md#inherited-base-ground-materials)
+it records the active texture and strength on every changed mesh. The
+verifier checks these readings against the offline inventory on both
+verification and receipt replay. Each `bridge_finish_` and `ground_finish_`
+camera requires a baseline and candidate PNG. Inspect the rail tops and
+bank faces in the paired images. A historical no-op ground pass has no
+visible change to capture. The bridge support and drive checks still apply.
+
 The verifier also checks added road collision faces and building footprints
 against the same reviewed reservations used during assembly. For
 [planter vegetation](MAP_EXPANSION.md#inherited-planter-vegetation), the

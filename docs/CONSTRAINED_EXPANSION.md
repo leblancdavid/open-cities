@@ -69,9 +69,10 @@ full inventory, including source node IDs and triangle vertices. The
 expansion report records the retained count and evidence hash under
 `constrained_preservation.approach_joins`. Neither expansion nor
 `city_iterate` retrofits earlier collision. Changing reviewed paving requires
-an explicit migration and a fresh review. A new `scenery` import can use
-the joins, but its `bridge_finish` and any active ground material changes
-still need preservation adapters before expansion.
+an explicit migration and a fresh review. A `scenery` import can keep
+the joins together with a complete [bridge rail coping batch](MAP_EXPANSION.md#inherited-bridge-rail-coping)
+and [base ground materials](MAP_EXPANSION.md#inherited-base-ground-materials).
+Each contract has its own source, support and native checks.
 
 To exercise the new build and two expansions offline, use a fresh suffix:
 
@@ -86,6 +87,15 @@ $Maps = "work\approaches_expansion_sample"
 .\.venv\Scripts\python.exe -m tools.map_generator verify `
   --package "$Maps\repeat\city.json" --parent "$Maps\first\city.json" `
   --godot $Godot --output work\joins_repeat
+```
+
+To include the scenery passes, generate the `rail_finish` fixture instead
+and run the same three verification commands with these maps and fresh
+output directories:
+
+```powershell
+.\.venv\Scripts\python.exe -m tests.export_preservation_fixture rail_finish --suffix sample
+$Maps = "work\rail_finish_expansion_sample"
 ```
 
 ## What is retained

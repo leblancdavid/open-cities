@@ -1,8 +1,9 @@
-"""Retain the evidence of a historical ground-finish pass that changed nothing."""
+"""Verify archived material coverage for no-op or base-only ground finishes."""
 from collections import Counter
 from pathlib import PurePosixPath
 import re
 
+from tools import map_base_material_preservation as base
 from tools.map_rendering_preservation import hashed_asset, owns_ground_finish_report
 from tools.reconstruct import ROOT, read_json
 from tools.scenery_materials import coverage_path, validate_report
@@ -46,7 +47,7 @@ def historical_targets(coverage, city):
     return {scene: files[scene] for scene in sorted(set.union(*scenes.values()))}
 
 
-def inventory(parent, city):
+def inventory(parent, city, data=None):
     if owns_ground_finish_report(city):
         return None  # The separate paving preservation contract owns this report.
     limits = read_json(ROOT/"config/map_generator.json")["capabilities"][CAPABILITY]
@@ -67,40 +68,63 @@ def inventory(parent, city):
     if (not isinstance(manifest_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", manifest_sha) or
             path != f"ground_finish/{manifest_sha[:16]}/report.json" or
             type(report.get("schema_version")) is not int or report["schema_version"] != 1 or
-            report.get("kind") != "INFERRED_GROUND_FINISH_V1" or report.get("changed_surfaces") != [] or
+            report.get("kind") != "INFERRED_GROUND_FINISH_V1" or not isinstance(report.get("changed_surfaces"), list) or
             "paving" not in report or report["paving"] is not None or "paving_inputs" in report or
             any(report.get(key) is not True for key in ("terrain_preserved", "source_files_preserved")) or
             any(report.get(key) is not False for key in ("collision_changed", "network_used", "imagery_used"))):
-        raise ValueError("Historical ground finish must be a no-op with no paving or material changes.")
+        raise ValueError("Expected a historical no-op or base material finish without paving.")
+    changed = bool(report["changed_surfaces"])
+    if changed:
+        limits = base.policy()
+        scene = base.base_scene(report)
     folder = PurePosixPath(path).parent.as_posix()
     archived_path = folder+"/coverage.json"
     if {name for name in city["files"] if name.startswith(folder+"/")} != {path, archived_path}:
-        raise ValueError("Historical no-op ground finish needs exactly its report and coverage output.")
+        raise ValueError("Ground finish needs exactly its report and coverage output.")
     archived = document(archived_path)
     if (not isinstance(archived.get("coverage"), list) or
             any(archived.get(key) is not False for key in ("geometry_changed", "collision_changed", "network_used", "imagery_used"))):
         raise ValueError("Ground finish archive claims geometry, collision or external input changes.")
+
+    def compatible(source):
+        if changed:
+            return base.matches(source, archived, report, scene)
+        return unchanged(source, archived, manifest_sha)
+
     if "source_coverage" in report:
         pin = report["source_coverage"]
         source_path = pin["path"]
-        if (source_path in (path, archived_path) or city["files"].get(source_path) != pin["sha256"] or
-                not unchanged(document(source_path), archived, manifest_sha)):
-            raise ValueError("Pinned ground finish input coverage does not prove an unchanged pass.")
+        if source_path in (path, archived_path) or city["files"].get(source_path) != pin["sha256"]:
+            raise ValueError("Pinned ground finish input coverage is missing or changed.")
+        source = document(source_path)
+        if ((changed and LEGACY_COVERAGE.fullmatch(source_path) and coverage_path(source) != source_path) or
+                not compatible(source)):
+            raise ValueError("Pinned ground finish input coverage does not prove the recorded changes.")
     else:
         # Legacy reports do not name their input. Only accept an independently
-        # content-addressed standalone audit with identical substantive data.
+        # content-addressed standalone audit with the exact recorded delta.
         candidates = sorted(name for name in city["files"] if LEGACY_COVERAGE.fullmatch(name))
         if len(candidates) > limits["maximum_legacy_coverage_reports"]:
             raise ValueError("Legacy ground finish audit search exceeds its budget; pin the input coverage.")
         matches = []
         for candidate in candidates:
             source = document(candidate)
-            if coverage_path(source) == candidate and unchanged(source, archived, manifest_sha):
+            if coverage_path(source) == candidate and compatible(source):
                 matches.append(candidate)
         if len(matches) != 1:
-            raise ValueError("Legacy ground finish needs a unique unchanged, content-addressed input coverage audit.")
+            raise ValueError("Legacy ground finish needs a unique matching, content-addressed input coverage audit.")
         source_path = matches[0]
-    return dict(capability=CAPABILITY, report=path, coverage=archived_path, source_coverage=source_path,
-                evidence={name: city["files"][name] for name in (path, archived_path, source_path)},
-                scenes=historical_targets(archived, city), assignments=len(archived["assignments"]),
-                coverage_rows=len(archived["coverage"]), historical_verification_reused=False)
+        source = document(source_path)
+    proof = dict(capability=CAPABILITY, report=path, coverage=archived_path, source_coverage=source_path,
+                 evidence={name: city["files"][name] for name in (path, archived_path, source_path)},
+                 scenes=historical_targets(archived, city), assignments=len(archived["assignments"]),
+                 coverage_rows=len(archived["coverage"]), historical_verification_reused=False)
+    if changed:
+        historical_targets(source, city)
+        if data is None:
+            data = document(city["map"])
+        native, views = base.check_active(parent, city, source, archived, scene, limits, data)
+        if len(native) != len(report["changed_surfaces"]):
+            raise ValueError("Incomplete base ground material evidence.")
+        proof.update(capability=base.CAPABILITY, native=native, retained=len(native), capture_views=views)
+    return proof

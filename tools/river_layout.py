@@ -44,6 +44,28 @@ def upward(points):
     return points
 
 
+def strip_offsets(points, width):
+    directions = np.diff(points, axis=0)
+    directions /= np.maximum(np.linalg.norm(directions, axis=1)[:, None], .00001)
+    normals = np.column_stack([-directions[:, 1], directions[:, 0]])
+    offsets = []
+    for i in range(len(points)):
+        normal = normals[min(i, len(normals)-1)]
+        if i > 0:
+            combined = normals[i-1]+normal
+            if np.linalg.norm(combined) > .01:
+                combined /= np.linalg.norm(combined)
+                normal = combined / max(.5, float(combined @ normal))
+        offsets.append(normal*width/2)
+    return normals, offsets
+
+
+def rail_outline(points, normals, offsets, i, side, width):
+    left, right = points[i]+offsets[i]*side, points[i+1]+offsets[i+1]*side
+    normal = normals[i]*side*width
+    return [left, right, right+normal, left+normal]
+
+
 def network(roads, directed=False):
     graph = {}
     for road in roads:
@@ -236,18 +258,7 @@ def build_river_layout(data, manifest, cfg):
     terminal_edges = {}
     for road_index, road in enumerate(roads):
         points = np.asarray(road["points"])
-        directions = np.diff(points, axis=0)
-        directions /= np.maximum(np.linalg.norm(directions, axis=1)[:, None], .00001)
-        normals = np.column_stack([-directions[:, 1], directions[:, 0]])
-        offsets = []
-        for i in range(len(points)):
-            normal = normals[min(i, len(normals)-1)]
-            if i > 0:
-                combined = normals[i-1]+normal
-                if np.linalg.norm(combined) > .01:
-                    combined /= np.linalg.norm(combined)
-                    normal = combined / max(.5, float(combined @ normal))
-            offsets.append(normal*road["width_m"]/2)
+        normals, offsets = strip_offsets(points, road["width_m"])
         for i, (a, b) in enumerate(zip(points, points[1:])):
             if np.linalg.norm(b-a) < .001:
                 continue
@@ -282,9 +293,7 @@ def build_river_layout(data, manifest, cfg):
                                      [bases[edge], bases[j], bottom[j], bottom[edge]],
                                      cfg["road_color"], True))
                 for side in (-1, 1):
-                    left, right = a+offsets[i]*side, b+offsets[i+1]*side
-                    normal = normals[i]*side*river["rail_width_m"]
-                    quad = [left, right, right+normal, left+normal]
+                    quad = rail_outline(points, normals, offsets, i, side, river["rail_width_m"])
                     base = [[p[0], road_height(road, p), p[1]] for p in quad]
                     top = [[p[0], p[1]+river["rail_height_m"], p[2]] for p in base]
                     name = f"bridge_{road_index}_rail_{i}_{side}"

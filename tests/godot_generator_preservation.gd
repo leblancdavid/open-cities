@@ -9,7 +9,7 @@ const BASIN_SHADER = preload("res://game/shaders/basin_sky.gdshader")
 const Wind = preload("res://game/foliage_wind.gd")
 const DETAIL_FIELDS := ["facade_relief", "window_shades", "urban_surfaces", "typography", "frontage",
 	"lamp_props", "furniture_extension", "intersections", "street_life", "occupancy", "scenery", "vegetation",
-	"natural_planting", "landscape", "approved_overrides"]
+	"natural_planting", "landscape", "approved_overrides", "bridge_finish", "ground_finish"]
 
 
 func _initialize() -> void:
@@ -183,6 +183,20 @@ func inspect_world(world: Node3D) -> Dictionary:
 		result.window_shades = inspect_detail_layers(world, "window_shades", "buildings", ["shade", "shade_cool", "metal"])
 	if world.city_manifest.has("urban_surfaces"):
 		result.urban_surfaces = inspect_detail_layers(world, "urban_surfaces", "placements", ["Urban_concrete"])
+	if world.city_manifest.has("bridge_finish"):
+		result.bridge_finish = {}
+		for index in range(world.detail_layers.size()):
+			var scene: String = world.city_manifest.visual_layers[index].scene
+			if scene.begins_with("bridge_finish/"):
+				var model: Node3D = world.detail_layers[index]
+				var coping := model.find_child("Bridge_coping", true, false) as MeshInstance3D
+				result.bridge_finish[scene] = {
+					"triangles": styled_triangles(model).get("Bridge_coping", 0),
+					"selection": detail_selection(coping)}
+	if world.city_manifest.has("ground_finish"):
+		var ground := inspect_ground_finish(world)
+		if not ground.is_empty():
+			result.ground_finish = ground
 	if world.city_manifest.has("typography"):
 		result.typography = inspect_lettering(world)
 	if world.city_manifest.has("frontage"):
@@ -264,6 +278,37 @@ func inspect_world(world: Node3D) -> Dictionary:
 				"state": [body.global_transform, body.collision_layer, body.collision_mask,
 					collider.transform, collider.shape.backface_collision]}
 	return result
+
+
+func detail_selection(mesh: MeshInstance3D) -> Dictionary:
+	if mesh == null or not mesh.is_visible_in_tree() or mesh.mesh.get_surface_count() != 1:
+		return {}
+	var shader := mesh.get_active_material(0) as ShaderMaterial
+	if shader == null:
+		return {}
+	var texture := shader.get_shader_parameter("detail_map") as Texture2D
+	var strength: Variant = shader.get_shader_parameter("strength")
+	if texture == null or not strength is float:
+		return {}
+	var name := texture.resource_path.get_file().get_basename()
+	if texture.resource_path != "res://assets/materials/surfaces/%s.png" % name:
+		return {}
+	# The renderer stores this uniform in single precision.
+	return {"material": name, "strength": snappedf(strength, 0.000001)}
+
+
+func inspect_ground_finish(world: Node3D) -> Dictionary:
+	var path: String = world.CityPackage.asset_path(world.city_manifest_path, world.city_manifest.ground_finish)
+	var report: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var selections := {}
+	if report.get("paving") != null:
+		return selections
+	for change: Dictionary in report.get("changed_surfaces", []):
+		if change.scope != "base":
+			continue
+		var mesh := world.imported.find_child(change.mesh, true, false) as MeshInstance3D
+		selections[change.mesh] = detail_selection(mesh)
+	return selections
 
 
 func inspect_detail_layers(world: Node3D, field: String, placements: String, roles: Array) -> Dictionary:

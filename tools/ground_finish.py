@@ -44,6 +44,30 @@ def paving_context(city_path, city, street):
     return data, [r["id"] for r in data["roads"] if not r.get("is_bridge")], {}
 
 
+def apply_materials(coverage, cfg, eligible):
+    """Update only the eligible assignment rows and their corresponding audit entries."""
+    changes = []
+    updated = {}
+    for row in coverage["assignments"]:
+        target = cfg["materials"].get(row["material_name"])
+        if row["scene"] not in eligible or target is None or row["selection"]["material"] == target:
+            continue
+        old = copy.deepcopy(row["selection"])
+        row["selection"] = dict(material=target, strength=cfg["strength"])
+        row["definition_sha256"] = signature(row["selection"])
+        row["basis"] = "explicit_ground_finish_policy_v1"
+        key = (row["scope"], row["scene"], row["mesh"], row["surface"])
+        updated[key] = target
+        changes.append(dict(scope=row["scope"], scene=row["scene"], mesh=row["mesh"],
+                            previous=old, selected=row["selection"]))
+    for row in coverage["coverage"]:
+        key = (row["scope"], row["scene"], row["mesh"], row["surface"])
+        if key in updated:
+            row["texture"] = updated[key]
+            row["ground_finish_revision"] = 1
+    return changes
+
+
 def build(city_path, output, retrofit=False, inherited_scenes=None):
     city_path, output = Path(city_path), Path(output)
     city = validate(city_path)
@@ -109,25 +133,7 @@ def build(city_path, output, retrofit=False, inherited_scenes=None):
         # keeping other materials and all original report bytes intact.
         rebase_scene_paths(candidate, city, result, folder+"/coverage.json")
         coverage = read_json(candidate / result["scenery_finish"])
-        changes = []
-        updated = {}
-        for row in coverage["assignments"]:
-            target = cfg["materials"].get(row["material_name"])
-            if row["scene"] not in eligible or target is None or row["selection"]["material"] == target:
-                continue
-            old = copy.deepcopy(row["selection"])
-            row["selection"] = dict(material=target, strength=cfg["strength"])
-            row["definition_sha256"] = signature(row["selection"])
-            row["basis"] = "explicit_ground_finish_policy_v1"
-            key = (row["scope"], row["scene"], row["mesh"], row["surface"])
-            updated[key] = target
-            changes.append(dict(scope=row["scope"], scene=row["scene"], mesh=row["mesh"],
-                                previous=old, selected=row["selection"]))
-        for row in coverage["coverage"]:
-            key = (row["scope"], row["scene"], row["mesh"], row["surface"])
-            if key in updated:
-                row["texture"] = updated[key]
-                row["ground_finish_revision"] = 1
+        changes = apply_materials(coverage, cfg, eligible)
         coverage["source_manifest_sha256"] = digest(city_path)
         validate_report(coverage, result)
         write_json(candidate / result["scenery_finish"], coverage)
@@ -137,7 +143,7 @@ def build(city_path, output, retrofit=False, inherited_scenes=None):
                       note="Material art and piecewise-surface-preserving paving UVs; no land-use or access inference.")
         if paving_inputs is not None:
             report["paving_inputs"] = paving_inputs
-        elif not changes:
+        else:
             source_coverage = city["scenery_finish"]
             report["source_coverage"] = dict(path=source_coverage, sha256=city["files"][source_coverage])
         write_json(candidate / folder / "report.json", report)

@@ -119,6 +119,21 @@ def validate_report(report, city):
     return report
 
 
+def check_textured_target(report, expected, *, inherited=False, ground_revision=False):
+    """Bind a single shared finish to its assignment and its matching coverage record."""
+    selector = {key: expected[key] for key in ("scope", "scene", "mesh", "surface")}
+    record = dict(selector, material_name=expected["material_name"])
+    textured = dict(record, status="textured", mode=expected["mode"], texture=expected["selection"]["material"])
+    if ground_revision:
+        textured["ground_finish_revision"] = 1
+    allowed = [textured]
+    if inherited:
+        allowed.append(dict(record, status="inherited_assignment", reason="Exact inherited selection retained."))
+    rows = [row for row in report["coverage"] if isinstance(row, dict) and selector.items() <= row.items()]
+    if expected not in report["assignments"] or len(rows) != 1 or rows[0] not in allowed:
+        raise ValueError("Missing or changed shared material target: "+expected["mesh"])
+
+
 def audit(city_path, retrofit=False, inherited_scenes=None, preserve_inherited=False, preserved_targets=None):
     from tools.embedded_geometry import inspection_metadata
 
